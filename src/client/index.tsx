@@ -1,0 +1,314 @@
+import type {
+  MiaotuRpcApi,
+  PreviewArtifact,
+  ToolPresentationMeta,
+} from "../shared/types.ts";
+import type {
+  DshClientContext,
+  DshSidebarRightServiceLike,
+  DshSidebarRightTabsServiceLike,
+  RawRemoteNamespace,
+  SlotViewProps,
+} from "./client-types.ts";
+import { IconShieldOutlineRegular } from "@deepseek-ai/dsh-client-ui-primitives/client";
+import * as React from "react";
+import { PLUGIN_ID, TYPERT_NAMESPACE } from "../shared/types.ts";
+import { TYPERT_REMOTE, unwrapRemoteResult } from "../typert/contract.ts";
+import { FLAT_LOCALE_BUNDLES, getLocaleBundle } from "./i18n.ts";
+import { emitActivePreviewArtifact } from "./preview-bus.ts";
+import { MiaotuResultCard } from "./result-card.tsx";
+import { MiaotuSettingsPage } from "./settings-page.tsx";
+import { MiaotuSidebarPreview } from "./sidebar-preview.tsx";
+
+export type { DshClientContext, SlotViewProps } from "./client-types.ts";
+
+export const PREVIEW_SIDEBAR_TAB_KIND = `${PLUGIN_ID}:preview`;
+export const PREVIEW_TAB_DEFINITION_ID = `${PLUGIN_ID}#preview`;
+export const name = PLUGIN_ID;
+export const inject = ["remote", "slots", "locale"] as const;
+
+function readActiveLocale(ctx: DshClientContext): string {
+  const raw = ctx.locale?.getLocale?.();
+  if (typeof raw === "string") return raw;
+  if (raw && typeof raw === "object" && typeof raw.active === "string") {
+    return raw.active;
+  }
+  return typeof navigator !== "undefined" ? navigator.language : "en";
+}
+
+function readOptionalClientService<T>(
+  ctx: DshClientContext,
+  key: string,
+): T | undefined {
+  if (typeof ctx.get === "function") {
+    try {
+      const value = ctx.get(key);
+      if (value !== undefined) return value as T;
+    } catch {
+      return undefined;
+    }
+  }
+  try {
+    if (Object.hasOwn(ctx, key)) {
+      return Reflect.get(ctx, key) as T | undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function wrapRemoteNamespace(raw: RawRemoteNamespace): MiaotuRpcApi {
+  return {
+    async getState() {
+      return unwrapRemoteResult(await raw.getState());
+    },
+    async updateSettings(patch) {
+      return unwrapRemoteResult(await raw.updateSettings(patch));
+    },
+    async addFontDir(dir) {
+      return unwrapRemoteResult(await raw.addFontDir(dir));
+    },
+    async removeFontDir(dir) {
+      return unwrapRemoteResult(await raw.removeFontDir(dir));
+    },
+    async checkBinary() {
+      return unwrapRemoteResult(await raw.checkBinary());
+    },
+    async downloadBinary() {
+      return unwrapRemoteResult(await raw.downloadBinary());
+    },
+    async detectDesktopApp() {
+      return unwrapRemoteResult(await raw.detectDesktopApp());
+    },
+    async openInDesktop(input) {
+      return unwrapRemoteResult(await raw.openInDesktop(input));
+    },
+    async getLastPreview() {
+      return unwrapRemoteResult(await raw.getLastPreview());
+    },
+    async setLastPreview(artifact) {
+      return unwrapRemoteResult(await raw.setLastPreview(artifact));
+    },
+  };
+}
+
+function resolveRemoteApi(ctx: DshClientContext): MiaotuRpcApi | null {
+  const raw =
+    readOptionalClientService<RawRemoteNamespace>(
+      ctx,
+      `remote:${TYPERT_NAMESPACE}`,
+    ) ??
+    readOptionalClientService<RawRemoteNamespace>(
+      ctx,
+      `remote.${TYPERT_NAMESPACE}`,
+    ) ??
+    (ctx.remote && Object.hasOwn(ctx.remote, TYPERT_NAMESPACE)
+      ? ctx.remote.miaotu
+      : undefined);
+  return raw ? wrapRemoteNamespace(raw) : null;
+}
+
+function useActiveLocale(ctx: DshClientContext, override?: string): string {
+  const [activeLocale, setActiveLocale] = React.useState<string>(
+    () => override ?? readActiveLocale(ctx),
+  );
+
+  React.useEffect(() => {
+    if (override) {
+      setActiveLocale(override);
+      return;
+    }
+    setActiveLocale(readActiveLocale(ctx));
+    if (typeof ctx.locale?.subscribe !== "function") return;
+    const unsub = ctx.locale.subscribe(() => {
+      setActiveLocale(readActiveLocale(ctx));
+    });
+    return () => {
+      if (typeof unsub === "function") unsub();
+    };
+  }, [ctx, override]);
+
+  return activeLocale;
+}
+
+export async function apply(
+  ctx: DshClientContext,
+): Promise<() => Promise<void>> {
+  const disposers: Array<() => void | Promise<void>> = [];
+
+  if (typeof ctx.locale?.register === "function") {
+    const offEn = ctx.locale.register(PLUGIN_ID, "en", FLAT_LOCALE_BUNDLES.en);
+    const offZh = ctx.locale.register(PLUGIN_ID, "zh", FLAT_LOCALE_BUNDLES.zh);
+    if (typeof offEn === "function") disposers.push(offEn);
+    if (typeof offZh === "function") disposers.push(offZh);
+  }
+
+  if (typeof ctx.remote?.$mount === "function") {
+    const offRemote = await ctx.remote.$mount(TYPERT_REMOTE);
+    if (typeof offRemote === "function") disposers.push(offRemote);
+  }
+
+  const SettingsSlot = (props: SlotViewProps) => {
+    const activeLocale = useActiveLocale(ctx, props.locale);
+    const bundle = getLocaleBundle(activeLocale);
+    if (props.view === "summary") {
+      return React.createElement(
+        "span",
+        { "data-testid": "miaotu-summary" },
+        bundle.meta.description,
+      );
+    }
+    const api = React.useMemo(
+      () => props.api ?? resolveRemoteApi(ctx),
+      [props.api],
+    );
+    if (!api) {
+      return React.createElement(
+        "div",
+        { "data-testid": "miaotu-no-rpc" },
+        "Miaotu CAD host RPC is unavailable.",
+      );
+    }
+    return React.createElement(MiaotuSettingsPage, {
+      api,
+      locale: activeLocale,
+    });
+  };
+
+  const SidebarPreviewSlot = (props: SlotViewProps) => {
+    const tabKind = props.tab?.kind ?? props.kind;
+    if (tabKind && tabKind !== PREVIEW_SIDEBAR_TAB_KIND) {
+      return null;
+    }
+    const activeLocale = useActiveLocale(ctx, props.locale);
+    const api = React.useMemo(
+      () => props.api ?? resolveRemoteApi(ctx),
+      [props.api],
+    );
+    return React.createElement(MiaotuSidebarPreview, {
+      api,
+      locale: activeLocale,
+    });
+  };
+
+  const ResultCardSlot = (props: SlotViewProps) => {
+    const activeLocale = useActiveLocale(ctx, props.locale);
+    const meta = props.presentationMeta ?? props.meta;
+    if (!meta || !meta.tool.startsWith("miaotu_")) {
+      return null;
+    }
+    const api = props.api ?? resolveRemoteApi(ctx);
+    const sidebarRight = readOptionalClientService<DshSidebarRightServiceLike>(
+      ctx,
+      "sidebarRight",
+    );
+    const handlePreview = (artifact: PreviewArtifact) => {
+      emitActivePreviewArtifact(artifact);
+      void api?.setLastPreview(artifact).catch(() => {});
+      sidebarRight?.openTab?.({
+        id: PREVIEW_TAB_DEFINITION_ID,
+        kind: PREVIEW_SIDEBAR_TAB_KIND,
+      });
+    };
+    const handleOpenDesktop = (target: ToolPresentationMeta) => {
+      if (!target.sourcePath || !api) return;
+      void api
+        .openInDesktop({
+          path: target.sourcePath,
+          layout: target.layout,
+          sheet: target.sheet,
+          handle: target.handle,
+        })
+        .catch(() => {});
+    };
+    return React.createElement(MiaotuResultCard, {
+      meta,
+      locale: activeLocale,
+      onPreview: handlePreview,
+      onOpenDesktop: handleOpenDesktop,
+    });
+  };
+
+  const registerSidebarTab = (targetCtx: DshClientContext) => {
+    const tabsSvc = readOptionalClientService<DshSidebarRightTabsServiceLike>(
+      targetCtx,
+      "sidebarRightTabs",
+    );
+    if (typeof tabsSvc?.register !== "function") return undefined;
+    return tabsSvc.register({
+      id: PREVIEW_TAB_DEFINITION_ID,
+      kind: PREVIEW_SIDEBAR_TAB_KIND,
+      multiple: false,
+      priority: "builtin",
+      title: () => getLocaleBundle(readActiveLocale(ctx)).sidebar.tabTitle,
+      guide: [
+        {
+          id: "miaotu-cad-preview",
+          order: 35,
+          title: () =>
+            getLocaleBundle(readActiveLocale(ctx)).sidebar.guideTitle,
+          description: () =>
+            getLocaleBundle(readActiveLocale(ctx)).sidebar.guideDescription,
+          icon: IconShieldOutlineRegular,
+        },
+      ],
+    });
+  };
+
+  if (typeof ctx.inject === "function") {
+    const offInject = ctx.inject(["sidebarRightTabs"], (subCtx) =>
+      registerSidebarTab(subCtx),
+    );
+    if (typeof offInject === "function") disposers.push(offInject);
+  } else {
+    const offTab = registerSidebarTab(ctx);
+    if (typeof offTab === "function") disposers.push(offTab);
+  }
+
+  if (ctx.slots) {
+    const slots = ctx.slots;
+    const offConfig = slots.inject("plugins.bundle.config", () =>
+      slots.register(
+        { name: "plugins.bundle.config", key: PLUGIN_ID },
+        SettingsSlot,
+      ),
+    );
+    if (typeof offConfig === "function") disposers.push(offConfig);
+
+    const offSidebar = slots.inject("sidebar.right.pane.tab", () =>
+      slots.register(
+        { name: "sidebar.right.pane.tab", key: PREVIEW_TAB_DEFINITION_ID },
+        SidebarPreviewSlot,
+      ),
+    );
+    if (typeof offSidebar === "function") disposers.push(offSidebar);
+
+    const offCard = slots.inject("tool.result.card", () =>
+      slots.register(
+        { name: "tool.result.card", key: PLUGIN_ID },
+        ResultCardSlot,
+      ),
+    );
+    if (typeof offCard === "function") disposers.push(offCard);
+  }
+
+  const cleanup = async () => {
+    while (disposers.length > 0) {
+      const fn = disposers.pop();
+      try {
+        await fn?.();
+      } catch {
+        continue;
+      }
+    }
+  };
+
+  if (typeof ctx.effect === "function") {
+    ctx.effect(() => () => cleanup());
+  }
+
+  return cleanup;
+}
+
+export { MiaotuResultCard, MiaotuSettingsPage, MiaotuSidebarPreview };

@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "0 4 * * *"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run check:pack
+
+  resolve-dsh-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.resolve.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - id: resolve
+        run: python3 .github/scripts/dsh_versions.py >> "$GITHUB_OUTPUT"
+
+  dsh-compat:
+    needs: [check, resolve-dsh-versions]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh_version: ${{ fromJson(needs.resolve-dsh-versions.outputs.versions) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Pack plugin and verify against @deepseek-ai/dsh@${{ matrix.dsh_version }}
+        run: |
+          TARBALL="$(npm pack --silent | tail -n 1)"
+          TMP_DIR="$(mktemp -d)"
+          npm --prefix "$TMP_DIR" install --no-save "@deepseek-ai/dsh@${{ matrix.dsh_version }}" "$PWD/$TARBALL"
+          DSH_HOME="$TMP_DIR/dsh-home"
+          mkdir -p "$DSH_HOME"
+          DSH_BIN="$TMP_DIR/node_modules/.bin/dsh"
+          DSH_HOME="$DSH_HOME" "$DSH_BIN" plugin --profile web add "$PWD/$TARBALL"
+          DSH_HOME="$DSH_HOME" "$DSH_BIN" --profile web --dump-config > "$TMP_DIR/config.txt"
+          grep -q "dsh-miaotu" "$TMP_DIR/config.txt"

@@ -1,0 +1,102 @@
+{
+  "name": "dsh-miaotu",
+  "type": "module",
+  "version": "1.0.1",
+  "private": false,
+  "description": "Offline CAD engineering plugin for DeepSeek Harness (DWG/DXF inspection, sheets, layers, text & block BOM, f64 diff, cropped PNG rendering, true-vector PDF/XLSX delivery, and Miaotu desktop deep links).",
+  "license": "MIT",
+  "homepage": "https://miaotu.x3yun.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LuarAssassin/dsh-miaotu.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LuarAssassin/dsh-miaotu/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cad",
+    "dwg",
+    "dxf",
+    "miaotu",
+    "vector-pdf"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./remote": "./dist/remote.js",
+    "./typert": "./dist/typert.host.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "icon": "./icon.svg",
+  "files": [
+    "LICENSE",
+    "README.md",
+    "cordis.patch.yml",
+    "dist",
+    "docs",
+    "icon.svg",
+    "locale"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "dsh": ">=0.4.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "prepack": "bun run scripts/build.ts",
+    "format": "dprint fmt",
+    "structure": "bun scripts/check-structure.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings 0 .",
+    "test": "vitest run",
+    "knip": "knip",
+    "check": "dprint check && bun run structure && bun run typecheck && bun run lint && bun run test && bun run knip",
+    "check:pack": "bun run scripts/pack-verify.ts",
+    "proof:ui": "bun run scripts/proof-ui.ts"
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "^9.5.1",
+    "@types/bun": "^1.5.0",
+    "@types/node": "^22.19.19",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "dprint": "^0.60.1",
+    "eslint": "^10.14.0",
+    "github-slugger": "^2.0.0",
+    "globals": "^17.14.0",
+    "happy-dom": "^20.0.11",
+    "knip": "^6.44.1",
+    "lefthook": "^2.2.2",
+    "mdast-util-from-markdown": "^2.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.9",
+    "zod": "^4.0.0"
+  }
+}

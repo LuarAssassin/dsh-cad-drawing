@@ -1,0 +1,79 @@
+import type * as React from "react";
+import type { MiaotuRpcApi, ToolPresentationMeta } from "../shared/types.ts";
+import type { RemoteResult, TYPERT_REMOTE } from "../typert/contract.ts";
+
+export interface DshLocaleSnapshot {
+  active: string;
+}
+
+export interface DshClientLocaleService {
+  register?: (
+    ns: string,
+    locale: string,
+    dict: Record<string, string>,
+  ) => (() => void) | void;
+  getLocale?: () => DshLocaleSnapshot | string;
+  subscribe?: (listener: () => void) => (() => void) | void;
+}
+
+export type RawRemoteNamespace = {
+  [K in keyof MiaotuRpcApi]: (
+    ...args: Parameters<MiaotuRpcApi[K]>
+  ) => Promise<
+    | Awaited<ReturnType<MiaotuRpcApi[K]>>
+    | RemoteResult<Awaited<ReturnType<MiaotuRpcApi[K]>>>
+  >;
+};
+
+export interface DshClientRemoteService {
+  $mount?: (
+    descriptor: typeof TYPERT_REMOTE,
+  ) =>
+    | Promise<(() => void | Promise<void>) | void>
+    | (() => void | Promise<void>)
+    | void;
+  miaotu?: RawRemoteNamespace;
+}
+
+export interface DshSidebarRightServiceLike {
+  openTab?: (options: Record<string, unknown>) => void;
+}
+
+export interface DshSidebarRightTabsServiceLike {
+  register?: (tab: Record<string, unknown>) => (() => void) | void;
+}
+
+export interface DshClientSlotsService {
+  inject: (
+    slotName: string,
+    factory: () => (() => void) | void,
+  ) => (() => void) | void;
+  register: (
+    options: Record<string, unknown>,
+    component: React.ComponentType<SlotViewProps>,
+  ) => (() => void) | void;
+}
+
+export interface DshClientContext {
+  locale?: DshClientLocaleService;
+  remote?: DshClientRemoteService;
+  slots?: DshClientSlotsService;
+  sidebarRight?: DshSidebarRightServiceLike;
+  sidebarRightTabs?: DshSidebarRightTabsServiceLike;
+  get?: (name: string) => unknown;
+  inject?: (
+    deps: readonly string[],
+    callback: (subCtx: DshClientContext) => (() => void) | void,
+  ) => (() => void) | void;
+  effect?: (setup: () => (() => void | Promise<void>) | void) => void;
+}
+
+export interface SlotViewProps {
+  view?: "summary" | "page";
+  locale?: string;
+  api?: MiaotuRpcApi;
+  tab?: { kind?: string };
+  kind?: string;
+  presentationMeta?: ToolPresentationMeta;
+  meta?: ToolPresentationMeta;
+}
