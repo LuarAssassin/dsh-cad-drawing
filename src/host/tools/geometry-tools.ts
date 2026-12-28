@@ -45,6 +45,7 @@ export function createGeometryTools(
     description:
       "Extract block definitions, INSERT reference frequencies, locations, and ATTRIB metadata (title blocks, doors/windows, MEP valves/panels, mechanical parts) for deterministic BOM takeoff.",
     parameters: BlocksParamsSchema,
+    isConcurrencySafe: () => true,
     output: {
       schema: CanonicalObjectOutputSchema,
       render(args, value) {
@@ -95,6 +96,7 @@ export function createGeometryTools(
     description:
       "Perform exact f64 spatial and geometric queries by handles, world bbox, layers, or entity kinds, returning lengths, closed areas, bounds, and nearby texts.",
     parameters: QueryParamsSchema,
+    isConcurrencySafe: () => true,
     output: {
       schema: CanonicalObjectOutputSchema,
       render(args, value) {
@@ -147,6 +149,13 @@ export function createGeometryTools(
     description:
       "Run exact f64 geometric diff between two CAD drawings with optional tolerance, sheet alignment, hotspot clustering, and red/blue overlay PNG rendering.",
     parameters: DiffParamsSchema,
+    isConcurrencySafe: (args) =>
+      !(
+        typeof args === "object" &&
+        args !== null &&
+        "renderOut" in args &&
+        Boolean((args as { renderOut?: unknown }).renderOut)
+      ),
     output: {
       schema: CanonicalObjectOutputSchema,
       render(_args, value) {

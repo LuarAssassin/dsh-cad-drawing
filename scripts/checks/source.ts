@@ -168,6 +168,21 @@ function checkTs(
         message: "Remove test skip/only modifier.",
       });
     }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "inject" &&
+      node.initializer &&
+      (ts.isObjectLiteralExpression(node.initializer) ||
+        (ts.isAsExpression(node.initializer) &&
+          ts.isObjectLiteralExpression(node.initializer.expression)))
+    ) {
+      violations.push({
+        offset,
+        message:
+          "Cordis inject must be a string array, never an object literal such as { optional: [...] }.",
+      });
+    }
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       const spec = node.moduleSpecifier;
       if (spec && ts.isStringLiteralLike(spec)) {

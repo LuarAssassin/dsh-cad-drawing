@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { PLUGIN_VERSION } from "../src/shared/types.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -27,7 +28,7 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
     };
 
     expect(pkg.name).toBe("dsh-miaotu");
-    expect(pkg.version).toBe("1.0.1");
+    expect(pkg.version).toBe(PLUGIN_VERSION);
     expect(pkg.license).toBe("MIT");
     expect(pkg.main).toBe("./dist/index.js");
     expect(pkg.icon).toBe("./icon.svg");
@@ -42,6 +43,7 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
     expect(pkg.dsh.client.inject).toContain(
       "@deepseek-ai/dsh-client-ui-sidebar-right",
     );
+    expect(pkg.dsh.client.inject).toContain("@deepseek-ai/dsh-client-ui-tool");
     expect(pkg.exports["./client"]).toBe("./dist/client.js");
     expect(pkg.exports["./cordis.patch.yml"]).toBe("./cordis.patch.yml");
     expect(pkg.exports["./locale/*.json"]).toBe("./locale/*.json");

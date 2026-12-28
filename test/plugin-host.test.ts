@@ -10,12 +10,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   apply,
   createMiaotuPlugin,
+  inject as hostInject,
   MIAOTU_TOOL_NAMES,
   PLUGIN_ID,
+  PLUGIN_VERSION,
   name as pluginName,
   readCtxService,
   SKILL_NAME,
+  TYPERT,
+  TYPERT_REMOTE,
 } from "../src/index.ts";
+import { unwrapRemoteResult } from "../src/remote.ts";
 
 const tempDirs: string[] = [];
 
@@ -33,18 +38,34 @@ afterEach(() => {
 });
 
 describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
-  it("registers 12 tools, miaotu-cad Skill, Typert RPC, and cleans up on dispose", async () => {
+  it("exports valid Cordis inject array and host Typert manifest", () => {
+    expect(pluginName).toBe(PLUGIN_ID);
+    expect(Array.isArray(hostInject)).toBe(true);
+    expect(hostInject).toEqual(["dshHomePath"]);
+    expect(TYPERT.package).toBe(PLUGIN_ID);
+    expect(TYPERT.face).toBe("host");
+    expect(Array.isArray(TYPERT.schemas)).toBe(true);
+    expect(Array.isArray(TYPERT.invocations)).toBe(true);
+    expect(TYPERT.invocations).toHaveLength(10);
+    expect(TYPERT_REMOTE.package).toBe(PLUGIN_ID);
+    expect(TYPERT_REMOTE.descriptors).toHaveLength(10);
+    expect(unwrapRemoteResult({ ok: true, value: 42 })).toBe(42);
+    expect(unwrapRemoteResult({ ok: true, data: "legacy" })).toBe("legacy");
+  });
+
+  it("registers 12 tools, miaotu-cad Skill, Typert RPC via ctx.inject, and cleans up on dispose", async () => {
     const dshHome = makeTempDir();
     const registeredTools: DshToolDefinition[] = [];
     const skillProviders: DshSkillProvider[] = [];
     let providedKey = "";
+    let providedValue: unknown;
     let typertRegistered = false;
     let disposedCount = 0;
     let effectCleanup: (() => void | Promise<void>) | undefined;
     const settingsBucket = new Map<string, unknown>();
 
     const ctx: DshPluginContext = {
-      dshHomePath: dshHome,
+      dshHomePath: () => dshHome,
       tools: {
         register(def) {
           registeredTools.push(def);
@@ -79,8 +100,30 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
           };
         },
       },
-      provide(key) {
+      inject(_deps, callback) {
+        const subDisposers: Array<() => void> = [];
+        const subCtx: DshPluginContext = {
+          ...ctx,
+          effect(setup) {
+            const clean = setup();
+            if (typeof clean === "function") {
+              subDisposers.push(() => {
+                void clean();
+              });
+            }
+          },
+        };
+        const direct = callback(subCtx);
+        if (typeof direct === "function") subDisposers.push(direct);
+        return {
+          dispose() {
+            while (subDisposers.length > 0) subDisposers.pop()?.();
+          },
+        };
+      },
+      provide(key, value) {
         providedKey = key;
+        providedValue = value;
         return () => {
           disposedCount += 1;
         };
@@ -91,7 +134,6 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
       },
     };
 
-    expect(pluginName).toBe(PLUGIN_ID);
     const controller = createMiaotuPlugin(ctx, {
       desktopOptions: { existsSyncFn: () => false },
     });
@@ -99,6 +141,9 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
     expect(registeredTools.map((t) => t.name)).toEqual([...MIAOTU_TOOL_NAMES]);
     expect(skillProviders).toHaveLength(1);
     expect(providedKey).toBe("miaotu");
+    expect(providedValue).toMatchObject({
+      typertRemote: { serviceKey: "miaotu", namespace: "miaotu" },
+    });
     expect(typertRegistered).toBe(true);
 
     const candidates = await skillProviders[0]!.list();
@@ -113,6 +158,7 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
     expect(skillDef.content).toContain("NEVER upload drawings");
 
     const snap1 = await controller.init();
+    expect(snap1.pluginVersion).toBe(PLUGIN_VERSION);
     expect(snap1.settings.defaultPdfColor).toBe("paper");
     const snap2 = await controller.rpc.addFontDir("/Library/Fonts/CAD");
     expect(snap2.settings.fontDirs).toEqual(["/Library/Fonts/CAD"]);
@@ -135,8 +181,24 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
     expect(disposedCount).toBe(MIAOTU_TOOL_NAMES.length + 3);
   });
 
-  it("degrades gracefully when optional DSH services are missing and persists settings to file", async () => {
+  it("skips manual typert registration when loader is present and degrades when services are missing", async () => {
     const dshHome = makeTempDir();
+    let manualTypertCalled = false;
+    const loaderCtrl = createMiaotuPlugin(
+      {
+        dshHomePath: () => dshHome,
+        loader: {},
+        typert: {
+          register() {
+            manualTypertCalled = true;
+          },
+        },
+      },
+      { desktopOptions: { existsSyncFn: () => false } },
+    );
+    expect(manualTypertCalled).toBe(false);
+    await loaderCtrl.dispose();
+
     const throwingProxy = new Proxy<DshPluginContext>(
       {},
       {
@@ -170,7 +232,7 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
     const snap = await reloaded.init();
     expect(snap.settings.fontDirs).toEqual(["/opt/shx"]);
 
-    expect(() => apply({ dshHomePath: dshHome })).not.toThrow();
+    expect(() => apply({ dshHomePath: () => dshHome })).not.toThrow();
     await controller.dispose();
     await reloaded.dispose();
   });

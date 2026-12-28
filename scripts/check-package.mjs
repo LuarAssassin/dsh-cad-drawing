@@ -56,6 +56,37 @@ for (const entry of [".", "./remote", "./typert"]) {
   if (entry === ".") {
     assert.equal(typeof mod.apply, "function");
     assert.equal(mod.name, "dsh-miaotu");
+    assert.equal(
+      Array.isArray(mod.inject),
+      true,
+      "Host plugin inject export must be a string array for Cordis",
+    );
+    assert.equal(
+      mod.inject.every((dep) => typeof dep === "string" && dep !== "optional"),
+      true,
+      "Host plugin inject array must contain valid Cordis service names",
+    );
+  }
+  if (entry === "./typert") {
+    assert.equal(mod.TYPERT?.package, "dsh-miaotu");
+    assert.equal(mod.TYPERT?.face, "host");
+    assert.equal(Array.isArray(mod.TYPERT?.schemas), true);
+    assert.equal(Array.isArray(mod.TYPERT?.invocations), true);
+    assert.ok(mod.TYPERT.invocations.length >= 10);
+    assert.equal(Array.isArray(mod.TYPERT?.model?.services), true);
+    assert.equal(Array.isArray(mod.TYPERT?.model?.events), true);
+    assert.equal(Array.isArray(mod.TYPERT?.model?.objects), true);
+    for (const inv of mod.TYPERT.invocations) {
+      assert.equal(typeof inv.id, "string");
+      assert.equal(inv.service, "miaotu");
+      assert.equal(inv.namespace, "miaotu");
+      assert.equal(inv.invocation?.kind, "direct");
+      assert.equal(typeof inv.result?.create, "function");
+    }
+  }
+  if (entry === "./remote") {
+    assert.equal(mod.TYPERT_REMOTE?.package, "dsh-miaotu");
+    assert.equal(Array.isArray(mod.TYPERT_REMOTE?.descriptors), true);
   }
 }
 

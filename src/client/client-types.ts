@@ -64,8 +64,23 @@ export interface DshClientContext {
   inject?: (
     deps: readonly string[],
     callback: (subCtx: DshClientContext) => (() => void) | void,
-  ) => (() => void) | void;
+  ) => (() => void) | { dispose?: () => void } | void;
   effect?: (setup: () => (() => void | Promise<void>) | void) => void;
+}
+
+export interface ToolCallBlockLike {
+  readonly phase?: "preparing" | "start" | "result";
+  readonly meta?: unknown;
+  readonly isError?: boolean;
+  readonly error?: {
+    readonly name?: string;
+    readonly code?: string;
+    readonly reason?: string;
+  };
+  readonly content?: ReadonlyArray<{
+    readonly type?: string;
+    readonly text?: string;
+  }>;
 }
 
 export interface SlotViewProps {
@@ -74,6 +89,9 @@ export interface SlotViewProps {
   api?: MiaotuRpcApi;
   tab?: { kind?: string };
   kind?: string;
+  toolName?: string;
+  phase?: "preparing" | "start" | "result";
+  block?: ToolCallBlockLike;
   presentationMeta?: ToolPresentationMeta;
   meta?: ToolPresentationMeta;
 }

@@ -3,10 +3,25 @@ import type { Bounds, Diagnostics } from "./cli-types.ts";
 export * from "./dsh-services.ts";
 
 export const PLUGIN_ID = "dsh-miaotu";
+export const PLUGIN_VERSION = "1.0.2";
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "miaotu-cad";
 export const SKILL_RANK = 600;
 export const DEFAULT_CLI_VERSION = "1.0.1";
+export const MIAOTU_TOOL_NAMES = [
+  "miaotu_inspect",
+  "miaotu_sheets",
+  "miaotu_layers",
+  "miaotu_search",
+  "miaotu_blocks",
+  "miaotu_query",
+  "miaotu_diff",
+  "miaotu_render",
+  "miaotu_export_pdf",
+  "miaotu_export_table",
+  "miaotu_batch",
+  "miaotu_open",
+] as const;
 export const PRIMARY_RELEASE_BASE_URL = "https://miaotu.x3yun.com/releases/cli";
 export const FALLBACK_RELEASE_BASE_URL =
   "https://github.com/LuarAssassin/dsh-miaotu/releases/download";

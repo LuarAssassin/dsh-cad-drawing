@@ -64,6 +64,13 @@ describe("anti-AI-slop structural guardrail meta-tests", () => {
     const skippedTest = `describe("a", () => { it.skip("b", () => {}); xit("c", () => {}); });\n`;
     const skipHits = inspectSource("test/fake.test.ts", skippedTest);
     expect(skipHits.length).toBeGreaterThanOrEqual(2);
+
+    const badInject = `export const inject = { optional: ["tools"] } as const;\n`;
+    expect(
+      inspectSource("src/index.ts", badInject).some((v) =>
+        v.message.includes("Cordis inject"),
+      ),
+    ).toBe(true);
   });
 
   it("catches cross-layer and disallowed @deepseek-ai imports", () => {

@@ -98,86 +98,143 @@ export const OpenDesktopResultSchema = z.strictObject({
   message: z.string(),
 });
 
+export interface TypertStrictCodec {
+  readonly mode: "strict";
+  readonly typeSymbol: string;
+  readonly create: () => z.ZodType;
+  readonly jsonSchema: Record<string, unknown>;
+  readonly schema: z.ZodType;
+}
+
 export interface TypertParamDescriptor {
-  name: string;
-  schema: z.ZodType;
-  optional?: boolean;
+  readonly name: string;
+  readonly wire: string;
+  readonly source: "json";
+  readonly acceptsUndefined?: true;
+  readonly codec: TypertStrictCodec;
+  readonly strictCodec: TypertStrictCodec;
 }
 
 export interface TypertInvocationDescriptor {
-  endpoint: string;
-  params: readonly TypertParamDescriptor[];
-  returns: z.ZodType;
+  readonly id: string;
+  readonly service: string;
+  readonly namespace: string;
+  readonly method: string;
+  readonly invocation: { readonly kind: "direct" };
+  readonly parameters: readonly TypertParamDescriptor[];
+  readonly result: TypertStrictCodec;
 }
 
-export const TYPERT_INVOCATIONS = {
-  getState: {
-    endpoint: `${TYPERT_NAMESPACE}.getState`,
-    params: [],
-    returns: PluginStateSnapshotSchema,
-  },
-  updateSettings: {
-    endpoint: `${TYPERT_NAMESPACE}.updateSettings`,
-    params: [{ name: "patch", schema: PluginSettingsPatchSchema }],
-    returns: PluginStateSnapshotSchema,
-  },
-  addFontDir: {
-    endpoint: `${TYPERT_NAMESPACE}.addFontDir`,
-    params: [{ name: "dir", schema: z.string() }],
-    returns: PluginStateSnapshotSchema,
-  },
-  removeFontDir: {
-    endpoint: `${TYPERT_NAMESPACE}.removeFontDir`,
-    params: [{ name: "dir", schema: z.string() }],
-    returns: PluginStateSnapshotSchema,
-  },
-  checkBinary: {
-    endpoint: `${TYPERT_NAMESPACE}.checkBinary`,
-    params: [],
-    returns: PluginStateSnapshotSchema,
-  },
-  downloadBinary: {
-    endpoint: `${TYPERT_NAMESPACE}.downloadBinary`,
-    params: [],
-    returns: PluginStateSnapshotSchema,
-  },
-  detectDesktopApp: {
-    endpoint: `${TYPERT_NAMESPACE}.detectDesktopApp`,
-    params: [],
-    returns: PluginStateSnapshotSchema,
-  },
-  openInDesktop: {
-    endpoint: `${TYPERT_NAMESPACE}.openInDesktop`,
-    params: [{ name: "input", schema: OpenDesktopInputSchema }],
-    returns: OpenDesktopResultSchema,
-  },
-  getLastPreview: {
-    endpoint: `${TYPERT_NAMESPACE}.getLastPreview`,
-    params: [],
-    returns: PreviewArtifactSchema.nullable(),
-  },
-  setLastPreview: {
-    endpoint: `${TYPERT_NAMESPACE}.setLastPreview`,
-    params: [{ name: "artifact", schema: PreviewArtifactSchema.nullable() }],
-    returns: PreviewArtifactSchema.nullable(),
-  },
-} as const satisfies Record<string, TypertInvocationDescriptor>;
+function buildStrictCodec(
+  typeSymbol: string,
+  schema: z.ZodType,
+): TypertStrictCodec {
+  return Object.freeze({
+    mode: "strict" as const,
+    typeSymbol,
+    create: () => schema,
+    jsonSchema: z.toJSONSchema(schema) as Record<string, unknown>,
+    schema,
+  });
+}
 
-export const TYPERT = {
-  package: PLUGIN_ID,
-  namespace: TYPERT_NAMESPACE,
-  invocations: TYPERT_INVOCATIONS,
-} as const;
+function defineDirectInvocation(
+  method: string,
+  params: ReadonlyArray<{
+    name: string;
+    schema: z.ZodType;
+    acceptsUndefined?: true;
+  }>,
+  resultSchema: z.ZodType,
+): TypertInvocationDescriptor {
+  const baseId = `${PLUGIN_ID}#${TYPERT_NAMESPACE}/${method}`;
+  return Object.freeze({
+    id: baseId,
+    service: TYPERT_NAMESPACE,
+    namespace: TYPERT_NAMESPACE,
+    method,
+    invocation: Object.freeze({ kind: "direct" as const }),
+    parameters: Object.freeze(
+      params.map((param) => {
+        const codec = buildStrictCodec(`${baseId}:${param.name}`, param.schema);
+        return Object.freeze({
+          name: param.name,
+          wire: param.name,
+          source: "json" as const,
+          ...(param.acceptsUndefined
+            ? { acceptsUndefined: true as const }
+            : {}),
+          codec,
+          strictCodec: codec,
+        });
+      }),
+    ),
+    result: buildStrictCodec(`${baseId}:result`, resultSchema),
+  });
+}
 
-export const TYPERT_REMOTE = {
+export const TYPERT_INVOCATIONS: readonly TypertInvocationDescriptor[] =
+  Object.freeze([
+    defineDirectInvocation("getState", [], PluginStateSnapshotSchema),
+    defineDirectInvocation(
+      "updateSettings",
+      [{ name: "patch", schema: PluginSettingsPatchSchema }],
+      PluginStateSnapshotSchema,
+    ),
+    defineDirectInvocation(
+      "addFontDir",
+      [{ name: "dir", schema: z.string() }],
+      PluginStateSnapshotSchema,
+    ),
+    defineDirectInvocation(
+      "removeFontDir",
+      [{ name: "dir", schema: z.string() }],
+      PluginStateSnapshotSchema,
+    ),
+    defineDirectInvocation("checkBinary", [], PluginStateSnapshotSchema),
+    defineDirectInvocation("downloadBinary", [], PluginStateSnapshotSchema),
+    defineDirectInvocation("detectDesktopApp", [], PluginStateSnapshotSchema),
+    defineDirectInvocation(
+      "openInDesktop",
+      [{ name: "input", schema: OpenDesktopInputSchema }],
+      OpenDesktopResultSchema,
+    ),
+    defineDirectInvocation(
+      "getLastPreview",
+      [],
+      PreviewArtifactSchema.nullable(),
+    ),
+    defineDirectInvocation(
+      "setLastPreview",
+      [{ name: "artifact", schema: PreviewArtifactSchema.nullable() }],
+      PreviewArtifactSchema.nullable(),
+    ),
+  ]);
+
+export const TYPERT = Object.freeze({
   package: PLUGIN_ID,
-  namespace: TYPERT_NAMESPACE,
+  face: "host" as const,
+  schemas: Object.freeze([] as const),
   invocations: TYPERT_INVOCATIONS,
-} as const;
+  model: Object.freeze({
+    services: Object.freeze([] as const),
+    events: Object.freeze([] as const),
+    objects: Object.freeze([] as const),
+  }),
+});
+
+export const TYPERT_REMOTE = Object.freeze({
+  package: PLUGIN_ID,
+  descriptors: TYPERT_INVOCATIONS,
+});
 
 export type RemoteResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: { message?: string; code?: string } };
+  | { ok: true; value: T; data?: T }
+  | { ok: true; data: T; value?: T }
+  | {
+      ok: false;
+      error: { message?: string; code?: string; details?: unknown };
+    };
 
 function isRemoteResultEnvelope<T>(
   value: T | RemoteResult<T>,
@@ -187,7 +244,7 @@ function isRemoteResultEnvelope<T>(
     value !== null &&
     "ok" in value &&
     typeof value.ok === "boolean" &&
-    ("data" in value || "error" in value)
+    ("value" in value || "data" in value || "error" in value)
   );
 }
 
@@ -196,7 +253,9 @@ export function unwrapRemoteResult<T>(value: T | RemoteResult<T>): T {
     return value;
   }
   if (value.ok) {
-    return value.data;
+    return (
+      "value" in value && value.value !== undefined ? value.value : value.data
+    ) as T;
   }
   throw new Error(
     value.error.message ?? value.error.code ?? "Remote RPC error",

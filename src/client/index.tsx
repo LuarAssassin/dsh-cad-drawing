@@ -12,13 +12,18 @@ import type {
 } from "./client-types.ts";
 import { IconShieldOutlineRegular } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
-import { PLUGIN_ID, TYPERT_NAMESPACE } from "../shared/types.ts";
+import {
+  MIAOTU_TOOL_NAMES,
+  PLUGIN_ID,
+  TYPERT_NAMESPACE,
+} from "../shared/types.ts";
 import { TYPERT_REMOTE, unwrapRemoteResult } from "../typert/contract.ts";
 import { FLAT_LOCALE_BUNDLES, getLocaleBundle } from "./i18n.ts";
 import { emitActivePreviewArtifact } from "./preview-bus.ts";
 import { MiaotuResultCard } from "./result-card.tsx";
 import { MiaotuSettingsPage } from "./settings-page.tsx";
 import { MiaotuSidebarPreview } from "./sidebar-preview.tsx";
+import { MiaotuToolView } from "./tool-view.tsx";
 
 export type { DshClientContext, SlotViewProps } from "./client-types.ts";
 
@@ -192,12 +197,8 @@ export async function apply(
     });
   };
 
-  const ResultCardSlot = (props: SlotViewProps) => {
+  const ToolViewSlot = (props: SlotViewProps) => {
     const activeLocale = useActiveLocale(ctx, props.locale);
-    const meta = props.presentationMeta ?? props.meta;
-    if (!meta || !meta.tool.startsWith("miaotu_")) {
-      return null;
-    }
     const api = props.api ?? resolveRemoteApi(ctx);
     const sidebarRight = readOptionalClientService<DshSidebarRightServiceLike>(
       ctx,
@@ -222,8 +223,11 @@ export async function apply(
         })
         .catch(() => {});
     };
-    return React.createElement(MiaotuResultCard, {
-      meta,
+    return React.createElement(MiaotuToolView, {
+      toolName: props.toolName,
+      phase: props.phase,
+      block: props.block,
+      meta: props.presentationMeta ?? props.meta,
       locale: activeLocale,
       onPreview: handlePreview,
       onOpenDesktop: handleOpenDesktop,
@@ -240,7 +244,7 @@ export async function apply(
       id: PREVIEW_TAB_DEFINITION_ID,
       kind: PREVIEW_SIDEBAR_TAB_KIND,
       multiple: false,
-      priority: "builtin",
+      priority: "extension",
       title: () => getLocaleBundle(readActiveLocale(ctx)).sidebar.tabTitle,
       guide: [
         {
@@ -257,10 +261,21 @@ export async function apply(
   };
 
   if (typeof ctx.inject === "function") {
-    const offInject = ctx.inject(["sidebarRightTabs"], (subCtx) =>
-      registerSidebarTab(subCtx),
-    );
-    if (typeof offInject === "function") disposers.push(offInject);
+    const offInject = ctx.inject(["sidebarRightTabs"], (subCtx) => {
+      const off = registerSidebarTab(subCtx);
+      if (off && typeof subCtx.effect === "function") {
+        subCtx.effect(() => off);
+        return;
+      }
+      return off;
+    });
+    if (typeof offInject === "function") {
+      disposers.push(offInject);
+    } else if (offInject && typeof offInject.dispose === "function") {
+      disposers.push(() => {
+        offInject.dispose?.();
+      });
+    }
   } else {
     const offTab = registerSidebarTab(ctx);
     if (typeof offTab === "function") disposers.push(offTab);
@@ -284,13 +299,15 @@ export async function apply(
     );
     if (typeof offSidebar === "function") disposers.push(offSidebar);
 
-    const offCard = slots.inject("tool.result.card", () =>
-      slots.register(
-        { name: "tool.result.card", key: PLUGIN_ID },
-        ResultCardSlot,
-      ),
-    );
-    if (typeof offCard === "function") disposers.push(offCard);
+    for (const toolName of MIAOTU_TOOL_NAMES) {
+      const offTool = slots.inject("tool.call.toolview", () =>
+        slots.register(
+          { name: "tool.call.toolview", key: toolName },
+          ToolViewSlot,
+        ),
+      );
+      if (typeof offTool === "function") disposers.push(offTool);
+    }
   }
 
   const cleanup = async () => {
@@ -311,4 +328,9 @@ export async function apply(
   return cleanup;
 }
 
-export { MiaotuResultCard, MiaotuSettingsPage, MiaotuSidebarPreview };
+export {
+  MiaotuResultCard,
+  MiaotuSettingsPage,
+  MiaotuSidebarPreview,
+  MiaotuToolView,
+};

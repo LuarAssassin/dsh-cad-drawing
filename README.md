@@ -9,12 +9,12 @@
 ### Web / CLI（预构建包，免 Git 编译坑）
 
 ```bash
-dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.1/dsh-miaotu-1.0.1.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.2/dsh-miaotu-1.0.2.tgz
 ```
 
 ### DeepSeek Harness 桌面端
 
-从 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases/tag/v1.0.1) 下载 `dsh-miaotu-1.0.1.tgz`，在客户端 **插件 → 添加插件** 选择该压缩包即可。
+从 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases/tag/v1.0.2) 下载 `dsh-miaotu-1.0.2.tgz`，在客户端 **插件 → 添加插件** 选择该压缩包即可。
 
 安装完成后自动注册 **12 个 `miaotu_*` 离线工具**、内置 **`miaotu-cad` Skill** 及原生设置页。首次调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.1/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 强校验**；缓存就绪后所有读图、比对、算量与出图 **100% 本地离线执行**。
 
@@ -60,7 +60,7 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases
 
 2026-12-28 实测（所有数据均在本地真实工程 DWG 语料上跑出，不附第三方原图）：
 
-- **插件安装体积与速度**：`dsh-miaotu-1.0.1.tgz` 为 **200.1 kB**（18 文件，**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测 `130 ms` 无冲突装入并通过 `--dump-config`。
+- **插件安装体积与速度**：`dsh-miaotu-1.0.2.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册全部 12 个 `miaotu_*` 工具、`miaotu-cad` Skill 与 Typert Host RPC。
 - **真实图纸性能**：Apple M4 上 `78,528` 实体 / `1,129,869` 线段电气图 `inspect` **226.6 ms**（自动报出 3 个缺失 Xref、提取 303 处块参照与图签属性）；10 张机械图 `batch inspect` **176.6 ms**；机械双图 `diff` + 红蓝渲染 **174.5 ms**；Windows x64 `inspect` **135.4 ms**；导出 PDF 实测 `0` 个整页光栅位图。
 - **人机边界与限制**：
   - **原图只读**：不提供 DWG 二进制回写（避免破坏甲方原图与天正对象），交付走真矢量 PDF 与 Excel。
@@ -90,7 +90,7 @@ bun run check:pack  # npm pack 解包校验全部入口、白名单与 640x360 �
 
 **`dsh-miaotu`** is an MIT-licensed, 100% offline DWG/DXF engineering plugin for [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness), backed by the standalone Rust engine `miaotu-cli` (no AutoCAD, no ODA, no Python, zero drawing uploads).
 
-- **Install**: `dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.1/dsh-miaotu-1.0.1.tgz`
+- **Install**: `dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.2/dsh-miaotu-1.0.2.tgz`
 - **12 deterministic tools**: `miaotu_inspect`, `miaotu_sheets`, `miaotu_layers`, `miaotu_search`, `miaotu_blocks` (`INSERT`/`ATTRIB`), `miaotu_query` (f64 spatial geometry), `miaotu_diff` (f64 geometry diff + red/blue hotspots), `miaotu_render` (cropped PNG for `read_image`), `miaotu_export_pdf` (true vector, 0 raster images, optional redline markups), `miaotu_export_table` (`.xlsx`/`.csv`), `miaotu_batch`, and `miaotu_open` (`miaotu://` native desktop handoff).
 - **Prebuilt binaries**: macOS Apple Silicon (`darwin-arm64`) and Windows x64 (`win32-x64`), SHA-256 verified on bootstrap; zero `@deepseek-ai/*` runtime or peer dependencies.
 

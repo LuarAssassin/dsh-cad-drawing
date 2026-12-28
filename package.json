@@ -1,7 +1,7 @@
 {
   "name": "dsh-miaotu",
   "type": "module",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": false,
   "description": "Offline CAD engineering plugin for DeepSeek Harness (DWG/DXF inspection, sheets, layers, text & block BOM, f64 diff, cropped PNG rendering, true-vector PDF/XLSX delivery, and Miaotu desktop deep links).",
   "license": "MIT",
@@ -62,7 +62,8 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-plugin-manager",
-        "@deepseek-ai/dsh-client-ui-sidebar-right"
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-tool"
       ]
     }
   },

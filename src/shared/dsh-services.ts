@@ -25,6 +25,7 @@ export interface DshToolDefinition<TInput = unknown, TOutput = unknown> {
     input: TInput,
     context?: DshToolExecuteContext,
   ) => Promise<TOutput> | TOutput;
+  isConcurrencySafe?: (args: unknown) => boolean;
 }
 
 export interface DshToolsService {
@@ -117,6 +118,7 @@ export interface DshJobsService {
 
 export interface DshTypertService {
   has?: (pkg: string) => boolean;
+  listPackages?: (filter?: { package?: string; face?: string }) => unknown[];
   register?: (manifest: unknown) => (() => void) | void;
 }
 
@@ -127,24 +129,28 @@ export interface DshLoggerService {
   debug?: (message: string) => void;
 }
 
+export type DshHomePathService = string | (() => string);
+
 export interface DshHostServiceMap {
-  dshHomePath: string;
+  dshHomePath: DshHomePathService;
   tools: DshToolsService;
   skills: DshSkillsService;
   settings: DshSettingsService;
   jobs: DshJobsService;
   typert: DshTypertService;
+  loader: unknown;
   logger: DshLoggerService;
   miaotu: MiaotuRpcApi;
 }
 
 export interface DshPluginContext {
-  dshHomePath?: string;
+  dshHomePath?: DshHomePathService;
   tools?: DshToolsService;
   skills?: DshSkillsService;
   settings?: DshSettingsService;
   jobs?: DshJobsService;
   typert?: DshTypertService;
+  loader?: unknown;
   logger?: DshLoggerService;
   miaotu?: MiaotuRpcApi;
   get?: (key: string) => unknown;
@@ -152,7 +158,7 @@ export interface DshPluginContext {
   inject?: (
     deps: readonly string[],
     callback: (subCtx: DshPluginContext) => (() => void) | void,
-  ) => (() => void) | void;
+  ) => (() => void) | { dispose?: () => void } | void;
   effect?: (setup: () => (() => void | Promise<void>) | void) => void;
   on?: (
     event: string,

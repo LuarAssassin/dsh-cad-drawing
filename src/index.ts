@@ -25,6 +25,7 @@ import {
 import {
   DEFAULT_CLI_VERSION,
   PLUGIN_ID,
+  PLUGIN_VERSION,
   readCtxService,
   TYPERT_NAMESPACE,
 } from "./shared/types.ts";
@@ -56,17 +57,7 @@ export {
 };
 
 export const name = PLUGIN_ID;
-export const inject = {
-  optional: [
-    "dshHomePath",
-    "tools",
-    "skills",
-    "settings",
-    "jobs",
-    "typert",
-    "logger",
-  ],
-} as const;
+export const inject = ["dshHomePath"] as const;
 
 export interface MiaotuPluginOptions {
   dshHome?: string;
@@ -94,16 +85,64 @@ export interface MiaotuPluginController {
   dispose: () => Promise<void>;
 }
 
+function resolveHostDshHome(ctx: DshPluginContext): string | undefined {
+  const hostHome = readCtxService(ctx, "dshHomePath");
+  if (typeof hostHome === "function") {
+    try {
+      const value = hostHome();
+      return typeof value === "string" ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return typeof hostHome === "string" ? hostHome : undefined;
+}
+
+function pushInjectDisposer(
+  disposers: Array<() => void>,
+  handle: (() => void) | { dispose?: () => void } | void,
+): void {
+  if (typeof handle === "function") {
+    disposers.push(handle);
+    return;
+  }
+  if (handle && typeof handle.dispose === "function") {
+    disposers.push(() => {
+      handle.dispose?.();
+    });
+  }
+}
+
+function attachOptionalService(
+  ctx: DshPluginContext,
+  serviceName: "tools" | "skills",
+  disposers: Array<() => void>,
+  bind: (targetCtx: DshPluginContext) => () => void,
+): void {
+  if (typeof ctx.inject === "function") {
+    const handle = ctx.inject([serviceName], (subCtx) => {
+      const off = bind(subCtx);
+      if (typeof subCtx.effect === "function") {
+        subCtx.effect(() => off);
+        return;
+      }
+      return off;
+    });
+    pushInjectDisposer(disposers, handle);
+    return;
+  }
+  disposers.push(bind(ctx));
+}
+
 export function createMiaotuPlugin(
   ctx: DshPluginContext,
   options: MiaotuPluginOptions = {},
 ): MiaotuPluginController {
-  const hostHome = readCtxService(ctx, "dshHomePath");
   const dshHome = resolveDshHome(
-    options.dshHome ?? (typeof hostHome === "string" ? hostHome : undefined),
+    options.dshHome ?? resolveHostDshHome(ctx),
     options.env,
   );
-  const pluginVersion = options.pluginVersion ?? DEFAULT_CLI_VERSION;
+  const pluginVersion = options.pluginVersion ?? PLUGIN_VERSION;
   const settingsStore = new PluginSettingsStore(
     dshHome,
     ctx,
@@ -153,22 +192,29 @@ export function createMiaotuPlugin(
 
   const disposers: Array<() => void> = [];
 
-  const registerIfPresent = () => {
-    const offTools = registerMiaotuTools(ctx, tools);
-    disposers.push(offTools);
-    const offSkill = registerMiaotuSkill(ctx);
-    disposers.push(offSkill);
-  };
-  registerIfPresent();
+  attachOptionalService(ctx, "tools", disposers, (targetCtx) =>
+    registerMiaotuTools(targetCtx, tools),
+  );
+  attachOptionalService(ctx, "skills", disposers, (targetCtx) =>
+    registerMiaotuSkill(targetCtx),
+  );
+
+  const serviceWithTypert = Object.assign(rpcController.api, {
+    typertRemote: Object.freeze({
+      service: rpcController.api,
+      serviceKey: TYPERT_NAMESPACE,
+      namespace: TYPERT_NAMESPACE,
+    }),
+  });
 
   if (typeof ctx.provide === "function") {
-    const offProvide = ctx.provide(TYPERT_NAMESPACE, rpcController.api);
+    const offProvide = ctx.provide(TYPERT_NAMESPACE, serviceWithTypert);
     if (typeof offProvide === "function") {
       disposers.push(offProvide);
     }
   } else {
     try {
-      ctx.miaotu = rpcController.api;
+      ctx.miaotu = serviceWithTypert;
       disposers.push(() => {
         delete ctx.miaotu;
       });
@@ -180,7 +226,13 @@ export function createMiaotuPlugin(
   }
 
   const typertSvc = readCtxService(ctx, "typert");
-  if (typeof typertSvc?.register === "function") {
+  const loaderSvc = readCtxService(ctx, "loader");
+  if (
+    !loaderSvc &&
+    typeof typertSvc?.register === "function" &&
+    !typertSvc.has?.(PLUGIN_ID) &&
+    !typertSvc.listPackages?.({ package: PLUGIN_ID, face: "host" })?.length
+  ) {
     const offTypert = typertSvc.register(TYPERT);
     if (typeof offTypert === "function") {
       disposers.push(offTypert);

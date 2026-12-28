@@ -32,6 +32,7 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
     description:
       "Inspect a local DWG/DXF drawing (including malformed WeChat .dwg..octet-stream files) offline. Returns format, DWG version, units, layouts, entity/layer/sheet/block counts, bounds, and engineering diagnostics.",
     parameters: InspectParamsSchema,
+    isConcurrencySafe: () => true,
     output: {
       schema: CanonicalObjectOutputSchema,
       render(_args, value) {
@@ -90,6 +91,7 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
     description:
       "Detect and list candidate drawing sheet frames inside a multi-sheet DWG/DXF drawing, including frame bounds, aspect ratios, and candidate title-block names.",
     parameters: SheetsParamsSchema,
+    isConcurrencySafe: () => true,
     output: {
       schema: CanonicalObjectOutputSchema,
       render(args, value) {
@@ -131,6 +133,7 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
     description:
       "Export all layers with visibility, color, entity count, exact total segment length, and closed area per layer for deterministic MEP/quantity takeoff.",
     parameters: LayersParamsSchema,
+    isConcurrencySafe: () => true,
     output: {
       schema: CanonicalObjectOutputSchema,
       render(args, value) {
@@ -182,6 +185,7 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
     description:
       "Search TEXT and MTEXT entities offline by substring or regex (with Chinese SHX and GB/T 50105 %%130-135 steel symbol decoding), returning handles, layers, world bounds, and sheet indices.",
     parameters: SearchParamsSchema,
+    isConcurrencySafe: () => true,
     output: {
       schema: CanonicalObjectOutputSchema,
       render(args, value) {
