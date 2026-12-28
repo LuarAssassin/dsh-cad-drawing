@@ -33,6 +33,7 @@ export interface CliVersionResult extends CliBaseEnvelope {
   platform: string;
   gpu_offscreen: boolean;
   serve?: boolean;
+  vector?: number;
 }
 
 export interface CliInspectResult extends CliBaseEnvelope {

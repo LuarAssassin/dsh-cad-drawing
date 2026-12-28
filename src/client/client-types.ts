@@ -18,10 +18,10 @@ export interface DshClientLocaleService {
 
 export type RawRemoteNamespace = {
   [K in keyof MiaotuRpcApi]: (
-    ...args: Parameters<MiaotuRpcApi[K]>
+    ...args: Parameters<NonNullable<MiaotuRpcApi[K]>>
   ) => Promise<
-    | Awaited<ReturnType<MiaotuRpcApi[K]>>
-    | RemoteResult<Awaited<ReturnType<MiaotuRpcApi[K]>>>
+    | Awaited<ReturnType<NonNullable<MiaotuRpcApi[K]>>>
+    | RemoteResult<Awaited<ReturnType<NonNullable<MiaotuRpcApi[K]>>>>
   >;
 };
 

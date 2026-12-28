@@ -16,6 +16,7 @@ import {
 } from "./preview-bus.ts";
 import { PdfSummary, StatusBar } from "./sidebar-details.tsx";
 import { copyTextToClipboard, MiaotuMark, sharedStyles } from "./styles.ts";
+import { useVectorScene } from "./use-vector-scene.ts";
 import { useViewerTools } from "./use-viewer-tools.ts";
 import { ViewerPanels } from "./viewer-panels.tsx";
 import { viewerStyles } from "./viewer-styles.ts";
@@ -60,6 +61,14 @@ export function MiaotuSidebarPreview({
   const [note, setNote] = React.useState("");
   const [error, setError] = React.useState("");
   const revision = React.useRef(0);
+  const staleRaster = React.useRef(false);
+  const [renderer, setRenderer] = React.useState<"webgl2" | "raster">("raster");
+  const vector = useVectorScene(
+    api,
+    baseArtifact?.kind === "render" ? baseArtifact.sourceDrawing : undefined,
+    baseArtifact?.layout,
+    Boolean(api && baseArtifact?.kind === "render"),
+  );
 
   const render = React.useCallback(
     async (
@@ -90,6 +99,7 @@ export function MiaotuSidebarPreview({
             }
           : next;
         setBaseArtifact(combined);
+        staleRaster.current = false;
         if (focus)
           setFocus((prev) => ({
             bounds: focus.bounds,
@@ -157,6 +167,29 @@ export function MiaotuSidebarPreview({
 
   function update(changes: Partial<PreviewDrawingInput>, focus?: SearchMatch) {
     if (!baseArtifact?.sourceDrawing) return;
+    const keys = Object.keys(changes);
+    const styleOnly =
+      keys.length > 0 &&
+      keys.every((key) => ["theme", "hideLayers", "dimLayers"].includes(key));
+    if (renderer === "webgl2" && styleOnly && !focus) {
+      revision.current++;
+      const next: PreviewArtifact = {
+        ...baseArtifact,
+        theme: changes.theme ?? baseArtifact.theme,
+        hiddenLayers: changes.hideLayers ?? baseArtifact.hiddenLayers,
+        dimmedLayers: changes.dimLayers ?? baseArtifact.dimmedLayers,
+      };
+      staleRaster.current = true;
+      setPanel(null);
+      setBusy(false);
+      setBaseArtifact(next);
+      if (!initialDrawingPath && explicit === undefined) {
+        published.current = next;
+        emitActivePreviewArtifact(next);
+        published.current = null;
+      }
+      return;
+    }
     const input: PreviewDrawingInput = {
       path: baseArtifact.sourceDrawing,
       requestKey,
@@ -310,6 +343,14 @@ export function MiaotuSidebarPreview({
                 t={t}
                 onRequestDetail={canRender && !busy ? requestDetail : undefined}
                 onRefining={setRefining}
+                vector={canRender ? vector.scene : null}
+                onRendererChange={setRenderer}
+                onVectorFailed={(reason) => {
+                  vector.fail(reason);
+                  if (!staleRaster.current) return;
+                  staleRaster.current = false;
+                  update({});
+                }}
               />
             ) : (
               <p style={{ padding: 14 }}>{labels.imageMissing}</p>

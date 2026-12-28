@@ -15,6 +15,14 @@ import {
   TableResult,
   viewFields,
 } from "./schemas.ts";
+import {
+  CloseVectorInputSchema,
+  CloseVectorResultSchema,
+  OpenVectorInputSchema,
+  OpenVectorResultSchema,
+  VectorTilesInputSchema,
+  VectorTilesResultSchema,
+} from "./vector-schemas.ts";
 export const RenderThemeModeSchema = z.enum(["dark", "light"]);
 
 export const BinaryStatusSchema = z.strictObject({
@@ -284,6 +292,21 @@ export const TYPERT_INVOCATIONS: readonly TypertInvocationDescriptor[] =
       "exportMeasurements",
       [{ name: "input", schema: TableInput }],
       TableResult,
+    ),
+    defineDirectInvocation(
+      "openVector",
+      [{ name: "input", schema: OpenVectorInputSchema }],
+      OpenVectorResultSchema,
+    ),
+    defineDirectInvocation(
+      "readVectorTiles",
+      [{ name: "input", schema: VectorTilesInputSchema }],
+      VectorTilesResultSchema,
+    ),
+    defineDirectInvocation(
+      "closeVector",
+      [{ name: "input", schema: CloseVectorInputSchema }],
+      CloseVectorResultSchema,
     ),
     defineDirectInvocation(
       "getLastPreview",

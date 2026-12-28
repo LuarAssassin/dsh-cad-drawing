@@ -20,6 +20,7 @@ interface OverlayProps {
   tools: ViewerTools;
   snap?: SnapHit;
   draft?: ViewerMarkup;
+  baseMarks?: ViewerMarkup[];
   paper: boolean;
   units?: string;
 }
@@ -29,6 +30,7 @@ export function CanvasOverlay({
   tools,
   snap,
   draft,
+  baseMarks = [],
   paper,
   units = "",
 }: OverlayProps) {
@@ -40,7 +42,7 @@ export function CanvasOverlay({
     : [0, 0];
   const ink = paper ? "#db3045" : "#ff5c6b";
   const cyan = paper ? "#036e95" : "#5ee7f8";
-  const marks = draft ? [...tools.marks, draft] : tools.marks;
+  const marks = [...baseMarks, ...tools.marks, ...(draft ? [draft] : [])];
   const points = tools.measuring ? tools.livePoints.map(project) : [];
   const last = points.at(-1);
   const { reading, kind } = tools;

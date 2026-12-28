@@ -59,6 +59,7 @@ export async function proveTools({
   capture,
   serve,
   theme,
+  vector = false,
 }) {
   const get = (id) => page.getByTestId(`miaotu-${id}`);
   let minHit = Infinity;
@@ -94,7 +95,9 @@ export async function proveTools({
   await sharp();
   assert.notEqual(before, await transform());
   const first = await transform();
-  const previous = await get("surface-detail").evaluateHandle((el) => el.src);
+  const previous = vector
+    ? null
+    : await get("surface-detail").evaluateHandle((el) => el.src);
   const total = Number((await get("search-count").textContent()).split("/")[1]);
   assert.ok(total > 1);
   await get("search-next").click();
@@ -105,11 +108,15 @@ export async function proveTools({
     first,
   );
   await centerHit(page);
-  await page.waitForFunction((src) => {
-    const el = document.querySelector('[data-testid="miaotu-surface-detail"]');
-    return el && el.src !== src && el.complete;
-  }, previous);
-  await previous.dispose();
+  if (previous) {
+    await page.waitForFunction((src) => {
+      const el = document.querySelector(
+        '[data-testid="miaotu-surface-detail"]',
+      );
+      return el && el.src !== src && el.complete;
+    }, previous);
+    await previous.dispose();
+  }
   await ready();
   await sharp();
   const zoom = await get("zoom").textContent();

@@ -106,7 +106,7 @@ async function main() {
     );
     assert.equal(validated.package, "dsh-miaotu");
     assert.equal(validated.face, "host");
-    assert.equal(validated.invocations.length, 15);
+    assert.equal(validated.invocations.length, 18);
 
     const profileBootPath = path.join(dshRoot, "lib", "profile-boot.js");
     const { runProfile } = await import(pathToFileURL(profileBootPath).href);
@@ -166,7 +166,7 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.0.4");
+    assert.equal(state.pluginVersion, "1.0.5");
 
     const testDwg = process.env.MIAOTU_TEST_DWG;
     const cliBin = process.env.MIAOTU_CLI_BIN;

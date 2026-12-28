@@ -17,25 +17,26 @@
 在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载最新 `dsh-miaotu-<version>.tgz`，或在本地执行：
 
 ```bash
-dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.4/dsh-miaotu-1.0.4.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.5/dsh-miaotu-1.0.5.tgz
 ```
 
 ### DeepSeek Harness 桌面端
 
-从 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载 `dsh-miaotu-1.0.4.tgz`，在客户端 **插件 → 添加插件** 选择该压缩包即可。
+从 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载 `dsh-miaotu-1.0.5.tgz`，在客户端 **插件 → 添加插件** 选择该压缩包即可。
 
-安装完成后自动注册 **12 个 `miaotu_*` 离线工具**、内置 **`miaotu-cad` Skill** 及原生设置页。首次调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.1/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 强校验**；缓存就绪后所有读图、比对、算量与出图 **100% 本地离线执行**。
+安装完成后自动注册 **12 个 `miaotu_*` 离线工具**、内置 **`miaotu-cad` Skill** 及原生设置页。首次调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 强校验**；缓存就绪后所有读图、比对、算量与出图 **100% 本地离线执行**。
 
 - 当前预编译二进制覆盖：**macOS Apple Silicon (`darwin-arm64`)**、**Windows x64 (`win32-x64`)**。
 - Linux / Intel Mac 或离线内网环境：在插件设置页填写自定义 `miaotu-cli` 路径，或设置环境变量 `MIAOTU_CLI_BIN`。
 
-支持 `serve` 的本地引擎会复用解析结果和 GPU 缓冲区，并支持对象捕捉。插件默认下载的 1.0.1 使用单次命令，测量时自由取点，仍可找字、调整图层、批注和导出。
+默认下载的 `1.0.5` 离线引擎内置常驻 `serve` 会话、二进制矢量瓦片流（支持侧栏 WebGL2 60 fps 零缓冲看图）与 BVH 对象捕捉；若自定义指向旧版 `1.0.1` 引擎，自动无缝回退至单次渲染与自由取点模式。
 
 ## 在 DSH 右侧栏直接看图
 
 点击 DSH 文件树里的本机 `.dwg` 或 `.dxf`，即可在右侧栏打开交互式看图器。也可以从右侧栏新标签页选择 **秒图 CAD 看图**，粘贴本机图纸路径。支持 `.ncad` 和微信的 `.dwg..octet-stream` 后缀，不接管远程主机文件。
 
 - 滚轮以光标为中心缩放，按住左键拖动平移，双击适应窗口。**1:1** 按原始像素显示。
+- 配合支持矢量瓦片的 `miaotu-cli`，看图器在浏览器内用 WebGL2 直接绘制矢量线段，先显示粗略层级、再按需加载细节，缩放、平移、切换主题和图层都不再请求宿主渲染。旧版 CLI、不支持 WebGL2 的环境与差异图自动使用 PNG 看图器。
 - 切换 **暗蓝图 / 素纸面**，按编号或图名选择图框。用 **找字** 输入房间名或设备编号，在结果列表点选或按上一处、下一处，视图会切换到对应图框并高亮文字。
 - **图层** 按实体数排列全部图层。筛选后将原图中可见的图层设为显、灰或隐，再点 **应用**。选择 **恢复全部** 可撤销所有图层覆盖。
 - 放大或拖动后，当前视区会自动细化。切换主题或图层时保留位置和缩放比例，双击或点击 **适应** 即可返回当前图框或整图。
@@ -83,7 +84,7 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases
 
 2026-12-28 实测（所有数据均在本地真实工程 DWG 语料上跑出，不附第三方原图）：
 
-- **插件安装体积与速度**：`dsh-miaotu-1.0.4.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册全部 12 个 `miaotu_*` 工具、`miaotu-cad` Skill 与 Typert Host RPC。
+- **插件安装体积与速度**：`dsh-miaotu-1.0.5.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册全部 12 个 `miaotu_*` 工具、`miaotu-cad` Skill 与 Typert Host RPC。
 - **真实图纸性能**：Apple M4 上 `78,528` 实体 / `1,129,869` 线段电气图 `inspect` **226.6 ms**（自动报出 3 个缺失 Xref、提取 303 处块参照与图签属性）；10 张机械图 `batch inspect` **176.6 ms**；机械双图 `diff` + 红蓝渲染 **174.5 ms**；Windows x64 `inspect` **135.4 ms**；导出 PDF 实测 `0` 个整页光栅位图。
 - **人机边界与限制**：
   - **原图只读**：不提供 DWG 二进制回写（避免破坏甲方原图与天正对象），交付走真矢量 PDF 与 Excel。
@@ -113,9 +114,9 @@ bun run check:pack  # npm pack 解包校验全部入口、白名单与 640x360 �
 
 **`dsh-miaotu`** is an MIT-licensed, 100% offline DWG/DXF engineering plugin for [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness), backed by the standalone Rust engine `miaotu-cli` (no AutoCAD, no ODA, no Python, zero drawing uploads).
 
-- **Install**: `dsh plugin --profile web add ./dsh-miaotu-1.0.4.tgz`
-- **Interactive sidebar viewer** — Click a local `.dwg` or `.dxf` in the DSH file tree, or paste a local path into the Miaotu CAD Viewer tab. Zoom around the pointer, drag to pan, double-click to fit, switch sheets and themes, or filter layers. The viewport sharpens automatically after zooming or panning. Theme and layer changes preserve the camera. Fit restores the base instantly.
-- **Find and measure** — Search drawing text and step between highlighted matches across sheets. Show, dim or hide individual layers. Click to measure distance, polyline length or area and save categorized records as XLSX or CSV. A resident CLI supports endpoint, midpoint, intersection and nearest-point snaps. The default 1.0.1 release uses free placement.
+- **Install**: `dsh plugin --profile web add ./dsh-miaotu-1.0.5.tgz`
+- **Interactive sidebar viewer** — Click a local `.dwg` or `.dxf` in the DSH file tree, or paste a local path into the Miaotu CAD Viewer tab. Zoom around the pointer, drag to pan, double-click to fit, switch sheets and themes, or filter layers. With a vector-capable CLI the sidebar draws the drawing natively with WebGL2 from uncompressed binary tiles, so zoom, pan, theme and layer changes need no host render; otherwise the viewport sharpens automatically after zooming or panning. Theme and layer changes preserve the camera. Fit restores the base instantly.
+- **Find and measure** — Search drawing text and step between highlighted matches across sheets. Show, dim or hide individual layers. Click to measure distance, polyline length or area and save categorized records as XLSX or CSV. The default `1.0.5` resident CLI supports WebGL2 vector tiles plus endpoint, midpoint, intersection and nearest-point snaps (older `1.0.1` binaries gracefully fall back to raster refinement and free placement).
 - **Markup and delivery** — Drag clouds and arrows or type a note and click to place it. Shift-drag pans while drawing. Esc exits the tool. Export the current view, sheets or the entire drawing as a vector PDF with the selected layers and marks. The host saves exports under `<dshHome>/exports/miaotu/` and offers a path to copy. Files up to 12 MiB also download in the browser. Export before closing the drawing to keep your work.
 - **12 deterministic tools**: `miaotu_inspect`, `miaotu_sheets`, `miaotu_layers`, `miaotu_search`, `miaotu_blocks` (`INSERT`/`ATTRIB`), `miaotu_query` (f64 spatial geometry), `miaotu_diff` (f64 geometry diff + red/blue hotspots), `miaotu_render` (cropped PNG for `read_image`), `miaotu_export_pdf` (true vector, 0 raster images, optional redline markups), `miaotu_export_table` (`.xlsx`/`.csv`), `miaotu_batch`, and `miaotu_open` (`miaotu://` native desktop handoff).
 - **Prebuilt binaries**: macOS Apple Silicon (`darwin-arm64`) and Windows x64 (`win32-x64`), SHA-256 verified on bootstrap; zero `@deepseek-ai/*` runtime or peer dependencies.

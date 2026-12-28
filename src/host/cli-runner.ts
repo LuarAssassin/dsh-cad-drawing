@@ -5,12 +5,14 @@ import { MiaotuPluginError } from "../shared/types.ts";
 
 export const DEFAULT_MAX_STDOUT_BYTES = 18 * 1024 * 1024;
 export const DEFAULT_KILL_GRACE_MS = 300;
+export const DEFAULT_ABANDONED_REPLY_MS = 20000;
 
 export interface CliRunnerOptions {
   resolveBinary: (signal?: AbortSignal) => Promise<string>;
   getFontDirs: () => readonly string[];
   maxOutputBytes?: number;
   killGraceMs?: number;
+  abandonedReplyMs?: number;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -73,6 +75,7 @@ export class CliRunner {
   readonly getFontDirs: () => readonly string[];
   readonly maxOutputBytes: number;
   readonly killGraceMs: number;
+  readonly abandonedReplyMs: number;
   readonly env: NodeJS.ProcessEnv;
 
   constructor(options: CliRunnerOptions) {
@@ -80,6 +83,8 @@ export class CliRunner {
     this.getFontDirs = options.getFontDirs;
     this.maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_STDOUT_BYTES;
     this.killGraceMs = options.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
+    this.abandonedReplyMs =
+      options.abandonedReplyMs ?? DEFAULT_ABANDONED_REPLY_MS;
     this.env = options.env ?? process.env;
   }
 

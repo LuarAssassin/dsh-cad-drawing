@@ -91,7 +91,7 @@ describe("bounded PNG hydration", () => {
 
 describe("previewDrawing", () => {
   it("has a strict direct codec and rejects malformed, non-CAD and remote requests", async () => {
-    expect(DEFAULT_CLI_VERSION).toBe("1.0.1");
+    expect(DEFAULT_CLI_VERSION).toBe("1.0.5");
     const inv = TYPERT_INVOCATIONS.find(
       (item) => item.method === "previewDrawing",
     );

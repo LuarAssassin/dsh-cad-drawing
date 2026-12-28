@@ -15,6 +15,7 @@ import {
   renderPreview,
 } from "./preview-loader.ts";
 import { RenderSessionPool } from "./render-session.ts";
+import { VectorService } from "./vector-service.ts";
 import { viewerActions } from "./viewer-actions.ts";
 
 export interface CreateRpcOptions {
@@ -28,6 +29,7 @@ export interface CreateRpcOptions {
 
 export interface MiaotuRpcController {
   readonly api: MiaotuRpcApi;
+  readonly vector: VectorService;
   dispose: () => void;
   getSnapshot: () => PluginStateSnapshot;
   recordPreview: (artifact: PreviewArtifact) => void;
@@ -42,6 +44,7 @@ export function createMiaotuRpc(
 
   const jobs = new Map<string, AbortController>();
   const pool = new RenderSessionPool(options.cliRunner);
+  const vector = new VectorService(options.cliRunner, pool);
   let revision = 0;
   const recordPreview = (artifact: PreviewArtifact | null) => {
     revision += 1;
@@ -69,6 +72,9 @@ export function createMiaotuRpc(
       options.dshHome,
       () => settingsStore.get().defaultPdfColor,
     ),
+    openVector: (input) => vector.openVector(input),
+    readVectorTiles: (input) => vector.readVectorTiles(input),
+    closeVector: (input) => vector.closeVector(input),
     async getState(): Promise<PluginStateSnapshot> {
       return getSnapshot();
     },
@@ -177,11 +183,13 @@ export function createMiaotuRpc(
 
   return {
     api,
+    vector,
     getSnapshot,
     recordPreview,
     dispose() {
       for (const controller of jobs.values()) controller.abort();
       jobs.clear();
+      vector.dispose();
       pool.dispose();
     },
   };

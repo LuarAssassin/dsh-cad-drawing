@@ -71,74 +71,68 @@ describe("interactive CAD viewport", () => {
         ?.textContent,
     ).toBe("2 / 2");
   });
-  it("sharpens automatically, keeps covered pans local and never removes the base", async () => {
+  it("refines during drags with one coalesced in-flight request and never removes the base", async () => {
     vi.useFakeTimers();
-    const onRequestDetail = vi.fn(async (plan: DetailRequest) =>
-      response(plan),
+    const pending: Array<(image: PreviewArtifact) => void> = [];
+    const plans: DetailRequest[] = [];
+    const request = vi.fn(
+      (plan: DetailRequest) =>
+        new Promise<PreviewArtifact>((resolve) => {
+          plans.push(plan);
+          pending.push(resolve);
+        }),
     );
-    const { wheel, pointer, container, transform, canvas, button } = mount(
+    const { wheel, pointer, container, transform, canvas } = mount(
       <MiaotuInteractiveCanvas
         artifact={artifact}
         t={getLocaleBundle("en")}
-        onRequestDetail={onRequestDetail}
+        onRequestDetail={request}
       />,
     );
     const baseImage = container.querySelector(baseSelector);
-    expect(baseImage?.getAttribute("alt")).toBe("sample.dwg");
-    expect(container.querySelector('[data-testid="miaotu-crisp"]')).toBeNull();
-    wheel(-Math.log(2) * 500, 110, 70);
-    expect(transform()).toBe("translate3d(-100px, -50px, 0) scale(1, 1)");
-    act(() => button("Fit").click());
+    expect(canvas.dataset.renderer).toBe("raster");
     wheel(-Math.log(4) * 500);
-    await advance(179);
-    expect(onRequestDetail).not.toHaveBeenCalled();
-    await advance(1);
-    expect(onRequestDetail).toHaveBeenCalledTimes(1);
-    expect(container.querySelector(detailSelector)).toBeTruthy();
-    pointer("pointerdown", 10, 10, 2);
-    pointer("pointermove", 100, 100);
-    expect(transform()).toContain("-600px, -300px");
+    await advance(16);
+    expect(request).toHaveBeenCalledTimes(1);
+    wheel(-Math.log(1.5) * 500);
     pointer("pointerdown", 100, 50);
-    expect(canvas.style.cursor).toBe("grabbing");
-    pointer("pointermove", 140, 30);
-    pointer("pointerup", 140, 30);
-    expect(canvas.style.cursor).toBe("grab");
-    expect(transform()).toContain("-560px, -320px");
-    await advance(300);
-    expect(onRequestDetail).toHaveBeenCalledTimes(1);
-    pointer("pointerdown", 140, 30);
-    pointer("pointermove", 260, 30);
-    await advance(500);
+    pointer("pointermove", 160, 30);
+    await advance(400);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(transform()).toContain("translate3d(");
+    await act(async () => pending[0]?.(response(plans[0]!)));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(plans[1]?.bbox).not.toEqual(plans[0]?.bbox);
+    expect(container.querySelector(detailSelector)).toBeTruthy();
+    pointer("pointermove", 560, 30);
+    pointer("pointerup", 560, 30);
+    await advance(400);
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => pending[1]?.(response(plans[1]!)));
+    await advance(100);
+    expect(request).toHaveBeenCalledTimes(3);
+    await act(async () => pending[2]?.(response(plans[2]!)));
+    await advance(400);
+    expect(request).toHaveBeenCalledTimes(3);
     expect(container.querySelector(baseSelector)).toBe(baseImage);
-    pointer("pointerup", 260, 30);
-    await advance(119);
-    expect(onRequestDetail).toHaveBeenCalledTimes(1);
-    await advance(1);
-    expect(onRequestDetail).toHaveBeenCalledTimes(2);
-    wheel(Math.log(2) * 500);
+    wheel(Math.log(8) * 500);
     expect(container.querySelector(detailSelector)).toBeNull();
     await advance(500);
-    expect(onRequestDetail).toHaveBeenCalledTimes(2);
-    wheel(-Math.log(2) * 500);
-    await advance(180);
-    expect(container.querySelector(detailSelector)).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(3);
     act(() => {
       canvas.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     });
-    expect(container.querySelector(detailSelector)).toBeNull();
     expect(container.querySelector("output")?.textContent).toBe("100%");
-    await advance(300);
-    expect(onRequestDetail).toHaveBeenCalledTimes(3);
   });
 
-  it("cancels debounce on pointerdown and ignores superseded and post-Fit results", async () => {
+  it("never aborts in-flight refinements and drops results after Fit", async () => {
     vi.useFakeTimers();
     const pending: Array<(image: PreviewArtifact) => void> = [];
     const request = vi.fn(
       () => new Promise<PreviewArtifact>((resolve) => pending.push(resolve)),
     );
     const refining = vi.fn();
-    const { wheel, button, container, pointer } = mount(
+    const { wheel, button, container } = mount(
       <MiaotuInteractiveCanvas
         artifact={artifact}
         t={getLocaleBundle("en")}
@@ -147,27 +141,22 @@ describe("interactive CAD viewport", () => {
       />,
     );
     wheel(-700);
-    pointer("pointerdown", 10, 10);
-    await advance(250);
-    expect(request).not.toHaveBeenCalled();
-    pointer("pointerup", 10, 10);
-    await advance(339);
+    await advance(16);
+    expect(request).toHaveBeenCalledTimes(1);
+    await advance(219);
     expect(refining).not.toHaveBeenCalledWith(true);
     await advance(1);
     expect(refining).toHaveBeenLastCalledWith(true);
     wheel(-300);
-    await advance(180);
-    expect(request).toHaveBeenCalledTimes(2);
-    await act(async () => pending[1]?.({ ...artifact, width: 1024 }));
-    await act(async () => pending[0]?.(artifact));
+    await advance(400);
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => pending[0]?.({ ...artifact, width: 1024 }));
     expect(
       container.querySelector<HTMLImageElement>(detailSelector)?.style.width,
     ).toBe("1024px");
-    wheel(-500);
-    await advance(180);
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(2);
     act(() => button("Fit").click());
-    await act(async () => pending[2]?.(artifact));
+    await act(async () => pending[1]?.(artifact));
     expect(container.querySelector(detailSelector)).toBeNull();
     expect(refining).toHaveBeenLastCalledWith(false);
   });

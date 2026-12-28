@@ -1,13 +1,14 @@
 import type { Bounds, Diagnostics } from "./cli-types.ts";
+import type { VectorRpcApi } from "./vector-types.ts";
 
 export * from "./dsh-services.ts";
 
 export const PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "1.0.4";
+export const PLUGIN_VERSION = "1.0.5";
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "miaotu-cad";
 export const SKILL_RANK = 600;
-export const DEFAULT_CLI_VERSION = "1.0.1";
+export const DEFAULT_CLI_VERSION = "1.0.5";
 export const MIAOTU_TOOL_NAMES = [
   "miaotu_inspect",
   "miaotu_sheets",
@@ -291,7 +292,7 @@ export class MiaotuPluginError extends Error {
   }
 }
 
-export interface MiaotuRpcApi extends ViewerActions {
+export interface MiaotuRpcApi extends ViewerActions, Partial<VectorRpcApi> {
   getState: () => Promise<PluginStateSnapshot>;
   updateSettings: (
     patch: Partial<PluginSettingsState>,

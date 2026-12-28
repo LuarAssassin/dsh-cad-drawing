@@ -131,6 +131,21 @@ export interface DshLoggerService {
 
 export type DshHomePathService = string | (() => string);
 
+export interface DshConnectionFetchRoute {
+  readonly path: string;
+  readonly methods: readonly ("GET" | "HEAD")[];
+  readonly requestBody: "buffered";
+  readonly fetch: (request: Request) => Promise<Response>;
+}
+
+export interface DshConnectionService {
+  fetch?: {
+    register?: (
+      route: DshConnectionFetchRoute,
+    ) => (() => void | Promise<void>) | void;
+  };
+}
+
 export interface DshHostServiceMap {
   dshHomePath: DshHomePathService;
   tools: DshToolsService;
@@ -140,6 +155,7 @@ export interface DshHostServiceMap {
   typert: DshTypertService;
   loader: unknown;
   logger: DshLoggerService;
+  connection: DshConnectionService;
   miaotu: MiaotuRpcApi;
 }
 
@@ -152,6 +168,7 @@ export interface DshPluginContext {
   typert?: DshTypertService;
   loader?: unknown;
   logger?: DshLoggerService;
+  connection?: DshConnectionService;
   miaotu?: MiaotuRpcApi;
   get?: (key: string) => unknown;
   provide?: (key: string, value: unknown) => (() => void) | void;

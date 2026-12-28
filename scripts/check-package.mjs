@@ -55,7 +55,7 @@ for (const entry of [".", "./remote", "./typert"]) {
   );
   if (entry === ".") {
     assert.equal(mod.PLUGIN_VERSION, pkg.version);
-    assert.equal(mod.DEFAULT_CLI_VERSION, "1.0.1");
+    assert.equal(mod.DEFAULT_CLI_VERSION, "1.0.5");
     assert.equal(typeof mod.apply, "function");
     assert.equal(mod.name, "dsh-miaotu");
     assert.equal(
@@ -74,7 +74,7 @@ for (const entry of [".", "./remote", "./typert"]) {
     assert.equal(mod.TYPERT?.face, "host");
     assert.equal(Array.isArray(mod.TYPERT?.schemas), true);
     assert.equal(Array.isArray(mod.TYPERT?.invocations), true);
-    assert.equal(mod.TYPERT.invocations.length, 15);
+    assert.equal(mod.TYPERT.invocations.length, 18);
     assert.equal(Array.isArray(mod.TYPERT?.model?.services), true);
     assert.equal(Array.isArray(mod.TYPERT?.model?.events), true);
     assert.equal(Array.isArray(mod.TYPERT?.model?.objects), true);

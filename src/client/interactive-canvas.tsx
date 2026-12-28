@@ -7,6 +7,7 @@ import type {
 } from "../shared/viewport-camera.ts";
 import type { LocaleBundle } from "./i18n.ts";
 import type { ViewerTools } from "./use-viewer-tools.ts";
+import type { VectorScene } from "./vector-loader.ts";
 import * as React from "react";
 import { visibleBbox } from "../shared/viewer-tools.ts";
 import {
@@ -19,6 +20,7 @@ import { CanvasOverlay } from "./canvas-overlay.tsx";
 import { useCameraFocus } from "./use-camera-focus.ts";
 import { useCanvasTools } from "./use-canvas-tools.ts";
 import { useViewportRefine } from "./use-viewport-refine.ts";
+import { VectorSurface } from "./vector-surface.tsx";
 
 interface CanvasProps {
   artifact: PreviewArtifact;
@@ -26,6 +28,9 @@ interface CanvasProps {
   t: LocaleBundle;
   onRequestDetail?: (plan: DetailRequest) => Promise<PreviewArtifact>;
   onRefining?: (value: boolean) => void;
+  vector?: VectorScene | null;
+  onRendererChange?: (mode: "webgl2" | "raster") => void;
+  onVectorFailed?: (reason: string) => void;
 }
 
 interface View {
@@ -40,6 +45,9 @@ export function MiaotuInteractiveCanvas({
   t,
   onRequestDetail,
   onRefining,
+  vector,
+  onRendererChange,
+  onVectorFailed,
 }: CanvasProps) {
   const area = React.useRef<HTMLDivElement>(null);
   const labels = t.sidebar;
@@ -74,8 +82,15 @@ export function MiaotuInteractiveCanvas({
   const [view, setView] = React.useState<View>({
     size: { width: 0, height: 0 },
     camera: null,
-    delay: 180,
+    delay: 90,
   });
+  const glScene = kind === "render" && validBounds ? vector : null;
+  const [glReady, setGlReady] = React.useState(false);
+  React.useLayoutEffect(() => setGlReady(false), [glScene]);
+  const gl = Boolean(glScene && glReady);
+  React.useEffect(() => {
+    onRendererChange?.(gl ? "webgl2" : "raster");
+  }, [gl, onRendererChange]);
   const [dragging, setDragging] = React.useState(false);
   const drag = React.useRef<{ id: number; x: number; y: number } | null>(null);
   const { size, camera, delay } = view;
@@ -102,8 +117,7 @@ export function MiaotuInteractiveCanvas({
     camera,
     size,
     delay,
-    dragging,
-    onRequestDetail: validBounds ? onRequestDetail : undefined,
+    onRequestDetail: validBounds && !gl ? onRequestDetail : undefined,
     onRefining,
   });
 
@@ -119,7 +133,7 @@ export function MiaotuInteractiveCanvas({
       setView((prev) => ({
         size: measured,
         camera: change(prev.camera ?? initial, initial),
-        delay: 180,
+        delay: 90,
       }));
     },
     [base, cancelFlight],
@@ -190,7 +204,7 @@ export function MiaotuInteractiveCanvas({
   function endDrag(event: React.PointerEvent<HTMLDivElement>) {
     if (drag.current?.id !== event.pointerId) return;
     drag.current = null;
-    setView((prev) => ({ ...prev, delay: 120 }));
+    setView((prev) => ({ ...prev, delay: 40 }));
     setDragging(false);
   }
 
@@ -212,6 +226,7 @@ export function MiaotuInteractiveCanvas({
             : undefined
         }
         style={{
+          visibility: gl ? "hidden" : undefined,
           zIndex: primary ? 1 : 2,
           width: image.width,
           height: image.height,
@@ -227,6 +242,7 @@ export function MiaotuInteractiveCanvas({
       <div
         ref={area}
         data-testid="miaotu-canvas"
+        data-renderer={gl ? "webgl2" : "raster"}
         role="region"
         aria-label={labels.interact}
         className="mt-canvas"
@@ -282,7 +298,24 @@ export function MiaotuInteractiveCanvas({
         }}
       >
         {surface(base, true)}
-        {detail && surface(detail, false)}
+        {detail && !gl && surface(detail, false)}
+        {glScene && size.width > 0 && (
+          <VectorSurface
+            scene={glScene}
+            visible={gl}
+            camera={camera ?? home}
+            size={size}
+            clip={base.viewportBounds}
+            theme={artifact.theme === "light" ? "light" : "dark"}
+            hidden={artifact.hiddenLayers}
+            dimmed={artifact.dimmedLayers}
+            onReady={() => setGlReady(true)}
+            onFailed={(reason) => {
+              setGlReady(false);
+              onVectorFailed?.(reason);
+            }}
+          />
+        )}
         {tools && size.width > 0 && (
           <CanvasOverlay
             camera={camera ?? home}
@@ -290,6 +323,7 @@ export function MiaotuInteractiveCanvas({
             tools={tools}
             paper={artifact.theme === "light"}
             units={artifact.units}
+            baseMarks={gl ? artifact.marks : undefined}
             draft={gesture.draft}
             snap={gesture.snap}
           />

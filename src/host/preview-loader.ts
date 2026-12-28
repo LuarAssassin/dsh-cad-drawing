@@ -204,24 +204,32 @@ export async function renderPreview(
         );
         meta = metadata(result.inspect, result.sheets, result.layers);
       }
-      const result = await session.request<
-        CliRenderResult & { png_base64?: string }
-      >(
-        {
-          method: "render",
-          ...source,
-          sheet,
-          ...viewOptions(input),
-          handle: input.highlightHandle,
-          theme: input.theme ?? defaultTheme,
-          width: input.width ?? 2048,
-          height: input.height ?? 1536,
-          out: inline ? undefined : out,
-          inline_base64: inline,
-          fast_png: true,
-        },
-        signal,
-      );
+      const binaryPng = inline && session.capabilities.vector > 0;
+      const exchange = async (request: Record<string, unknown>) => {
+        if (!binaryPng)
+          return session.request<CliRenderResult & { png_base64?: string }>(
+            request,
+            signal,
+          );
+        const { header, binary } = await session.requestBinary<
+          CliRenderResult & { png_base64?: string }
+        >(request, signal);
+        return { ...header, png_base64: binary.toString("base64") };
+      };
+      const result = await exchange({
+        method: "render",
+        ...source,
+        sheet,
+        ...viewOptions(input),
+        handle: input.highlightHandle,
+        theme: input.theme ?? defaultTheme,
+        width: input.width ?? 2048,
+        height: input.height ?? 1536,
+        out: inline ? undefined : out,
+        inline_base64: inline,
+        binary_png: binaryPng || undefined,
+        fast_png: true,
+      });
       rendered = { ...result, out_path: inline ? file : out };
       if (inline) {
         const data = result.png_base64;

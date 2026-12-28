@@ -70,8 +70,20 @@ function readOptionalClientService<T>(
   return undefined;
 }
 
+function wrapVectorNamespace(raw: RawRemoteNamespace): Partial<MiaotuRpcApi> {
+  const { openVector, readVectorTiles, closeVector } = raw;
+  if (!openVector || !readVectorTiles || !closeVector) return {};
+  return {
+    openVector: async (input) => unwrapRemoteResult(await openVector(input)),
+    readVectorTiles: async (input) =>
+      unwrapRemoteResult(await readVectorTiles(input)),
+    closeVector: async (input) => unwrapRemoteResult(await closeVector(input)),
+  };
+}
+
 function wrapRemoteNamespace(raw: RawRemoteNamespace): MiaotuRpcApi {
   return {
+    ...wrapVectorNamespace(raw),
     async getState() {
       return unwrapRemoteResult(await raw.getState());
     },

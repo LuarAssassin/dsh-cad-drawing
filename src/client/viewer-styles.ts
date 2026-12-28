@@ -84,6 +84,8 @@ export const viewerStyles = `
   position:absolute;left:0;top:0;max-width:none;max-height:none;display:block;
   pointer-events:none;transform-origin:0 0;will-change:transform;
 }
+.mt-gl-host {position:absolute;inset:0;z-index:3;pointer-events:none}
+.mt-gl-host .mt-gl {position:absolute;inset:0;width:100%;height:100%;display:block}
 .mt-readout {position:relative;white-space:nowrap}
 .mt-sharpening {position:absolute;right:0;color:var(--mt-accent);font-size:11px}
 .mt-controls button[aria-label] {font-size:19px;font-weight:400}

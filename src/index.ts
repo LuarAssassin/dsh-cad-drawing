@@ -22,6 +22,7 @@ import {
   MIAOTU_TOOL_NAMES,
   registerMiaotuTools,
 } from "./host/tools/index.ts";
+import { mountVectorRoute } from "./host/vector-service.ts";
 import {
   DEFAULT_CLI_VERSION,
   PLUGIN_ID,
@@ -71,6 +72,7 @@ export interface MiaotuPluginOptions {
   initialConfig?: Partial<PluginSettingsState>;
   desktopOptions?: DesktopAppManagerOptions;
   killGraceMs?: number;
+  abandonedReplyMs?: number;
   maxOutputBytes?: number;
   autoInit?: boolean;
 }
@@ -116,7 +118,7 @@ function pushInjectDisposer(
 
 function attachOptionalService(
   ctx: DshPluginContext,
-  serviceName: "tools" | "skills",
+  serviceName: "tools" | "skills" | "connection",
   disposers: Array<() => void>,
   bind: (targetCtx: DshPluginContext) => () => void,
 ): void {
@@ -172,6 +174,7 @@ export function createMiaotuPlugin(
     resolveBinary: (signal) => binaryManager.ensureBinary(signal),
     getFontDirs: () => settingsStore.get().fontDirs,
     killGraceMs: options.killGraceMs,
+    abandonedReplyMs: options.abandonedReplyMs,
     maxOutputBytes: options.maxOutputBytes,
     env: options.env,
   });
@@ -200,6 +203,9 @@ export function createMiaotuPlugin(
   );
   attachOptionalService(ctx, "skills", disposers, (targetCtx) =>
     registerMiaotuSkill(targetCtx),
+  );
+  attachOptionalService(ctx, "connection", disposers, (targetCtx) =>
+    mountVectorRoute(targetCtx, rpcController.vector),
   );
 
   const serviceWithTypert = Object.assign(rpcController.api, {

@@ -1,76 +1,108 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { CliBaseEnvelope, CliVersionResult } from "../shared/cli-types.ts";
 import type { CliRunner } from "./cli-runner.ts";
+import type { SessionReply } from "./session-frame.ts";
 import { spawn } from "node:child_process";
 import { MiaotuPluginError } from "../shared/types.ts";
 import { parseCliOutput } from "./cli-runner.ts";
+import { FrameReader } from "./session-frame.ts";
+
+export const MAX_BINARY_FRAME_BYTES = 256 * 1024 * 1024;
+const JOB_TIMEOUT_MS = 120000;
+const IDLE_STOP_MS = 85000;
 
 interface Job {
   line: string;
   signal: AbortSignal;
-  resolve: (line: string) => void;
+  resolve: (reply: SessionReply) => void;
   reject: (error: Error) => void;
   retried: boolean;
-  inline: boolean;
+  abandoned: boolean;
 }
 
-class RenderSession {
+export interface SessionCapabilities {
+  serve: boolean;
+  vector: number;
+}
+
+export class RenderSession {
   private child?: ChildProcessWithoutNullStreams;
   private queue: Job[] = [];
   private active?: Job;
   private timer?: ReturnType<typeof setTimeout>;
-  private chunks: Buffer[] = [];
-  private size = 0;
+  private readonly frames: FrameReader;
+  restarts = 0;
 
   constructor(
     private binary: string,
     private cli: CliRunner,
-  ) {}
+    readonly capabilities: SessionCapabilities,
+  ) {
+    this.frames = new FrameReader(cli.maxOutputBytes, MAX_BINARY_FRAME_BYTES);
+  }
 
   async request<T extends CliBaseEnvelope>(
     input: Record<string, unknown>,
     signal: AbortSignal,
   ): Promise<T> {
+    const reply = await this.exchange(input, signal);
+    return parseCliOutput<T>(reply.line);
+  }
+
+  async requestBinary<T extends CliBaseEnvelope>(
+    input: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<{ header: T; binary: Buffer }> {
+    const reply = await this.exchange(input, signal);
+    const header = parseCliOutput<T>(reply.line);
+    if (!reply.binary)
+      throw new MiaotuPluginError("CLI_ERROR", "Missing binary frame.");
+    return { header, binary: reply.binary };
+  }
+
+  private exchange(
+    input: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<SessionReply> {
     signal.throwIfAborted();
-    let cancel: () => void;
-    const line = await new Promise<string>((resolve, reject) => {
+    return new Promise<SessionReply>((resolve, reject) => {
       const job: Job = {
         line: `${JSON.stringify(input)}\n`,
         retried: false,
-        inline: input.inline_base64 === true,
+        abandoned: false,
         signal,
-        resolve: (line) => {
-          signal.removeEventListener("abort", cancel);
-          resolve(line);
-        },
-        reject: (err) => {
-          signal.removeEventListener("abort", cancel);
-          reject(err);
-        },
+        resolve,
+        reject,
       };
-      cancel = () => {
+      const cancel = () => {
+        job.abandoned = true;
         this.queue = this.queue.filter((entry) => entry !== job);
-        job.reject(signal.reason);
-        if (this.active !== job) return;
-        const restart = () => {
-          if (this.active !== job) return;
-          this.stop();
-          this.finish();
-        };
-        if (!job.inline) {
-          restart();
-        } else {
-          clearTimeout(this.timer);
-          this.timer = setTimeout(restart, this.cli.killGraceMs);
-          this.timer.unref?.();
-        }
+        reject(signal.reason);
+        if (this.active === job) this.watch(job);
+      };
+      job.resolve = (reply) => {
+        signal.removeEventListener("abort", cancel);
+        resolve(reply);
+      };
+      job.reject = (err) => {
+        signal.removeEventListener("abort", cancel);
+        reject(err);
       };
       this.queue.push(job);
       signal.addEventListener("abort", cancel, { once: true });
       this.pump();
     });
-    signal.throwIfAborted();
-    return parseCliOutput<T>(line);
+  }
+
+  private watch(job: Job) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (this.active !== job) return;
+      this.restarts += 1;
+      this.stop();
+      this.finish();
+    }, this.cli.abandonedReplyMs);
+    this.timer.unref?.();
   }
 
   private launch() {
@@ -80,12 +112,13 @@ class RenderSession {
       stdio: "pipe",
     });
     this.child = child;
+    this.frames.reset();
     child.stderr.resume();
     const disconnected = () => {
       if (this.child !== child) return;
       this.stop();
       const job = this.active;
-      if (job && !job.signal.aborted && !job.retried) {
+      if (job && !job.abandoned && !job.retried) {
         job.retried = true;
         this.queue.unshift(job);
       } else {
@@ -100,30 +133,26 @@ class RenderSession {
     child.stdout.on("error", disconnected);
     child.once("close", disconnected);
     child.stdout.on("data", (chunk: Buffer) => {
-      if (child !== this.child || !this.active) return;
-      this.size += chunk.length;
-      if (this.size > this.cli.maxOutputBytes) {
-        this.active.reject(
-          new MiaotuPluginError(
-            "CLI_OUTPUT_TOO_LARGE",
-            "Render response exceeds the output limit.",
-          ),
-        );
+      const job = this.active;
+      if (child !== this.child || !job) return;
+      let reply: SessionReply | undefined;
+      try {
+        reply = this.frames.push(chunk);
+      } catch (err) {
+        job.reject(err instanceof Error ? err : new Error(String(err)));
         this.stop();
         this.finish();
         return;
       }
-      this.chunks.push(chunk);
-      if (!chunk.includes(10)) return;
-      this.active.resolve(Buffer.concat(this.chunks).toString("utf8"));
+      if (!reply) return;
+      job.resolve(reply);
       this.finish();
     });
     return child;
   }
 
   private finish() {
-    this.chunks = [];
-    this.size = 0;
+    this.frames.reset();
     this.active = undefined;
     this.pump();
   }
@@ -134,7 +163,7 @@ class RenderSession {
     const job = this.queue.shift();
     if (!job) {
       if (this.child) {
-        this.timer = setTimeout(() => this.stop(), 85000);
+        this.timer = setTimeout(() => this.stop(), IDLE_STOP_MS);
         this.timer.unref?.();
       }
       return;
@@ -145,9 +174,10 @@ class RenderSession {
       job.reject(
         new MiaotuPluginError("CLI_ERROR", "Render session timed out."),
       );
+      this.restarts += 1;
       this.stop();
       this.finish();
-    }, 120000);
+    }, JOB_TIMEOUT_MS);
     this.timer.unref?.();
     child.stdin.write(job.line);
   }
@@ -177,7 +207,7 @@ class RenderSession {
 }
 
 export class RenderSessionPool {
-  private readonly probes = new Map<string, Promise<boolean>>();
+  private readonly probes = new Map<string, Promise<SessionCapabilities>>();
   private readonly sessions = new Map<string, RenderSession>();
   private readonly lifetime = new AbortController();
 
@@ -201,18 +231,24 @@ export class RenderSessionPool {
           ]),
         })
         .then(
-          (result) => result.serve === true,
-          () => false,
+          (result) => ({
+            serve: result.serve === true,
+            vector:
+              typeof result.vector === "number" && result.serve === true
+                ? result.vector
+                : 0,
+          }),
+          () => ({ serve: false, vector: 0 }),
         );
       this.probes.set(binaryPath, probe);
     }
-    const supportsServe = await probe;
+    const capabilities = await probe;
     this.lifetime.signal.throwIfAborted();
     signal.throwIfAborted();
-    if (!supportsServe) return;
+    if (!capabilities.serve) return;
     let session = this.sessions.get(binaryPath);
     if (!session) {
-      session = new RenderSession(binaryPath, this.cli);
+      session = new RenderSession(binaryPath, this.cli, capabilities);
       this.sessions.set(binaryPath, session);
     }
     return session;

@@ -8,6 +8,9 @@ import type {
 import * as React from "react";
 import { planDetailRefinement } from "../shared/viewport-camera.ts";
 
+const MAX_WAIT_MS = 220;
+const INDICATOR_MS = 220;
+
 async function decodeSurface(
   artifact: PreviewArtifact,
 ): Promise<RenderedSurface | null> {
@@ -48,7 +51,6 @@ interface Options {
   camera: WorldCamera | null;
   size: ViewportSize;
   delay: number;
-  dragging: boolean;
   onRequestDetail?: (plan: DetailRequest) => Promise<PreviewArtifact>;
   onRefining?: (value: boolean) => void;
 }
@@ -58,37 +60,84 @@ export function useViewportRefine({
   camera,
   size,
   delay,
-  dragging,
   onRequestDetail,
   onRefining,
 }: Options) {
-  const sessionGen = React.useRef(0);
-  const detailGen = React.useRef(0);
+  const session = React.useRef(0);
   const [detail, setDetail] = React.useState<RenderedSurface | null>(null);
   const current = React.useRef<RenderedSurface | null>(null);
+  const latest = React.useRef({ base, camera, size, onRequestDetail });
+  const flight = React.useRef({ busy: false, again: false, last: -Infinity });
+  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const refining = React.useRef(onRefining);
+  React.useLayoutEffect(() => {
+    latest.current = { base, camera, size, onRequestDetail };
+    refining.current = onRefining;
+  });
   const swap = React.useCallback((next: RenderedSurface | null) => {
     current.current = next;
     setDetail(next);
   }, []);
 
+  const run = React.useCallback(async () => {
+    const owner = session.current;
+    const { base, camera, size, onRequestDetail } = latest.current;
+    if (!camera || !onRequestDetail || flight.current.busy) return;
+    const plan = planDetailRefinement(
+      camera,
+      size,
+      base,
+      current.current,
+      window.devicePixelRatio || 1,
+    );
+    if (plan.action !== "render") return;
+    flight.current.busy = true;
+    flight.current.last = performance.now();
+    const indicator = setTimeout(() => {
+      if (session.current === owner) refining.current?.(true);
+    }, INDICATOR_MS);
+    try {
+      const artifact = await onRequestDetail(plan);
+      if (session.current !== owner) return;
+      const next = await decodeSurface(artifact);
+      const now = latest.current;
+      if (!next || session.current !== owner || !now.camera) return;
+      const check = planDetailRefinement(
+        now.camera,
+        now.size,
+        now.base,
+        next,
+        window.devicePixelRatio || 1,
+      );
+      if (check.action !== "clear-detail") swap(next);
+    } catch {
+      return;
+    } finally {
+      clearTimeout(indicator);
+      refining.current?.(false);
+      flight.current.busy = false;
+      if (session.current === owner && flight.current.again) {
+        flight.current.again = false;
+        void run();
+      }
+    }
+  }, [swap]);
+
   React.useLayoutEffect(() => {
-    sessionGen.current++;
+    session.current++;
+    flight.current = { busy: false, again: false, last: -Infinity };
     swap(null);
     return () => {
-      sessionGen.current++;
+      session.current++;
+      clearTimeout(timer.current);
     };
   }, [base, swap]);
 
   React.useLayoutEffect(() => {
-    const session = sessionGen.current;
-    const generation = ++detailGen.current;
-    const valid = () =>
-      sessionGen.current === session && detailGen.current === generation;
     if (!camera || !onRequestDetail) {
       swap(null);
       return;
     }
-    if (dragging) return;
     const plan = planDetailRefinement(
       camera,
       size,
@@ -98,30 +147,19 @@ export function useViewportRefine({
     );
     if (plan.action === "clear-detail") swap(null);
     if (plan.action !== "render") return;
-    let indicator: ReturnType<typeof setTimeout> | undefined;
-    const timer = setTimeout(async () => {
-      indicator = setTimeout(() => {
-        if (valid()) onRefining?.(true);
-      }, 220);
-      try {
-        const artifact = await onRequestDetail(plan);
-        if (!valid()) return;
-        const next = await decodeSurface(artifact);
-        if (next && valid()) swap(next);
-      } catch {
-        return;
-      } finally {
-        clearTimeout(indicator);
-        if (valid()) onRefining?.(false);
-      }
-    }, delay);
-    return () => {
-      detailGen.current++;
-      clearTimeout(timer);
-      clearTimeout(indicator);
-      onRefining?.(false);
-    };
-  }, [base, camera, delay, dragging, onRefining, onRequestDetail, size, swap]);
+    if (flight.current.busy) {
+      flight.current.again = true;
+      return;
+    }
+    clearTimeout(timer.current);
+    const overdue = performance.now() - flight.current.last >= MAX_WAIT_MS;
+    timer.current = setTimeout(
+      () => void run(),
+      overdue ? Math.min(delay, 16) : delay,
+    );
+  }, [base, camera, delay, onRequestDetail, run, size, swap]);
+
+  React.useEffect(() => () => clearTimeout(timer.current), []);
 
   return detail;
 }

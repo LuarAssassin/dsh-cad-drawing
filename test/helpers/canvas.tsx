@@ -37,10 +37,14 @@ export function mount(element: React.ReactElement) {
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => root.render(element));
-  cleanups.push(() => {
+  let mounted = true;
+  const unmount = () => {
+    if (!mounted) return;
+    mounted = false;
     act(() => root.unmount());
     container.remove();
-  });
+  };
+  cleanups.push(unmount);
   const canvas = container.querySelector<HTMLDivElement>(
     '[data-testid="miaotu-canvas"]',
   )!;
@@ -78,6 +82,7 @@ export function mount(element: React.ReactElement) {
     });
   }
   return {
+    unmount,
     container,
     canvas,
     button,

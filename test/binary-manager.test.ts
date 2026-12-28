@@ -12,6 +12,7 @@ import {
   parseSha256Sums,
 } from "../src/host/binary-manager.ts";
 import {
+  DEFAULT_CLI_VERSION,
   FALLBACK_RELEASE_BASE_URL,
   PRIMARY_RELEASE_BASE_URL,
 } from "../src/shared/types.ts";
@@ -51,7 +52,7 @@ describe("binaryManager", () => {
     const root = makeTempDir();
     const customBin = path.join(root, "custom-cli");
     const envBin = path.join(root, "env-cli");
-    const cacheBin = getCachedBinaryPath(root, "1.0.1", "darwin");
+    const cacheBin = getCachedBinaryPath(root, DEFAULT_CLI_VERSION, "darwin");
 
     fs.writeFileSync(customBin, "custom-bin-payload");
     fs.writeFileSync(envBin, "env-bin-payload");
