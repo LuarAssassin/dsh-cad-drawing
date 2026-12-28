@@ -69,7 +69,7 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases
 
 ## 为什么升级不易崩
 
-- **零 `@deepseek-ai/*` 运行时与 `peerDependencies`**：宿主服务均经 `readCtxService()` 动态探测并优雅降级，`engines.dsh` 设下限 `>=0.4.0-rc.1`。
+- **零 `@deepseek-ai/*` 运行时与 `peerDependencies`**：宿主服务均经 `readCtxService()` 动态探测并优雅降级，`engines.dsh` 设下限 `>=0.3.0-rc.1`。
 - **机械拦截 Schema 与前端白名单**：所有工具参数锁定 `dsh-tools` 官方白名单关键字 + 执行期 Zod 校验；前端 `dist/client.js` 仅允许外部 `require("react")` 与 `require("@deepseek-ai/dsh-client-ui-primitives/client")`。
 - **双版本自动化回归 CI**：每次提交自动解包校验 `.tgz` 并在 npm 最新两版 `@deepseek-ai/dsh` 上实装验证。
 

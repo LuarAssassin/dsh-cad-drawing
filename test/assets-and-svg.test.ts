@@ -31,7 +31,7 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
     expect(pkg.license).toBe("MIT");
     expect(pkg.main).toBe("./dist/index.js");
     expect(pkg.icon).toBe("./icon.svg");
-    expect(pkg.engines).toEqual({ node: ">=22.0.0", dsh: ">=0.4.0-rc.1" });
+    expect(pkg.engines).toEqual({ node: ">=22.0.0", dsh: ">=0.3.0-rc.1" });
     expect(Object.keys(pkg.dependencies ?? {})).toEqual([]);
     expect(Object.keys(pkg.peerDependencies ?? {})).toEqual([]);
     expect(pkg.dsh.bundle.patch).toBe("./cordis.patch.yml");
