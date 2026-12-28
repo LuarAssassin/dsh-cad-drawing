@@ -148,8 +148,8 @@ export function planDetailRefinement(
     bbox[1] = clamp(cy - minSpan / 2, b.min_y, b.max_y - minSpan);
     bbox[3] = Math.min(b.max_y, bbox[1] + minSpan);
   }
-  const dx = Math.max(1e-3, bbox[2] - bbox[0]);
-  const dy = Math.max(1e-3, bbox[3] - bbox[1]);
+  const dx = Math.max(1e-12, bbox[2] - bbox[0]);
+  const dy = Math.max(1e-12, bbox[3] - bbox[1]);
   const density = Math.min(
     requiredPpw / FIT_MARGIN,
     MAX_DETAIL_PX / Math.max(dx, dy),

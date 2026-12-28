@@ -5,10 +5,8 @@ export interface SessionReply {
   binary?: Buffer;
 }
 
-const HEADER_PROBE_BYTES = 4096;
-
 function binaryLength(line: string): number {
-  if (line.length > HEADER_PROBE_BYTES) return 0;
+  if (!line.includes('"binary_length"')) return 0;
   try {
     const parsed: unknown = JSON.parse(line);
     if (typeof parsed !== "object" || parsed === null) return 0;

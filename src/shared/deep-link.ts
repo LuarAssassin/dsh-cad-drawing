@@ -9,7 +9,7 @@ export interface DeepLinkTarget {
 
 const WINDOWS_ABS_RE = /^[A-Z]:[\\/]/i;
 const HEX_HANDLE_RE = /^[0-9A-F]{1,16}$/i;
-const UNSAFE_SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+const UNSAFE_SCHEME_RE = /^[a-z][a-z0-9+.-]+:\/\//i;
 
 function hasControlChars(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -21,7 +21,7 @@ function hasControlChars(value: string): boolean {
 
 export function isAbsoluteDrawingPath(rawPath: string): boolean {
   if (rawPath.startsWith("/")) {
-    return !rawPath.startsWith("//");
+    return !rawPath.startsWith("//") && !rawPath.startsWith("/\\");
   }
   return WINDOWS_ABS_RE.test(rawPath);
 }

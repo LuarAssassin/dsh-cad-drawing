@@ -191,6 +191,10 @@ export async function apply(
   const SettingsSlot = (props: SlotViewProps) => {
     const activeLocale = useActiveLocale(ctx, props.locale);
     const bundle = getLocaleBundle(activeLocale);
+    const api = React.useMemo(
+      () => props.api ?? resolveRemoteApi(ctx),
+      [props.api],
+    );
     if (props.view === "summary") {
       return React.createElement(
         "span",
@@ -198,10 +202,6 @@ export async function apply(
         bundle.meta.description,
       );
     }
-    const api = React.useMemo(
-      () => props.api ?? resolveRemoteApi(ctx),
-      [props.api],
-    );
     if (!api) {
       return React.createElement(
         "div",

@@ -4,7 +4,7 @@ import * as React from "react";
 import { act } from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MiaotuSidebarPreview } from "../src/client/sidebar-preview.tsx";
-import { artifact, mount } from "./helpers/canvas.tsx";
+import { artifact as base, mount } from "./helpers/canvas.tsx";
 import { createMockApi, createMockSnapshot } from "./helpers/client-mocks.ts";
 
 type Call = [name: string, args: unknown[]];
@@ -35,16 +35,20 @@ function fakeGl() {
 }
 
 const ORIGIN: [number, number] = [4_450_039.0779, 2_993_605.7178];
+const [x, y] = ORIGIN;
+const bounds: VectorSceneMeta["bounds"] = [x - 200, y - 100, x + 200, y + 100];
+const [min_x, min_y, max_x, max_y] = bounds;
+const artifact = { ...base, viewportBounds: { min_x, min_y, max_x, max_y } };
 const meta: VectorSceneMeta = {
   origin: ORIGIN,
-  bounds: [0, 0, 400, 200],
-  fitBounds: [0, 0, 400, 200],
+  bounds,
+  fitBounds: bounds,
   segmentCount: 2,
   triangleVertexCount: 3,
   levels: [
     { refPpw: null, firstTile: 0, tileCount: 1, segments: 2, triangles: 1 },
   ],
-  tiles: [[0, 0, 0, 400, 200, 200, 100, 2, 3, 1]],
+  tiles: [[0, ...bounds, ...ORIGIN, 2, 3, 1]],
   layers: [
     { name: "pipes", color: "#fff", visible: true },
     { name: "walls", color: "#fff", visible: true },
@@ -59,8 +63,10 @@ function batch() {
   view.setUint32(4, 1, true);
   view.setUint32(12, 2, true);
   view.setUint32(16, 3, true);
-  view.setFloat64(24, 200, true);
-  view.setFloat64(32, 100, true);
+  view.setFloat64(24, x, true);
+  view.setFloat64(32, y, true);
+  view.setFloat32(40, -200, true);
+  view.setFloat32(40 + 36, 200, true);
   return Buffer.from(bytes).toString("base64");
 }
 
@@ -207,29 +213,36 @@ describe("webGL2 vector viewport", () => {
     const first = mount(
       <MiaotuSidebarPreview api={failing} artifact={artifact} />,
     );
-    first.wheel(0);
-    await vi.waitFor(() =>
-      expect(failing.readVectorTiles).toHaveBeenCalledTimes(2),
-    );
-    await vi.waitFor(() =>
-      expect(first.container.querySelector(".mt-gl-host")).toBeNull(),
-    );
+    await act(async () => first.wheel(0));
+    await act(async () => {
+      await vi.waitFor(() =>
+        expect(failing.readVectorTiles).toHaveBeenCalledTimes(2),
+      );
+    });
+    expect(first.container.querySelector(".mt-gl-host")).toBeNull();
     expect(first.canvas.dataset.renderer).toBe("raster");
     expect(
       first.container.querySelector<HTMLElement>("img")?.style.visibility,
     ).toBe("");
-    available = false;
+    first.unmount();
+    vi.resetModules();
     const api = vectorApi();
-    const second = mount(
-      <MiaotuSidebarPreview api={api} artifact={artifact} />,
+    available = false;
+    const { MiaotuSidebarPreview: FreshPreview } = await import(
+      "../src/client/sidebar-preview.tsx"
     );
-    second.wheel(0);
-    await vi.waitFor(() =>
-      expect(second.container.querySelector(".mt-gl-host")).toBeNull(),
-    );
-    expect(second.canvas.dataset.renderer).toBe("raster");
-    expect(api.readVectorTiles).not.toHaveBeenCalled();
-    available = true;
+    const second = mount(<FreshPreview api={api} artifact={artifact} />);
+    try {
+      await act(async () => second.wheel(0));
+      expect(api.openVector).not.toHaveBeenCalled();
+      expect(api.readVectorTiles).not.toHaveBeenCalled();
+      expect(second.container.querySelector(".mt-gl-host")).toBeNull();
+      expect(second.canvas.dataset.renderer).toBe("raster");
+      expect(second.container.querySelector("img")?.style.visibility).toBe("");
+    } finally {
+      second.unmount();
+      available = true;
+    }
     const diff = vectorApi();
     const third = mount(
       <MiaotuSidebarPreview
@@ -237,7 +250,7 @@ describe("webGL2 vector viewport", () => {
         artifact={{ ...artifact, kind: "diff" }}
       />,
     );
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await act(async () => third.wheel(0));
     expect(diff.openVector).not.toHaveBeenCalled();
     expect(third.canvas.dataset.renderer).toBe("raster");
   });

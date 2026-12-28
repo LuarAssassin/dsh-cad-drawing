@@ -143,9 +143,11 @@ export function createBatchOpenTools(
           run(handle) {
             const jobController = new AbortController();
             const onHandleAbort = () => jobController.abort();
-            handle.signal?.addEventListener("abort", onHandleAbort, {
-              once: true,
-            });
+            if (handle.signal?.aborted) onHandleAbort();
+            else
+              handle.signal?.addEventListener("abort", onHandleAbort, {
+                once: true,
+              });
             const done = cliRunner
               .runJson<CliBatchResult>(args, { signal: jobController.signal })
               .then((batchResult) => {
@@ -156,6 +158,7 @@ export function createBatchOpenTools(
                 handle.append?.(
                   `${JSON.stringify({ ok: false, error: msg })}\n`,
                 );
+                throw err;
               })
               .finally(() => {
                 handle.signal?.removeEventListener("abort", onHandleAbort);

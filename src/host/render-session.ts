@@ -26,6 +26,7 @@ export interface SessionCapabilities {
 }
 
 export class RenderSession {
+  private disposed = false;
   private child?: ChildProcessWithoutNullStreams;
   private queue: Job[] = [];
   private active?: Job;
@@ -64,6 +65,7 @@ export class RenderSession {
     input: Record<string, unknown>,
     signal: AbortSignal,
   ): Promise<SessionReply> {
+    if (this.disposed) throw new DOMException("Plugin disposed", "AbortError");
     signal.throwIfAborted();
     return new Promise<SessionReply>((resolve, reject) => {
       const job: Job = {
@@ -158,7 +160,7 @@ export class RenderSession {
   }
 
   private pump() {
-    if (this.active) return;
+    if (this.disposed || this.active) return;
     clearTimeout(this.timer);
     const job = this.queue.shift();
     if (!job) {
@@ -198,6 +200,7 @@ export class RenderSession {
   }
 
   dispose() {
+    this.disposed = true;
     this.stop();
     const err = new DOMException("Plugin disposed", "AbortError");
     this.active?.reject(err);
@@ -218,6 +221,7 @@ export class RenderSessionPool {
     signal.throwIfAborted();
     if (this.cli.env.MIAOTU_CLI_DISABLE_SERVE === "1") return;
     const binaryPath = await this.cli.resolveBinary(signal);
+    this.lifetime.signal.throwIfAborted();
     signal.throwIfAborted();
     let probe = this.probes.get(binaryPath);
     if (!probe) {
@@ -238,7 +242,16 @@ export class RenderSessionPool {
                 ? result.vector
                 : 0,
           }),
-          () => ({ serve: false, vector: 0 }),
+          (err) => {
+            if (
+              this.lifetime.signal.aborted ||
+              (err instanceof Error &&
+                (err.name === "AbortError" || err.name === "TimeoutError"))
+            ) {
+              this.probes.delete(binaryPath);
+            }
+            return { serve: false, vector: 0 };
+          },
         );
       this.probes.set(binaryPath, probe);
     }

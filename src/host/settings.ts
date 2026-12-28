@@ -69,12 +69,16 @@ export class PluginSettingsStore {
   ) {
     this.ctx = ctx;
     this.filePath = path.join(dshHome, "plugins", PLUGIN_ID, "settings.json");
-    const settingsSvc = readCtxService(ctx, "settings");
-    const registered = settingsSvc?.register?.(PLUGIN_ID, {
-      defaults: DEFAULT_PLUGIN_SETTINGS,
-    });
-    this.scope =
-      registered && typeof registered === "object" ? registered : null;
+    try {
+      const settingsSvc = readCtxService(ctx, "settings");
+      const registered = settingsSvc?.register?.(PLUGIN_ID, {
+        defaults: DEFAULT_PLUGIN_SETTINGS,
+      });
+      this.scope =
+        registered && typeof registered === "object" ? registered : null;
+    } catch {
+      this.scope = null;
+    }
     this.current = normalizePluginSettings({
       ...DEFAULT_PLUGIN_SETTINGS,
       ...initialConfig,

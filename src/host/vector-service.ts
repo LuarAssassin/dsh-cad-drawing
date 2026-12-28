@@ -177,8 +177,6 @@ export class VectorService implements VectorRpcApi {
     const ids = parseTileIds(url.searchParams.get("ids"));
     if (!VectorTokenSchema.safeParse(token).success || !ids)
       return new Response(null, { status: 400, headers: BINARY_HEADERS });
-    if (!this.handles.has(token))
-      return new Response(null, { status: 404, headers: BINARY_HEADERS });
     try {
       const binary = await this.tiles(token, ids, request.signal);
       const headers = {
@@ -188,8 +186,14 @@ export class VectorService implements VectorRpcApi {
       if (request.method === "HEAD")
         return new Response(null, { status: 200, headers });
       return new Response(new Uint8Array(binary), { status: 200, headers });
-    } catch {
-      return new Response(null, { status: 422, headers: BINARY_HEADERS });
+    } catch (err) {
+      if (!this.handles.has(token))
+        return new Response(null, { status: 404, headers: BINARY_HEADERS });
+      const status =
+        err instanceof MiaotuPluginError && err.code === "INVALID_ARGS"
+          ? 422
+          : 503;
+      return new Response(null, { status, headers: BINARY_HEADERS });
     }
   }
 

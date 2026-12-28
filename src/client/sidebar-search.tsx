@@ -25,6 +25,7 @@ export function SidebarSearch({
   const [total, setTotal] = React.useState(0);
   const [index, setIndex] = React.useState(0);
   const [offset, setOffset] = React.useState(0);
+  const [attempt, setAttempt] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const selected = React.useRef<HTMLButtonElement>(null);
@@ -34,6 +35,7 @@ export function SidebarSearch({
   });
   React.useEffect(() => {
     if (!query.trim()) return;
+    setError("");
     let current = true;
     const timer = setTimeout(
       async () => {
@@ -61,7 +63,7 @@ export function SidebarSearch({
       current = false;
       clearTimeout(timer);
     };
-  }, [query, path, layout, offset, api]);
+  }, [query, path, layout, offset, attempt, api]);
   const hit = matches[index - offset];
   React.useEffect(() => {
     focus.current(hit);
@@ -77,7 +79,9 @@ export function SidebarSearch({
     if (i < offset || i >= offset + matches.length) {
       setBusy(true);
       setMatches([]);
-      setOffset(Math.floor(i / limit) * limit);
+      const nextOffset = Math.floor(i / limit) * limit;
+      if (nextOffset === offset) setAttempt((value) => value + 1);
+      else setOffset(nextOffset);
     }
     setIndex(i);
   }

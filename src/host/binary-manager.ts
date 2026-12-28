@@ -52,9 +52,14 @@ export class BinaryManager {
   private readonly onStatusChange?: (status: BinaryStatus) => void;
   private customBinaryPath: string;
   private releaseBaseUrl: string;
+  private readonly idleStatus: BinaryStatus;
   private status: BinaryStatus;
   private binaryIdentity?: string;
-  private inflight: Promise<string> | null = null;
+  private inflight?: {
+    promise: Promise<string>;
+    controller: AbortController;
+    waiters: number;
+  };
 
   constructor(options: BinaryManagerOptions = {}) {
     this.dshHome = resolveDshHome(options.dshHome, options.env);
@@ -66,7 +71,7 @@ export class BinaryManager {
     this.env = options.env ?? process.env;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.onStatusChange = options.onStatusChange;
-    this.status = {
+    this.idleStatus = {
       state: "idle",
       binaryPath: null,
       version: this.version,
@@ -77,6 +82,7 @@ export class BinaryManager {
       percent: null,
       error: null,
     };
+    this.status = this.idleStatus;
   }
 
   getStatus(): BinaryStatus {
@@ -94,6 +100,17 @@ export class BinaryManager {
   private updateStatus(patch: Partial<BinaryStatus>): void {
     this.status = { ...this.status, ...patch };
     this.onStatusChange?.({ ...this.status });
+  }
+
+  private setErrorStatus(error: string) {
+    this.updateStatus({
+      state: "error",
+      binaryPath: null,
+      source: null,
+      sha256: null,
+      percent: null,
+      error,
+    });
   }
 
   private resolveMirrorBases(): string[] {
@@ -147,14 +164,9 @@ export class BinaryManager {
       if (isUsableBinaryFile(resolved)) {
         return this.markReady(resolved, "custom");
       }
-      this.updateStatus({
-        state: "error",
-        binaryPath: null,
-        source: null,
-        sha256: null,
-        percent: null,
-        error: `Configured custom binary path is not readable: ${resolved}`,
-      });
+      this.setErrorStatus(
+        `Configured custom binary path is not readable: ${resolved}`,
+      );
       return null;
     }
 
@@ -175,33 +187,47 @@ export class BinaryManager {
       return this.markReady(cached, "cache");
     }
 
-    this.updateStatus({
-      state: "idle",
-      binaryPath: null,
-      source: null,
-      sha256: null,
-      downloadedBytes: 0,
-      totalBytes: null,
-      percent: null,
-      error: null,
-    });
+    this.updateStatus(this.idleStatus);
     return null;
   }
 
   async ensureBinary(signal?: AbortSignal): Promise<string> {
-    const existing = this.syncExistingBinary();
-    if (existing) return existing;
-    if (this.customBinaryPath.length > 0) {
-      throw new MiaotuPluginError(
-        "CLI_NOT_FOUND",
-        this.status.error ?? "Configured custom miaotu-cli binary is missing.",
-      );
+    if (this.inflight?.controller.signal.aborted)
+      await this.inflight.promise.catch(() => undefined);
+    signal?.throwIfAborted();
+    if (!this.inflight || this.customBinaryPath) {
+      const existing = this.syncExistingBinary();
+      if (existing) return existing;
+      if (this.customBinaryPath) {
+        throw new MiaotuPluginError(
+          "CLI_NOT_FOUND",
+          this.status.error ??
+            "Configured custom miaotu-cli binary is missing.",
+        );
+      }
+      const controller = new AbortController();
+      this.inflight = {
+        controller,
+        waiters: 0,
+        promise: this.downloadWithMirrors(controller.signal).finally(() => {
+          this.inflight = undefined;
+        }),
+      };
     }
-    if (this.inflight) return this.inflight;
-    this.inflight = this.downloadWithMirrors(signal).finally(() => {
-      this.inflight = null;
+    const download = this.inflight;
+    download.waiters += 1;
+    if (!signal) return download.promise;
+    return new Promise<string>((resolve, reject) => {
+      const abort = () => {
+        download.waiters -= 1;
+        if (!download.waiters) download.controller.abort();
+        else reject(signal.reason);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      download.promise
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener("abort", abort));
     });
-    return this.inflight;
   }
 
   private async downloadWithMirrors(signal?: AbortSignal): Promise<string> {
@@ -212,7 +238,10 @@ export class BinaryManager {
       try {
         return await this.downloadFromMirror(mirrorBase, assetName, signal);
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") throw err;
+        if (err instanceof Error && err.name === "AbortError") {
+          this.updateStatus(this.idleStatus);
+          throw err;
+        }
         if (
           err instanceof MiaotuPluginError &&
           err.code === "BINARY_CHECKSUM_MISMATCH"
@@ -225,14 +254,7 @@ export class BinaryManager {
     }
 
     const summary = `Failed to download ${assetName} from all mirrors (${errors.join("; ")})`;
-    this.updateStatus({
-      state: "error",
-      binaryPath: null,
-      source: null,
-      sha256: null,
-      percent: null,
-      error: summary,
-    });
+    this.setErrorStatus(summary);
     throw new MiaotuPluginError("BINARY_DOWNLOAD_FAILED", summary);
   }
 
@@ -260,7 +282,7 @@ export class BinaryManager {
     const expectedHash = parseSha256Sums(await sumsRes.text()).get(assetName);
     if (!expectedHash) {
       throw new MiaotuPluginError(
-        "BINARY_CHECKSUM_MISMATCH",
+        "BINARY_DOWNLOAD_FAILED",
         `Missing SHA-256 entry for ${assetName} in ${sumsUrl}`,
       );
     }
@@ -312,14 +334,7 @@ export class BinaryManager {
       if (actualHash !== expectedHash) {
         fs.rmSync(tempPath, { force: true });
         const msg = `SHA-256 mismatch for ${assetName}: expected ${expectedHash}, got ${actualHash}`;
-        this.updateStatus({
-          state: "error",
-          binaryPath: null,
-          source: null,
-          sha256: null,
-          percent: null,
-          error: msg,
-        });
+        this.setErrorStatus(msg);
         throw new MiaotuPluginError("BINARY_CHECKSUM_MISMATCH", msg);
       }
 

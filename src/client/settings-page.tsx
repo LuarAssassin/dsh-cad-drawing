@@ -61,6 +61,12 @@ export function MiaotuSettingsPage({
     };
   }, [api, initialSnapshot]);
 
+  React.useEffect(() => {
+    if (!copiedInstall) return;
+    const timer = setTimeout(setCopiedInstall, 1800, false);
+    return () => clearTimeout(timer);
+  }, [copiedInstall]);
+
   const runAction = async (
     actionKey: string,
     fn: () => Promise<PluginStateSnapshot>,
@@ -88,9 +94,8 @@ export function MiaotuSettingsPage({
   const handleCopyInstall = () => {
     const text = snapshot?.desktopApp.installPrompt ?? "";
     if (!text) return;
-    void copyTextToClipboard(text).then(() => {
-      setCopiedInstall(true);
-      setTimeout(setCopiedInstall, 1800, false);
+    void copyTextToClipboard(text).then((ok) => {
+      if (ok) setCopiedInstall(true);
     });
   };
 
@@ -118,7 +123,7 @@ export function MiaotuSettingsPage({
         onDownload={() =>
           void runAction("download", () => api.downloadBinary())
         }
-        busy={busyAction !== null}
+        busy={busyAction !== null || snapshot === null}
         errorText={errorText}
       />
 

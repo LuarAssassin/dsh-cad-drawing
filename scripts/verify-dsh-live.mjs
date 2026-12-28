@@ -166,7 +166,7 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.0.5");
+    assert.equal(state.pluginVersion, "1.0.6");
 
     const testDwg = process.env.MIAOTU_TEST_DWG;
     const cliBin = process.env.MIAOTU_CLI_BIN;
@@ -178,12 +178,11 @@ async function main() {
       const inspectTool = toolsSvc.get("miaotu_inspect");
       assert.ok(inspectTool, "Expected miaotu_inspect in live ctx.tools");
       const output = await inspectTool.execute({ file: testDwg }, {});
-      const toolsMod = await import(pathToFileURL(toolsPkgPath).href);
-      const valid = toolsMod.validateJsonSchemaValue(
-        inspectTool.output.schema,
-        output,
+      const { validateJsonSchemaValue } = await import(
+        pathToFileURL(toolsPkgPath).href
       );
-      assert.ok(valid, "miaotu_inspect output failed live JSON schema check");
+      const errors = validateJsonSchemaValue(inspectTool.output.schema, output);
+      assert.deepEqual(errors, [], "Invalid miaotu_inspect output");
       const rendered = inspectTool.output.render({ file: testDwg }, output);
       assert.ok(Array.isArray(rendered) && rendered.length > 0);
       const meta = inspectTool.output.presentationMeta?.(

@@ -9,7 +9,6 @@ html, body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   background: var(--dsw-alias-bg-canvas);
   color: var(--dsw-alias-label-primary);
-  overflow-x: hidden;
 }
 body[data-theme="light"] {
   --dsw-alias-bg-canvas: #F5F6F8;

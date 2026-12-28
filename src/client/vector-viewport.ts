@@ -5,8 +5,11 @@ import type { VectorScene } from "./vector-loader.ts";
 import type { DeviceRect, VectorTheme } from "./vector-renderer.ts";
 import {
   batchTiles,
+  intersect,
   planFrame,
   prefetchCandidates,
+  tilesInView,
+  viewBox,
 } from "../shared/vector-lod.ts";
 import { buildLayerStyles, decodeTileBatch } from "../shared/vector-wire.ts";
 import { TileLoader } from "./vector-loader.ts";
@@ -107,7 +110,7 @@ export class VectorViewport {
     this.lost = false;
     try {
       this.renderer.setup();
-      this.schedule();
+      if (this.input) this.update(this.input);
     } catch (err) {
       this.fail(err instanceof Error ? err.message : String(err));
     }
@@ -172,7 +175,21 @@ export class VectorViewport {
     const clip = input.clip ? clipToDevice(input.clip, view) : null;
     if (input.clip && !clip) this.renderer.draw(view, [], [0, 0, 0, 0]);
     else this.renderer.draw(view, plan.draw, clip);
-    this.renderer.evict(this.budget, new Set(plan.draw));
+    const protect = new Set(plan.draw);
+    if (plan.level !== plan.target) {
+      const visible = viewBox(view);
+      const box = clipBox ? (intersect(visible, clipBox) ?? visible) : visible;
+      const wanted = tilesInView(
+        this.scene.meta,
+        plan.target,
+        box,
+        view.devicePpw,
+      );
+      for (const id of wanted) {
+        if (resident(id)) protect.add(id);
+      }
+    }
+    this.renderer.evict(this.budget, protect);
     this.publish(plan.level, plan.target, view);
     if (plan.complete && !this.ready) {
       this.ready = true;

@@ -113,7 +113,7 @@ export function planFrame(
     return { target, level: target, draw: wanted, missing, complete: true };
   for (let level = target - 1; level >= 0; level--) {
     const ids = tilesInView(meta, level, box, view.devicePpw);
-    if (ids.every(resident))
+    if (ids.length > 0 && ids.every(resident))
       return { target, level, draw: ids, missing, complete: false };
   }
   return {

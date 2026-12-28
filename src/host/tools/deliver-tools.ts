@@ -10,9 +10,7 @@ import type {
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
 import type { RenderTarget } from "./presentation.ts";
-import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
+import { withJsonFile } from "../viewer-options.ts";
 import {
   buildPresentationMeta,
   extractWarning,
@@ -253,19 +251,7 @@ export function createDeliverTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(ExportTableInputZod, rawInput);
-      let tempInputFile: string | null = null;
-      let inputPath = input.inputJson ?? "";
-
-      if (!inputPath && input.records) {
-        tempInputFile = path.join(
-          os.tmpdir(),
-          `miaotu-records-${process.pid}-${Date.now()}.json`,
-        );
-        fs.writeFileSync(tempInputFile, JSON.stringify(input.records), "utf8");
-        inputPath = tempInputFile;
-      }
-
-      try {
+      const run = (inputPath: string) => {
         const args = [
           "export-table",
           "--input-json",
@@ -275,15 +261,13 @@ export function createDeliverTools(
           "--format",
           input.format ?? "xlsx",
         ];
-        return await cliRunner.runJson<CliExportTableResult>(args, {
+        return cliRunner.runJson<CliExportTableResult>(args, {
           signal: exec?.signal,
           includeFontDirs: false,
         });
-      } finally {
-        if (tempInputFile) {
-          fs.rmSync(tempInputFile, { force: true });
-        }
-      }
+      };
+      if (input.inputJson) return run(input.inputJson);
+      return withJsonFile("records.json", JSON.stringify(input.records), run);
     },
   };
 

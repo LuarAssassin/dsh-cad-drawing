@@ -9,12 +9,14 @@ import type { BinaryManager } from "./binary-manager.ts";
 import type { CliRunner } from "./cli-runner.ts";
 import type { DesktopAppManager } from "./desktop-app.ts";
 import type { PluginSettingsStore } from "./settings.ts";
+import { PreviewDrawingInputSchema } from "../typert/contract.ts";
 import {
   drawingPath,
   hydratePreview,
   renderPreview,
 } from "./preview-loader.ts";
 import { RenderSessionPool } from "./render-session.ts";
+import { parseToolInput } from "./tools/schemas-read.ts";
 import { VectorService } from "./vector-service.ts";
 import { viewerActions } from "./viewer-actions.ts";
 
@@ -128,8 +130,10 @@ export function createMiaotuRpc(
       return desktopAppManager.open(input);
     },
 
-    async previewDrawing(input) {
-      const key = input.requestKey ?? drawingPath(input.path);
+    async previewDrawing(raw) {
+      const input = parseToolInput(PreviewDrawingInputSchema, raw);
+      const file = drawingPath(input.path);
+      const key = input.requestKey ?? file;
       const controller = new AbortController();
       jobs.get(key)?.abort();
       jobs.set(key, controller);

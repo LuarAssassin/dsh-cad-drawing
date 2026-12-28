@@ -22,13 +22,16 @@ export function useVectorScene(
       .then((result) => {
         if (!result.supported) return;
         token = result.token;
-        if (alive)
-          setScene({
-            api,
-            token: result.token,
-            route: result.route,
-            meta: result.meta,
-          });
+        if (!alive) {
+          void api.closeVector?.({ token }).catch(() => undefined);
+          return;
+        }
+        setScene({
+          api,
+          token,
+          route: result.route,
+          meta: result.meta,
+        });
       })
       .catch(() => undefined);
     return () => {

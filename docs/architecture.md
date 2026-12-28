@@ -77,8 +77,8 @@ Set `MIAOTU_CLI_BIN`, `MIAOTU_TEST_DWG` and `PLAYWRIGHT_MODULE` to absolute path
 ```sh
 mkdir -p target
 npm pack --silent --pack-destination target
-node scripts/verify-dsh-live.mjs target/dsh-miaotu-1.0.5.tgz
-bun run proof:web target/dsh-miaotu-1.0.5.tgz
+node scripts/verify-dsh-live.mjs target/dsh-miaotu-1.0.6.tgz
+bun run proof:web target/dsh-miaotu-1.0.6.tgz
 ```
 
 Both commands accept a DSH package root after the tarball. The host check validates the decoded PNG against the cached file. The web proof installs the tarball in a temporary profile, copies the drawing into an isolated workspace, opens it from the file tree, and counts preview RPCs during automatic sharpening, dragging, zoom-out and Fit. It checks camera stability across theme and layer changes, layout bounds and browser errors. It checks text centering, refinement, three-state layers, measurement, all three markup tools and downloads in both themes. Each download must match the saved file. It validates ZIP integrity and workbook entries and rejects PDF image objects. With a vector-capable CLI the same run asserts `data-renderer="webgl2"`, uncompressed binary tiles and zero Typert calls for zoom, pan, theme and layers. Set `MIAOTU_PROOF_DISABLE_WEBGL2=1` to force the raster fallback with the same CLI, and repeat with the released CLI as `MIAOTU_CLI_BIN` for free-placement coverage. Screenshots and reports under `target/proof/` use `-webgl2`, `-raster-nowebgl2`, `-raster` or `-fallback` suffixes.

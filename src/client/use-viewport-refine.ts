@@ -101,7 +101,13 @@ export function useViewportRefine({
       if (session.current !== owner) return;
       const next = await decodeSurface(artifact);
       const now = latest.current;
-      if (!next || session.current !== owner || !now.camera) return;
+      if (
+        !next ||
+        session.current !== owner ||
+        !now.camera ||
+        !now.onRequestDetail
+      )
+        return;
       const check = planDetailRefinement(
         now.camera,
         now.size,
@@ -114,11 +120,13 @@ export function useViewportRefine({
       return;
     } finally {
       clearTimeout(indicator);
-      refining.current?.(false);
-      flight.current.busy = false;
-      if (session.current === owner && flight.current.again) {
-        flight.current.again = false;
-        void run();
+      if (session.current === owner) {
+        refining.current?.(false);
+        flight.current.busy = false;
+        if (flight.current.again) {
+          flight.current.again = false;
+          void run();
+        }
       }
     }
   }, [swap]);
@@ -130,6 +138,7 @@ export function useViewportRefine({
     return () => {
       session.current++;
       clearTimeout(timer.current);
+      refining.current?.(false);
     };
   }, [base, swap]);
 

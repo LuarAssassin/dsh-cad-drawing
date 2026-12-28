@@ -100,6 +100,8 @@ export function MiaotuSidebarPreview({
           : next;
         setBaseArtifact(combined);
         staleRaster.current = false;
+        if (combined.kind !== "render" || !combined.imageDataUrl)
+          setRenderer("raster");
         if (focus)
           setFocus((prev) => ({
             bounds: focus.bounds,
@@ -128,6 +130,9 @@ export function MiaotuSidebarPreview({
       if (next && next === published.current) return;
       revision.current++;
       setBaseArtifact(next);
+      staleRaster.current = false;
+      setRefining(false);
+      if (next?.kind !== "render" || !next.imageDataUrl) setRenderer("raster");
       setBusy(false);
       setError("");
       setPanel(null);
@@ -141,14 +146,16 @@ export function MiaotuSidebarPreview({
       accept(explicit);
     } else {
       unsubscribe = subscribeActivePreviewArtifact(accept);
-      void api
-        ?.getLastPreview()
-        .then((next) => {
-          if (next && request === revision.current) accept(next);
-        })
-        .catch((err) => {
-          if (request === revision.current) setError(messageOf(err));
-        });
+      if (!getActivePreviewArtifact()) {
+        void api
+          ?.getLastPreview()
+          .then((next) => {
+            if (next && request === revision.current) accept(next);
+          })
+          .catch((err) => {
+            if (request === revision.current) setError(messageOf(err));
+          });
+      }
     }
     return () => {
       revision.current++;

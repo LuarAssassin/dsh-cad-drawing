@@ -2,7 +2,7 @@ import type { DshConnectionFetchRoute } from "../src/shared/types.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FrameReader } from "../src/host/session-frame.ts";
 import { parseTileIds } from "../src/host/vector-service.ts";
 import { createMiaotuPlugin } from "../src/index.ts";
@@ -64,6 +64,14 @@ function setup(
 }
 
 describe("binary frame reader", () => {
+  it("reads binary_length beyond the first 4096 header bytes", () => {
+    const reader = new FrameReader(8192, 16);
+    const line = JSON.stringify({ pad: "x".repeat(4096), binary_length: 3 });
+    const binary = Buffer.from([1, 2, 3]);
+    expect(reader.push(Buffer.from(`${line}\n`))).toBeUndefined();
+    expect(reader.push(binary)).toEqual({ line, binary });
+  });
+
   it("reassembles split headers and payloads and rejects oversized frames", () => {
     const reader = new FrameReader(64, 16);
     const body = Buffer.from([1, 2, 3, 4, 5]);
@@ -200,6 +208,11 @@ describe("vector transport host", () => {
     const { plugin } = setup({ abandonMs: 400 });
     try {
       const input = { viewportOnly: true, requestKey: "canvas", width: 300 };
+      const renders = () => requests().filter((r) => r.method === "render");
+      const waitForRender = (file: string) =>
+        vi.waitFor(() => expect(renders().map((r) => r.file)).toContain(file), {
+          timeout: 3000,
+        });
       const superseded = plugin.rpc.previewDrawing({
         ...input,
         path: "/tmp/slow.dwg",
@@ -207,19 +220,18 @@ describe("vector transport host", () => {
       const aborted = expect(superseded).rejects.toMatchObject({
         name: "AbortError",
       });
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await waitForRender("/tmp/slow.dwg");
       const latest = await plugin.rpc.previewDrawing({
         ...input,
         path: "/tmp/latest.dwg",
       });
       await aborted;
       expect(latest.width).toBe(300);
-      const pids = new Set(
-        requests()
-          .filter((r) => r.method)
-          .map((r) => r.pid),
+      const served = renders();
+      expect(served.map((r) => r.file)).toEqual(
+        expect.arrayContaining(["/tmp/slow.dwg", "/tmp/latest.dwg"]),
       );
-      expect(pids.size).toBe(1);
+      expect(new Set(served.map((r) => r.pid)).size).toBe(1);
       const wedged = plugin.rpc.previewDrawing({
         ...input,
         path: "/tmp/wedge.dwg",
@@ -227,14 +239,14 @@ describe("vector transport host", () => {
       const wedgeAbort = expect(wedged).rejects.toMatchObject({
         name: "AbortError",
       });
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await waitForRender("/tmp/wedge.dwg");
       const recovered = await plugin.rpc.previewDrawing({
         ...input,
         path: "/tmp/after.dwg",
       });
       await wedgeAbort;
       expect(recovered.width).toBe(300);
-      const after = requests().filter((r) => r.method);
+      const after = renders();
       expect(after.at(-1)?.file).toBe("/tmp/after.dwg");
       expect(after.at(-1)?.pid).not.toBe(after.at(0)?.pid);
     } finally {
