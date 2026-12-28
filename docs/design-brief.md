@@ -1,6 +1,6 @@
 # Design Brief — `dsh-miaotu` Native DSH Client UI
 
-> Frozen `< 1` page UI/UX brief conforming to workspace `DESIGN.md` and `miaotu-cad/docs/dsh-plugin-spec.md`.
+> Frozen `< 1` page UI/UX brief for the native DeepSeek Harness client surface (`dsh-miaotu`).
 
 ## 1. Visual Tone & Palette
 

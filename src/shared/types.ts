@@ -9,7 +9,7 @@ export const SKILL_RANK = 600;
 export const DEFAULT_CLI_VERSION = "1.0.1";
 export const PRIMARY_RELEASE_BASE_URL = "https://miaotu.x3yun.com/releases/cli";
 export const FALLBACK_RELEASE_BASE_URL =
-  "https://github.com/LuarAssassin/miaotu-cad/releases/download";
+  "https://github.com/LuarAssassin/dsh-miaotu/releases/download";
 export const MIAOTU_INSTALL_URL = "https://miaotu.x3yun.com/INSTALL.md";
 export const MIAOTU_INSTALL_PROMPT = `Install Miaotu CAD desktop viewer by following ${MIAOTU_INSTALL_URL}`;
 
