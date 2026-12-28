@@ -6,12 +6,18 @@
 
 ## 安装
 
-### Web / CLI（预构建包，免 Git 编译坑）
+### 一句话交给 DeepSeek Harness / 大模型自动安装（永久不变，自动追最新版）
 
-在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载插件压缩包，在下载目录运行以下命令。也可用 `npm pack` 从本地源码生成同名文件。
+> 请读 `https://miaotu.x3yun.com/DSH.md`，自动检测 DeepSeek Harness，校验 SHA-256 后安装最新秒图 CAD 插件。
+
+完整安装说明与自动追踪清单托管在 `https://miaotu.x3yun.com/DSH.md` 与 `https://miaotu.x3yun.com/releases/dsh-latest.json`（国内主线直下 + GitHub Release 备援）。
+
+### 手动安装（Web / CLI）
+
+在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载最新 `dsh-miaotu-<version>.tgz`，或在本地执行：
 
 ```bash
-dsh plugin --profile web add ./dsh-miaotu-1.0.4.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.4/dsh-miaotu-1.0.4.tgz
 ```
 
 ### DeepSeek Harness 桌面端
