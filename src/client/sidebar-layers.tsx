@@ -1,14 +1,16 @@
 import type { PreviewArtifact } from "../shared/types.ts";
 import type { LocaleBundle } from "./i18n.ts";
 import * as React from "react";
+import { Drawer } from "./viewer-drawer.tsx";
 
 interface LayerProps {
   artifact: PreviewArtifact;
   t: LocaleBundle;
   onClose: () => void;
-  onApply: (layers: string[]) => void;
+  onApply: (hidden: string[], dimmed: string[]) => void;
 }
-
+const states = ["visible", "dimmed", "hidden"] as const;
+type State = (typeof states)[number];
 export function MiaotuSidebarLayers({
   artifact,
   t,
@@ -16,72 +18,84 @@ export function MiaotuSidebarLayers({
   onApply,
 }: LayerProps) {
   const [filter, setFilter] = React.useState("");
-  const [hidden, setHidden] = React.useState(
-    () => new Set(artifact.hiddenLayers),
-  );
+  const [changes, setChanges] = React.useState(() => {
+    const entries = new Map<string, State>();
+    for (const name of artifact.dimmedLayers ?? []) entries.set(name, "dimmed");
+    for (const name of artifact.hiddenLayers ?? []) entries.set(name, "hidden");
+    return entries;
+  });
   const layers = artifact.layers ?? [];
-  const matching = layers.filter((layer) =>
-    layer.name.toLowerCase().includes(filter.trim().toLowerCase()),
+  const matching = layers.filter(({ name }) =>
+    name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   const labels = t.sidebar;
+  function selected(state: State) {
+    return [...changes].filter(([, v]) => v === state).map(([name]) => name);
+  }
   return (
-    <section
-      className="mt-layers mt-panel"
-      aria-label={labels.layers}
-      data-testid="miaotu-layer-drawer"
+    <Drawer
+      name="layer"
+      title={labels.layers}
+      t={t}
+      onClose={onClose}
+      extra={`${matching.length} / ${artifact.layerCount ?? layers.length}`}
     >
-      <div className="mt-line">
-        <strong>{labels.layers}</strong>
-        <span className="mt-number mt-secondary" style={{ flex: 1 }}>
-          {matching.length} / {artifact.layerCount ?? layers.length}
-        </span>
-        <button type="button" onClick={onClose} aria-label={labels.close}>
-          ×
-        </button>
-      </div>
       <input
         type="search"
         placeholder={labels.filterLayers}
         aria-label={labels.filterLayers}
         value={filter}
-        onChange={(event) => setFilter(event.target.value)}
+        onChange={(e) => setFilter(e.target.value)}
       />
       <div className="mt-layer-list">
-        {matching.length === 0 && <p>{labels.noLayers}</p>}
-        {matching.map(({ name, visible, entityCount }) => (
-          <label
-            key={name}
-            className="mt-line"
-            title={visible ? name : labels.hiddenInDrawing}
-          >
-            <input
-              type="checkbox"
-              checked={visible && !hidden.has(name)}
-              disabled={!visible}
-              onChange={(event) => {
-                const next = new Set(hidden);
-                if (event.target.checked) next.delete(name);
-                else next.add(name);
-                setHidden(next);
-              }}
-            />
-            <span className="mt-truncate" style={{ flex: 1 }}>
-              {name}
-            </span>
-            <span className="mt-number mt-secondary">
-              {entityCount.toLocaleString()}
-            </span>
-          </label>
-        ))}
+        {!matching.length && <p>{labels.noLayers}</p>}
+        {matching.map(({ name, visible, entityCount }) => {
+          const state = visible ? (changes.get(name) ?? "visible") : "hidden";
+          return (
+            <div
+              className="mt-line mt-layer"
+              key={name}
+              data-layer-state={state}
+              data-layer-name={name}
+              title={visible ? name : labels.hiddenInDrawing}
+            >
+              <div className="mt-truncate mt-grow">{name}</div>
+              <span className="mt-number mt-secondary">
+                {entityCount.toLocaleString()}
+              </span>
+              <div className="mt-segment" role="group" aria-label={name}>
+                {states.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    data-state={value}
+                    aria-pressed={state === value}
+                    disabled={!visible}
+                    onClick={() =>
+                      setChanges(new Map(changes).set(name, value))
+                    }
+                  >
+                    {labels[value]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
-      <button
-        type="button"
-        className="mt-apply"
-        data-testid="miaotu-apply-layers"
-        onClick={() => onApply([...hidden])}
-      >
-        {labels.apply}
-      </button>
-    </section>
+      <div className="mt-line">
+        <button type="button" onClick={() => setChanges(new Map())}>
+          {labels.resetLayers}
+        </button>
+        <button
+          type="button"
+          className="mt-primary mt-grow"
+          data-testid="miaotu-apply-layers"
+          onClick={() => onApply(selected("hidden"), selected("dimmed"))}
+        >
+          {labels.apply}
+        </button>
+      </div>
+    </Drawer>
   );
 }

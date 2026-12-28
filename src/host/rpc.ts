@@ -9,7 +9,13 @@ import type { BinaryManager } from "./binary-manager.ts";
 import type { CliRunner } from "./cli-runner.ts";
 import type { DesktopAppManager } from "./desktop-app.ts";
 import type { PluginSettingsStore } from "./settings.ts";
-import { hydratePreview, renderPreview } from "./preview-loader.ts";
+import {
+  drawingPath,
+  hydratePreview,
+  renderPreview,
+} from "./preview-loader.ts";
+import { RenderSessionPool } from "./render-session.ts";
+import { viewerActions } from "./viewer-actions.ts";
 
 export interface CreateRpcOptions {
   dshHome: string;
@@ -22,6 +28,7 @@ export interface CreateRpcOptions {
 
 export interface MiaotuRpcController {
   readonly api: MiaotuRpcApi;
+  dispose: () => void;
   getSnapshot: () => PluginStateSnapshot;
   recordPreview: (artifact: PreviewArtifact) => void;
 }
@@ -33,6 +40,8 @@ export function createMiaotuRpc(
     options;
   let lastPreview: PreviewArtifact | null = null;
 
+  const jobs = new Map<string, AbortController>();
+  const pool = new RenderSessionPool(options.cliRunner);
   let revision = 0;
   const recordPreview = (artifact: PreviewArtifact | null) => {
     revision += 1;
@@ -54,6 +63,12 @@ export function createMiaotuRpc(
   };
 
   const api: MiaotuRpcApi = {
+    ...viewerActions(
+      options.cliRunner,
+      pool,
+      options.dshHome,
+      () => settingsStore.get().defaultPdfColor,
+    ),
     async getState(): Promise<PluginStateSnapshot> {
       return getSnapshot();
     },
@@ -108,33 +123,44 @@ export function createMiaotuRpc(
     },
 
     async previewDrawing(input) {
-      const request = ++revision;
-      const artifact = await renderPreview(
-        input,
-        options.cliRunner,
-        options.dshHome,
-        settingsStore.get().defaultRenderTheme,
-      );
-      if (request === revision) {
-        const previous = lastPreview;
-        if (
-          input.includeMetadata === false &&
-          previous?.kind === "render" &&
-          previous.sourceDrawing === artifact.sourceDrawing &&
-          previous.layout === artifact.layout
-        ) {
-          recordPreview({
-            ...artifact,
-            layers: previous.layers,
-            layerCount: previous.layerCount,
-            sheets: previous.sheets,
-            units: previous.units,
-          });
-        } else {
-          recordPreview(artifact);
+      const key = input.requestKey ?? drawingPath(input.path);
+      const controller = new AbortController();
+      jobs.get(key)?.abort();
+      jobs.set(key, controller);
+      const request = input.viewportOnly ? undefined : ++revision;
+      try {
+        const artifact = await renderPreview(
+          input,
+          options.cliRunner,
+          options.dshHome,
+          settingsStore.get().defaultRenderTheme,
+          controller.signal,
+          pool,
+        );
+        controller.signal.throwIfAborted();
+        if (request === revision) {
+          const previous = lastPreview;
+          if (
+            input.includeMetadata === false &&
+            previous?.kind === "render" &&
+            previous.sourceDrawing === artifact.sourceDrawing &&
+            previous.layout === artifact.layout
+          ) {
+            recordPreview({
+              ...artifact,
+              layers: previous.layers,
+              layerCount: previous.layerCount,
+              sheets: previous.sheets,
+              units: previous.units,
+            });
+          } else {
+            recordPreview(artifact);
+          }
         }
+        return artifact;
+      } finally {
+        if (jobs.get(key) === controller) jobs.delete(key);
       }
-      return artifact;
     },
 
     async getLastPreview(): Promise<PreviewArtifact | null> {
@@ -153,5 +179,10 @@ export function createMiaotuRpc(
     api,
     getSnapshot,
     recordPreview,
+    dispose() {
+      for (const controller of jobs.values()) controller.abort();
+      jobs.clear();
+      pool.dispose();
+    },
   };
 }

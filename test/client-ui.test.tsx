@@ -64,8 +64,30 @@ describe("dsh-miaotu client UI", () => {
     );
 
     expect(host.textContent).toContain("100% 离线");
+    expect(host.textContent).toContain("引擎版本");
     expect(host.textContent).toContain("/Library/Fonts/CAD");
     expect(host.textContent).toContain(MIAOTU_INSTALL_URL);
+    expect(
+      host.querySelector('[data-testid="miaotu-download-btn"]'),
+    ).toBeNull();
+    expect(
+      host.querySelector('[data-testid="miaotu-detect-desktop-btn"]'),
+    ).toBeNull();
+
+    const idleSnap = {
+      ...snap,
+      binary: { ...snap.binary, state: "idle" as const },
+    };
+    const idleHost = mountElement(
+      React.createElement(MiaotuSettingsPage, {
+        api,
+        locale: "zh",
+        initialSnapshot: idleSnap,
+      }),
+    );
+    expect(
+      idleHost.querySelector('[data-testid="miaotu-download-btn"]'),
+    ).not.toBeNull();
 
     const monoBtn = host.querySelector(
       '[data-testid="miaotu-pdf-color-mono"]',
@@ -276,6 +298,25 @@ describe("dsh-miaotu client UI", () => {
     });
     expect(api.previewDrawing).toHaveBeenCalledWith({ path: "/tmp/A 1.dwg" });
     expect(treeHost?.querySelector("img")?.alt).toBe("A 1.dwg");
+    for (const name of ["search", "measure", "markup", "export"]) {
+      const trigger = treeHost!.querySelector<HTMLButtonElement>(
+        `[data-testid="miaotu-btn-${name}"]`,
+      )!;
+      act(() => trigger.click());
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(treeHost!.querySelectorAll(".mt-drawer")).toHaveLength(1);
+      expect(
+        treeHost!.querySelector(`[data-testid="miaotu-${name}-drawer"]`),
+      ).not.toBeNull();
+    }
+    act(() => {
+      treeHost!
+        .querySelector(".mt-drawer")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+    });
+    expect(treeHost!.querySelector(".mt-drawer")).toBeNull();
     let guide: HTMLDivElement | undefined;
     await act(async () => {
       guide = mountElement(<SidebarSlot />);

@@ -138,6 +138,9 @@ function ProofWorkspace(): React.ReactElement {
   const [activeArtifact, setActiveArtifact] =
     React.useState<PreviewArtifact | null>(DIFF_ARTIFACT);
 
+  const unavailable = async (): Promise<never> => {
+    throw new Error("Requires a live host");
+  };
   const api = React.useMemo<MiaotuRpcApi>(() => {
     let current = snapshot;
     const commit = (next: PluginStateSnapshot) => {
@@ -179,6 +182,10 @@ function ProofWorkspace(): React.ReactElement {
         installPrompt: MIAOTU_INSTALL_PROMPT,
         message: `Follow ${MIAOTU_INSTALL_URL}`,
       }),
+      searchDrawing: unavailable,
+      snapDrawing: unavailable,
+      exportDrawingPdf: unavailable,
+      exportMeasurements: unavailable,
       previewDrawing: async () => {
         throw new Error("Use the live DSH profile to open local drawings.");
       },

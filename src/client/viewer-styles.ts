@@ -25,14 +25,14 @@ export const viewerStyles = `
   white-space:nowrap; font-weight:500;
 }
 .mt-viewer :focus-visible {outline:2px solid var(--mt-accent);outline-offset:-2px}
-.mt-viewer button:not(:disabled):hover, .mt-layer-list label:hover {background:var(--mt-hover)}
+.mt-viewer button:not(:disabled):hover {background:var(--mt-hover)}
 .mt-viewer button:disabled {opacity:.45; cursor:default}
 .mt-viewer button[aria-pressed=true], .mt-viewer button[aria-expanded=true] {
   color:var(--mt-accent); background:color-mix(in srgb, var(--mt-accent) 13%, transparent);
 }
 .mt-viewer button.mt-primary {background:#2563eb;color:white;padding-inline:14px}
 .mt-viewer button.mt-primary:not(:disabled):hover {background:#1d4ed8}
-.mt-viewer input:not([type=checkbox]) {
+.mt-viewer input {
   width:100%; min-width:0; background:var(--mt-hover); min-height:36px;
   padding:0 10px; border-radius:8px; border:1px solid var(--mt-edge);
 }
@@ -53,7 +53,7 @@ export const viewerStyles = `
   scroll-snap-type:x proximity;
   mask-image:linear-gradient(to right,black calc(100% - 10px),transparent);
 }
-.mt-sheets button {scroll-snap-align:start}
+.mt-sheets button {scroll-snap-align:center}
 .mt-viewer .mt-choose {
   position:relative; display:grid; place-items:center; flex:0 0 36px; height:36px; border-radius:8px;
 }
@@ -79,17 +79,50 @@ export const viewerStyles = `
 }
 .mt-controls output {text-align:center; min-width:46px}
 .mt-controls button {border-radius:20px}
-.mt-controls .mt-primary {margin-left:3px}
-.mt-controls button[aria-label] {font-size:19px;font-weight:400}
-.mt-viewer .mt-layers {
-  display:flex; flex-direction:column; gap:8px; position:absolute;
-  top:58px; right:10px; width:min(244px,calc(100% - 20px)); max-height:min(max(52%,226px),calc(100% - 66px),404px);
-  padding:6px 12px 12px;
+.mt-canvas {position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;isolation:isolate}
+.mt-canvas .mt-surface {
+  position:absolute;left:0;top:0;max-width:none;max-height:none;display:block;
+  pointer-events:none;transform-origin:0 0;will-change:transform;
 }
-.mt-layers .mt-layer-list {overflow-y:auto; overscroll-behavior:contain; min-height:0}
-.mt-layer-list label {min-height:36px; cursor:pointer; padding:0 4px; border-radius:6px}
-.mt-layer-list label:has(input:disabled) {opacity:.55;cursor:default}
-.mt-layer-list input {width:15px;height:15px;cursor:inherit}
+.mt-readout {position:relative;white-space:nowrap}
+.mt-sharpening {position:absolute;right:0;color:var(--mt-accent);font-size:11px}
+.mt-controls button[aria-label] {font-size:19px;font-weight:400}
+.mt-viewer .mt-drawer {
+  display:flex;flex-direction:column;gap:8px;position:absolute;top:59px;right:10px;
+  width:min(316px,calc(100% - 20px));max-height:calc(100% - 112px);
+  padding:6px 12px 12px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
+}
+.mt-viewer .mt-drawer-head {justify-content:space-between}
+.mt-drawer-head strong {font-weight:600;font-size:14px}
+.mt-viewer .mt-drawer-head>button {font-size:20px;color:var(--mt-muted);margin-right:-6px}
+.mt-viewer .mt-drawer-head .mt-number>button {margin-left:auto}
+.mt-viewer .mt-grow {flex:1;min-width:0}
+.mt-viewer .mt-drawer .mt-grow:is(button) {min-width:36px}
+.mt-viewer .mt-segment {display:flex;align-items:center;padding:2px;background:var(--mt-hover);border-radius:9px;gap:1px}
+.mt-viewer .mt-segment button {padding-inline:6px;font-size:12px}
+.mt-viewer .mt-segment button[aria-pressed=true] {background:var(--mt-bg);box-shadow:0 1px 3px #0002}
+.mt-viewer .mt-layer-list {overflow-y:auto;overscroll-behavior:contain;max-height:min(42vh,360px);min-height:0}
+.mt-viewer .mt-layer {padding-block:3px;gap:4px;border-bottom:1px solid var(--mt-edge)}
+.mt-viewer .mt-layer .mt-number {font-size:11px}
+.mt-viewer .mt-layer[data-layer-state=hidden] .mt-truncate {opacity:.52;text-decoration:line-through}
+.mt-viewer .mt-layer[data-layer-state=dimmed] .mt-truncate {color:var(--mt-muted)}
+.mt-viewer .mt-layer[data-layer-state=dimmed] button[aria-pressed=true] {background:var(--mt-muted);color:var(--mt-bg)}
+.mt-viewer .mt-layer[data-layer-state=hidden] button[aria-pressed=true] {background:var(--mt-muted);color:var(--mt-bg)}
+.mt-viewer .mt-hit {width:100%;text-align:left;padding:6px 8px;gap:10px}
+.mt-viewer .mt-hit small {display:block}
+.mt-viewer .mt-measure .mt-layer-list {max-height:124px;min-height:36px}
+.mt-viewer .mt-measure output {font-size:17px;color:var(--mt-accent);padding-block:4px}
+.mt-viewer .mt-notebook {border-top:1px solid var(--mt-edge);padding-top:6px}
+.mt-viewer .mt-result {padding:10px;background:var(--mt-hover);border-radius:9px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.mt-viewer .mt-result .mt-secondary {direction:rtl;text-align:left;unicode-bidi:isolate}
+.mt-viewer .mt-drawer .mt-line:not(.mt-layer) {flex-wrap:wrap}
+.mt-viewer .mt-drawer .mt-line input {flex:1;min-width:60px}
+.mt-viewer .mt-measure .mt-line>button {font-size:12px;padding-inline:5px}
+@container (max-width:600px) {
+  .mt-viewer .mt-drawer {max-height:min(42%,calc(100% - 70px));width:min(300px,calc(100% - 16px));right:8px;top:50px}
+  .mt-viewer .mt-drawer .mt-layer-list {flex-shrink:0;max-height:168px}
+  .mt-viewer .mt-segment {flex-wrap:wrap}
+}
 .mt-viewer .mt-path {padding:10px;flex-shrink:0}
 .mt-viewer .mt-status {padding:0 12px; height:36px; flex-shrink:0; font-size:12px}
 .mt-status .mt-number {font-size:11px}
@@ -98,7 +131,7 @@ export const viewerStyles = `
   padding:8px 14px;max-width:94%;font-size:12px;
 }
 .mt-viewer [role=alert] {color:light-dark(#b91c1c,#fca5a5)}
-@container (max-width: 695px) {
+@container (max-width: 960px) {
   .mt-viewer .mt-wide {display:none}
   .mt-viewer .mt-bar {gap:1px;padding:4px}
   .mt-viewer .mt-divider {margin-inline:2px}
@@ -106,7 +139,6 @@ export const viewerStyles = `
 @container (max-width: 388px) {
   .mt-viewer .mt-details {display:none}
   .mt-viewer .mt-controls {border-radius:16px}
-  .mt-viewer .mt-controls button.mt-primary {padding-inline:8px}
 }
 @media (prefers-reduced-motion: no-preference) {
   .mt-viewer button {transition:color 140ms,background 140ms}

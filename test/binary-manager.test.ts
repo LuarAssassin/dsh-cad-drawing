@@ -69,6 +69,15 @@ describe("binaryManager", () => {
     expect(mgrCustom.getStatus().source).toBe("custom");
     expect(mgrCustom.getStatus().sha256).toHaveLength(64);
 
+    const firstHash = mgrCustom.getStatus().sha256;
+    expect(mgrCustom.syncExistingBinary()).toBe(customBin);
+    expect(mgrCustom.getStatus().sha256).toBe(firstHash);
+    fs.writeFileSync(customBin, "replacement-binary");
+    mgrCustom.syncExistingBinary();
+    expect(mgrCustom.getStatus().sha256).toBe(
+      createHash("sha256").update("replacement-binary").digest("hex"),
+    );
+
     const mgrEnv = new BinaryManager({
       dshHome: root,
       env: { MIAOTU_CLI_BIN: envBin },

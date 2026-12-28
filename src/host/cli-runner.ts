@@ -3,7 +3,7 @@ import type { MiaotuErrorCode } from "../shared/types.ts";
 import { spawn } from "node:child_process";
 import { MiaotuPluginError } from "../shared/types.ts";
 
-export const DEFAULT_MAX_STDOUT_BYTES = 16 * 1024 * 1024;
+export const DEFAULT_MAX_STDOUT_BYTES = 18 * 1024 * 1024;
 export const DEFAULT_KILL_GRACE_MS = 300;
 
 export interface CliRunnerOptions {
@@ -18,6 +18,7 @@ export interface CliExecOptions {
   signal?: AbortSignal;
   includeFontDirs?: boolean;
   cwd?: string;
+  binaryPath?: string;
 }
 
 function createAbortError(reason?: unknown): Error {
@@ -68,11 +69,11 @@ function isOkEnvelope(value: unknown): value is Record<string, unknown> {
 }
 
 export class CliRunner {
-  private readonly resolveBinary: (signal?: AbortSignal) => Promise<string>;
-  private readonly getFontDirs: () => readonly string[];
-  private readonly maxOutputBytes: number;
-  private readonly killGraceMs: number;
-  private readonly env: NodeJS.ProcessEnv;
+  readonly resolveBinary: (signal?: AbortSignal) => Promise<string>;
+  readonly getFontDirs: () => readonly string[];
+  readonly maxOutputBytes: number;
+  readonly killGraceMs: number;
+  readonly env: NodeJS.ProcessEnv;
 
   constructor(options: CliRunnerOptions) {
     this.resolveBinary = options.resolveBinary;
@@ -91,7 +92,7 @@ export class CliRunner {
       throw createAbortError(signal.reason);
     }
 
-    const binaryPath = await this.resolveBinary(signal);
+    const binaryPath = options.binaryPath ?? (await this.resolveBinary(signal));
     if (signal?.aborted) {
       throw createAbortError(signal.reason);
     }
@@ -113,52 +114,7 @@ export class CliRunner {
       signal,
     );
 
-    const trimmedOut = stdout.trim();
-    let parsed: unknown;
-    if (trimmedOut.length > 0) {
-      try {
-        parsed = JSON.parse(trimmedOut);
-      } catch {
-        if (exitCode !== 0) {
-          const detail = stderr.trim() || trimmedOut.slice(0, 400);
-          throw new MiaotuPluginError(
-            mapExitCodeToErrorCode(exitCode),
-            `miaotu-cli exited with code ${exitCode ?? "unknown"}: ${detail}`,
-            exitCode ?? undefined,
-          );
-        }
-        throw new MiaotuPluginError(
-          "CLI_INVALID_JSON",
-          `miaotu-cli returned invalid JSON output: ${trimmedOut.slice(0, 240)}`,
-        );
-      }
-    }
-
-    if (isCliErrorEnvelope(parsed)) {
-      throw new MiaotuPluginError(
-        mapExitCodeToErrorCode(exitCode, parsed.code),
-        parsed.message,
-        exitCode ?? undefined,
-      );
-    }
-
-    if (exitCode !== 0) {
-      const detail = stderr.trim() || `exit code ${exitCode ?? "unknown"}`;
-      throw new MiaotuPluginError(
-        mapExitCodeToErrorCode(exitCode),
-        `miaotu-cli failed: ${detail}`,
-        exitCode ?? undefined,
-      );
-    }
-
-    if (!isOkEnvelope(parsed)) {
-      throw new MiaotuPluginError(
-        "CLI_INVALID_JSON",
-        "miaotu-cli succeeded without an ok:true JSON envelope.",
-      );
-    }
-
-    return parsed as T;
+    return parseCliOutput<T>(stdout, stderr, exitCode);
   }
 
   private spawnAndCollect(
@@ -288,4 +244,57 @@ export class CliRunner {
       });
     });
   }
+}
+
+export function parseCliOutput<T extends CliBaseEnvelope>(
+  stdout: string,
+  stderr = "",
+  exitCode: number | null = 0,
+): T {
+  const trimmedOut = stdout.trim();
+  let parsed: unknown;
+  if (trimmedOut.length > 0) {
+    try {
+      parsed = JSON.parse(trimmedOut);
+    } catch {
+      if (exitCode !== 0) {
+        const detail = stderr.trim() || trimmedOut.slice(0, 400);
+        throw new MiaotuPluginError(
+          mapExitCodeToErrorCode(exitCode),
+          `miaotu-cli exited with code ${exitCode ?? "unknown"}: ${detail}`,
+          exitCode ?? undefined,
+        );
+      }
+      throw new MiaotuPluginError(
+        "CLI_INVALID_JSON",
+        `miaotu-cli returned invalid JSON output: ${trimmedOut.slice(0, 240)}`,
+      );
+    }
+  }
+
+  if (isCliErrorEnvelope(parsed)) {
+    throw new MiaotuPluginError(
+      mapExitCodeToErrorCode(exitCode, parsed.code),
+      parsed.message,
+      exitCode ?? undefined,
+    );
+  }
+
+  if (exitCode !== 0) {
+    const detail = stderr.trim() || `exit code ${exitCode ?? "unknown"}`;
+    throw new MiaotuPluginError(
+      mapExitCodeToErrorCode(exitCode),
+      `miaotu-cli failed: ${detail}`,
+      exitCode ?? undefined,
+    );
+  }
+
+  if (!isOkEnvelope(parsed)) {
+    throw new MiaotuPluginError(
+      "CLI_INVALID_JSON",
+      "miaotu-cli succeeded without an ok:true JSON envelope.",
+    );
+  }
+
+  return parsed as T;
 }

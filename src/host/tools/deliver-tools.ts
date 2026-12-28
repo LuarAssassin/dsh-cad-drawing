@@ -243,7 +243,10 @@ export function createDeliverTools(
             { label: "Output", value: res.out_path },
             ...Object.entries(res.totals)
               .slice(0, 5)
-              .map(([key, total]) => ({ label: key, value: String(total) })),
+              .map(([key, total]) => ({
+                label: key,
+                value: JSON.stringify(total),
+              })),
           ],
         });
       },

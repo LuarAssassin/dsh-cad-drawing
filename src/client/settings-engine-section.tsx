@@ -95,8 +95,6 @@ export function SettingsEngineSection({
         </Tag>
       </div>
 
-      <h4 style={sharedStyles.sectionHeading}>{t.settings.engineGroup}</h4>
-
       <div style={sharedStyles.rowBetween}>
         <div style={sharedStyles.rowInline}>
           <StateDot
@@ -122,15 +120,17 @@ export function SettingsEngineSection({
           >
             {t.settings.recheckButton}
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={busy}
-            onClick={onDownload}
-            data-testid="miaotu-download-btn"
-          >
-            {t.settings.downloadButton}
-          </Button>
+          {binary?.state !== "ready" ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={onDownload}
+              data-testid="miaotu-download-btn"
+            >
+              {t.settings.downloadButton}
+            </Button>
+          ) : null}
         </div>
       </div>
 

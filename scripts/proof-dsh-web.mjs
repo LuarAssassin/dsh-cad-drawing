@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { installProfile } from "./dsh-profile.mjs";
+import { proveTools } from "./proof-viewer-tools.mjs";
 
 const { MIAOTU_TEST_DWG, PLAYWRIGHT_MODULE, CHROME_BIN } = process.env;
 assert.ok(
-  process.argv[2] && MIAOTU_TEST_DWG && PLAYWRIGHT_MODULE,
-  "Provide a packed .tgz, MIAOTU_TEST_DWG and PLAYWRIGHT_MODULE.",
+  process.argv[2] &&
+    MIAOTU_TEST_DWG &&
+    PLAYWRIGHT_MODULE &&
+    process.env.MIAOTU_CLI_BIN,
+  "Provide a packed .tgz, MIAOTU_CLI_BIN, MIAOTU_TEST_DWG and PLAYWRIGHT_MODULE.",
 );
 const { chromium } = await import(
   pathToFileURL(path.resolve(PLAYWRIGHT_MODULE)).href
@@ -20,7 +24,25 @@ fs.mkdirSync(proof, { recursive: true });
 const home = fs.mkdtempSync(path.join(proof, "web-"));
 const env = { ...process.env, DSH_HOME: home };
 const drawing = path.basename(MIAOTU_TEST_DWG);
-const report = { errors: [], settings: {}, viewer: {} };
+const version = JSON.parse(
+  execFileSync(process.env.MIAOTU_CLI_BIN, ["version"], { encoding: "utf8" }),
+);
+const serve =
+  version.serve === true && process.env.MIAOTU_CLI_DISABLE_SERVE !== "1";
+const suffix = serve ? "" : "-fallback";
+const report = {
+  errors: [],
+  settings: {},
+  viewer: {},
+  serve,
+  version: version.version,
+  tools: [],
+};
+let requests = 0;
+
+function countRpc(payload) {
+  if (payload?.toString().includes("previewDrawing")) requests++;
+}
 
 async function webUrl(host) {
   const lines = createInterface({ input: host.stdout });
@@ -37,11 +59,11 @@ async function webUrl(host) {
   }
 }
 
-async function capture(page, name) {
-  await page.mouse.move(3, 3);
+async function capture(page, name, keepPointer = false) {
+  if (!keepPointer) await page.mouse.move(3, 3);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({
-    path: path.join(proof, `v103-${name}.png`),
+    path: path.join(proof, `v104-${name}${suffix}.png`),
     animations: "disabled",
   });
 }
@@ -49,7 +71,7 @@ async function capture(page, name) {
 async function settings(page) {
   await page.getByRole("button", { name: "插件", exact: true }).click();
   await page.getByRole("button", { name: "秒图 CAD", exact: true }).click();
-  await page.getByText("v1.0.3", { exact: true }).waitFor();
+  await page.getByText("v1.0.4", { exact: true }).waitFor();
   await page
     .getByTestId("miaotu-binary-state")
     .filter({ hasText: "已就绪" })
@@ -94,7 +116,20 @@ async function viewer(page) {
   await page.getByText("工作区文件", { exact: true }).click();
   await button(drawing).click();
   const canvas = page.getByTestId("miaotu-canvas");
-  const image = canvas.locator("img");
+  const image = page.getByTestId("miaotu-surface-base");
+  const detail = page.getByTestId("miaotu-surface-detail");
+  const zoomLabel = page.getByTestId("miaotu-zoom");
+  const sharp = async () => {
+    await detail.waitFor();
+    return detail.evaluate(async (el) => {
+      await el.decode();
+      return {
+        width: el.naturalWidth,
+        height: el.naturalHeight,
+        zIndex: getComputedStyle(el).zIndex,
+      };
+    });
+  };
   const root = page.getByTestId("miaotu-sidebar-preview");
   const ready = async () => {
     await page
@@ -134,58 +169,135 @@ async function viewer(page) {
   assert.ok(await root.evaluate((el) => el.scrollWidth <= el.clientWidth));
   const x = area.x + area.width / 2;
   const y = area.y + area.height / 2;
-  await page.mouse.move(x + 35, y + 8);
-  await page.mouse.wheel(0, -315);
-  await page.getByTestId("miaotu-crisp").waitFor();
+  const checkBase = async () => {
+    assert.ok(
+      await image.evaluate(
+        (el) =>
+          el.complete &&
+          el.naturalWidth > 0 &&
+          getComputedStyle(el).zIndex === "1",
+      ),
+    );
+  };
   const transform = () => image.evaluate((el) => el.style.transform);
+  await page.mouse.move(x + 35, y + 8);
+  const atFit = requests;
+  await page.mouse.wheel(0, -620);
+  const crisp = await sharp();
+  const zoom = await zoomLabel.textContent();
+  assert.ok(Number.parseFloat(zoom) > 200);
+  assert.equal(crisp.zIndex, "2");
+  assert.ok(Math.max(crisp.width, crisp.height) <= 2400);
+  assert.equal(await page.getByTestId("miaotu-crisp").count(), 0);
+  assert.equal(await button("重置视图").count(), 0);
+  const autoZoomRpc = requests - atFit;
+  assert.equal(autoZoomRpc, 1, "expected one automatic preview RPC");
+  await checkBase();
   const before = await transform();
-  await page.mouse.move(x - 120, y);
+  const prior = await detail.evaluateHandle((el) => el.src);
+  const baseNode = await image.elementHandle();
+  await page.mouse.move(x + area.width * 0.2, y);
   await page.mouse.down();
-  await page.mouse.move(x - 152, y + 52, { steps: 6 });
+  for (let step = 1; step <= 8; step++) {
+    await page.mouse.move(x + area.width * (0.2 - step * 0.05), y + step * 3);
+    await checkBase();
+    assert.ok(await baseNode.evaluate((el) => el.isConnected));
+  }
+  assert.equal(requests, atFit + 1);
   await page.mouse.up();
   assert.notEqual(await transform(), before);
+  await page.waitForFunction((src) => {
+    const el = document.querySelector('[data-testid="miaotu-surface-detail"]');
+    return el && el.src !== src && el.complete;
+  }, prior);
+  await prior.dispose();
+  await sharp();
+  const panRpc = requests - atFit - autoZoomRpc;
+  assert.equal(panRpc, 1);
+  await checkBase();
+  const panned = await transform();
   for (const theme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme: theme });
     if (theme === "light") await button("素纸面").click();
     await ready();
+    await sharp();
+    assert.equal(await transform(), panned);
+    assert.equal(await zoomLabel.textContent(), zoom);
     await button("图层").click();
     const drawer = page.getByTestId("miaotu-layer-drawer");
     await drawer.waitFor();
-    assert.ok((await drawer.getByRole("checkbox").count()) > 0);
+    assert.ok((await drawer.locator("[data-layer-state]").count()) > 0);
     await capture(page, `sidebar-viewer-${theme}`);
     await drawer.getByRole("button", { name: "关闭" }).click();
   }
-  const zoom = await page.getByTestId("miaotu-zoom").textContent();
-  await page.getByTestId("miaotu-crisp").click();
-  await button("重置视图").waitFor();
-  const crisp = await ready();
-  assert.equal(Math.max(crisp.width, crisp.height), 2560);
-  assert.equal(await page.getByTestId("miaotu-zoom").textContent(), "100%");
-  await button("重置视图").click();
-  assert.deepEqual(await ready(), initial);
   await button("图层").click();
   const drawer = page.getByTestId("miaotu-layer-drawer");
-  const checkbox = drawer.locator("input[type=checkbox]:enabled").first();
-  const layerName = await checkbox
-    .locator("..")
-    .locator("span")
-    .first()
-    .textContent();
+  const row = drawer.locator("[data-layer-state]:has(button:enabled)").first();
+  const layerName = await row.getAttribute("data-layer-name");
   await drawer.getByRole("searchbox").fill(layerName);
-  await checkbox.uncheck();
+  await row.locator('[data-state="hidden"]').click();
   await page.getByTestId("miaotu-apply-layers").click();
   await ready();
+  await sharp();
+  assert.equal(await transform(), panned);
+  assert.equal(await zoomLabel.textContent(), zoom);
   await button("图层").click();
-  assert.equal(await checkbox.isChecked(), false);
+  assert.equal(await row.getAttribute("data-layer-state"), "hidden");
+  await drawer.getByRole("button", { name: "关闭" }).click();
+  const beforeZoomOut = requests;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 640);
+  await detail.waitFor({ state: "detached" });
+  await page.waitForTimeout(400);
+  const zoomOutRpc = requests - beforeZoomOut;
+  assert.equal(zoomOutRpc, 0);
+  await page.mouse.wheel(0, -640);
+  await sharp();
+  const beforeReset = requests;
+  await button("适应").click();
+  await detail.waitFor({ state: "detached" });
+  await page.waitForTimeout(400);
+  assert.equal(requests, beforeReset);
+  assert.equal(await zoomLabel.textContent(), "100%");
+  assert.deepEqual(await ready(), initial);
+  const metrics = await root.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+  }));
+  assert.ok(metrics.scrollWidth <= metrics.clientWidth);
   report.viewer = {
     drawing,
     sheet,
     initial,
     canvasFraction: fraction,
+    ...metrics,
+    autoZoomRpc,
+    panRpc,
+    zoomOutRpc,
+    fitRpc: requests - beforeReset,
     zoom,
     crisp,
     hiddenLayer: layerName,
   };
+  for (const theme of ["dark", "light"]) {
+    await page.emulateMedia({ colorScheme: theme });
+    await button(theme === "light" ? "素纸面" : "暗蓝图").click();
+    await ready();
+    report.tools.push(
+      await proveTools({
+        page,
+        home,
+        root,
+        canvas,
+        ready,
+        sharp,
+        transform,
+        capture,
+        serve,
+        theme,
+      }),
+    );
+  }
 }
 
 async function main() {
@@ -223,6 +335,10 @@ async function main() {
       viewport: { width: 1600, height: 1150 },
     });
     page.setDefaultTimeout(15000);
+    page.on("websocket", (socket) =>
+      socket.on("framesent", ({ payload }) => countRpc(payload)),
+    );
+    page.on("request", (req) => countRpc(req.postData() ?? req.url()));
     page.on("pageerror", (err) => report.errors.push(err.message));
     page.on("console", (msg) => {
       if (msg.type() === "error") report.errors.push(msg.text());
@@ -234,10 +350,22 @@ async function main() {
       .last()
       .click();
     await settings(page);
-    await viewer(page);
+    try {
+      await viewer(page);
+    } catch (error) {
+      await capture(page, "failure");
+      console.log(
+        report.errors,
+        await page
+          .getByTestId("miaotu-sidebar-preview")
+          .textContent()
+          .catch(() => ""),
+      );
+      throw error;
+    }
     assert.deepEqual(report.errors, []);
     const output = JSON.stringify(report, null, 2);
-    fs.writeFileSync(path.join(proof, "v103-web.json"), `${output}\n`);
+    fs.writeFileSync(path.join(proof, `v104-web${suffix}.json`), `${output}\n`);
     console.log(output);
   } finally {
     await browser?.close();

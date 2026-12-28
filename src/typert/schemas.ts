@@ -1,0 +1,136 @@
+import { z } from "zod";
+
+export const BoundsSchema = z.strictObject({
+  min_x: z.number(),
+  min_y: z.number(),
+  max_x: z.number(),
+  max_y: z.number(),
+});
+export const PdfColorModeSchema = z.enum(["paper", "mono", "color"]);
+export const BboxSchema = z.tuple([
+  z.number(),
+  z.number(),
+  z.number(),
+  z.number(),
+]);
+const point = z.tuple([z.number(), z.number()]);
+const marks = z
+  .array(
+    z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("arrow"), a: point, b: point }),
+      z.strictObject({ kind: z.literal("cloud"), a: point, b: point }),
+      z.strictObject({
+        kind: z.literal("text"),
+        a: point,
+        height: z.number().positive(),
+        text: z.string().trim().min(1).max(256),
+      }),
+    ]),
+  )
+  .max(2000)
+  .refine(
+    (items) =>
+      items.reduce(
+        (n, m) => n + (m.kind === "text" ? Array.from(m.text).length : 0),
+        0,
+      ) <= 8192,
+  );
+const names = z.array(z.string().min(1)).optional();
+const source = { path: z.string().min(1), layout: z.string().optional() };
+export const viewFields = {
+  ...source,
+  hideLayers: names,
+  dimLayers: names,
+  marks: marks.optional(),
+};
+export const SearchInput = z.strictObject({
+  ...source,
+  query: z.string().trim().min(1),
+  offset: z.int().nonnegative().optional(),
+  limit: z.int().min(1).max(500).optional(),
+});
+export const SearchResult = z.strictObject({
+  query: z.string(),
+  totalMatches: z.int().nonnegative(),
+  elapsedMs: z.number(),
+  matches: z.array(
+    z.strictObject({
+      handle: z.string(),
+      text: z.string(),
+      layer: z.string(),
+      bounds: BoundsSchema,
+      sheetIndex: z.int().nonnegative().nullable(),
+    }),
+  ),
+});
+export const SnapInput = z.strictObject({
+  ...source,
+  x: z.number(),
+  y: z.number(),
+  tolerance: z.number().positive(),
+  modeMask: z.int().min(0).max(15).optional(),
+  hideLayers: names,
+});
+export const SnapResult = z.strictObject({
+  elapsedMs: z.number(),
+  hit: z
+    .strictObject({
+      x: z.number(),
+      y: z.number(),
+      kind: z.enum(["endpoint", "midpoint", "intersection", "nearest"]),
+      distance: z.number().nonnegative(),
+    })
+    .nullable(),
+});
+const mode = z.enum(["all", "sheets", "view"]);
+const format = z.enum(["xlsx", "csv"]);
+const file = {
+  outPath: z.string(),
+  bytes: z.int().positive(),
+  elapsedMs: z.number(),
+};
+export const PdfInput = z
+  .strictObject({
+    ...viewFields,
+    mode,
+    color: PdfColorModeSchema.optional(),
+    bbox: BboxSchema.optional(),
+  })
+  .refine(
+    ({ mode, bbox }) =>
+      mode !== "view" || (bbox && bbox[0] < bbox[2] && bbox[1] < bbox[3]),
+    "Expected a nonempty view bbox",
+  );
+export const PdfResult = z.strictObject({
+  ...file,
+  pages: z.int().positive(),
+  mode,
+  color: PdfColorModeSchema,
+  rasterImages: z.literal(0),
+  pdfBase64: z.string().optional(),
+});
+export const TableInput = z.strictObject({
+  path: z.string().min(1).optional(),
+  format,
+  records: z
+    .array(
+      z.strictObject({
+        category: z.string().trim().min(1),
+        kind: z.enum(["distance", "polyline", "area"]),
+        value: z.number().positive(),
+        segments: z.array(z.number().nonnegative()),
+        radius: z.null().optional(),
+      }),
+    )
+    .min(1),
+});
+export const TableResult = z.strictObject({
+  ...file,
+  format,
+  recordCount: z.int().positive(),
+  totals: z.record(
+    z.string(),
+    z.strictObject({ length: z.number(), area: z.number(), count: z.int() }),
+  ),
+  fileBase64: z.string().optional(),
+});

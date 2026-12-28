@@ -99,6 +99,18 @@ function wrapRemoteNamespace(raw: RawRemoteNamespace): MiaotuRpcApi {
     async previewDrawing(input) {
       return unwrapRemoteResult(await raw.previewDrawing(input));
     },
+    async searchDrawing(input) {
+      return unwrapRemoteResult(await raw.searchDrawing(input));
+    },
+    async snapDrawing(input) {
+      return unwrapRemoteResult(await raw.snapDrawing(input));
+    },
+    async exportDrawingPdf(input) {
+      return unwrapRemoteResult(await raw.exportDrawingPdf(input));
+    },
+    async exportMeasurements(input) {
+      return unwrapRemoteResult(await raw.exportMeasurements(input));
+    },
     async getLastPreview() {
       return unwrapRemoteResult(await raw.getLastPreview());
     },

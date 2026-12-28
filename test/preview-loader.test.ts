@@ -14,6 +14,7 @@ import {
   PreviewDrawingInputSchema,
 } from "../src/typert/contract.ts";
 import { MOCK_CLI_SCRIPT } from "./helpers/mock-cli.ts";
+import { MOCK_SERVE } from "./helpers/mock-serve.ts";
 
 const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const expected = `data:image/png;base64,${png.toString("base64")}`;
@@ -25,9 +26,9 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
-function setup() {
+function setup(script = MOCK_CLI_SCRIPT, disable = false) {
   const binary = path.join(home, "cli.mjs");
-  fs.writeFileSync(binary, MOCK_CLI_SCRIPT, { mode: 0o755 });
+  fs.writeFileSync(binary, script, { mode: 0o755 });
   return createMiaotuPlugin(
     {},
     {
@@ -36,6 +37,8 @@ function setup() {
       env: {
         ...process.env,
         MIAOTU_CLI_BIN: binary,
+        MIAOTU_CLI_DISABLE_SERVE: disable ? "1" : "0",
+        MOCK_LOG: path.join(home, "requests"),
         MOCK_PREVIEW_DATA: png.toString("base64"),
       },
     },
@@ -157,28 +160,31 @@ describe("previewDrawing", () => {
       warning: { missingFontCount: 1 },
       sheets: [{ index: 0, entityCount: 3000 }],
     });
-    expect(run).toHaveBeenCalledWith([
-      "render",
-      "/tmp/sample plan.dwg",
-      "--out",
-      preview.filePath,
-      "--theme",
-      "light",
-      "--width",
-      "1024",
-      "--height",
-      "768",
-      "--layout",
-      "Model",
-      "--sheet",
-      "0",
-      "--bbox",
-      "-3,-2,4,5",
-      "--hide-layer",
-      "WALL",
-      "--hide-layer",
-      "A 1",
-    ]);
+    expect(run).toHaveBeenCalledWith(
+      [
+        "render",
+        "/tmp/sample plan.dwg",
+        "--out",
+        preview.filePath,
+        "--theme",
+        "light",
+        "--width",
+        "1024",
+        "--height",
+        "768",
+        "--layout",
+        "Model",
+        "--sheet",
+        "0",
+        "--bbox",
+        "-3,-2,4,5",
+        "--hide-layer",
+        "WALL",
+        "--hide-layer",
+        "A 1",
+      ],
+      { signal: expect.any(AbortSignal) },
+    );
     expect(await plugin.rpc.getLastPreview()).toEqual(preview);
     expect(fs.readdirSync(dir).sort()).toEqual(
       [
@@ -197,9 +203,9 @@ describe("previewDrawing", () => {
       path: "/tmp/partial.dwg",
     });
     expect(partial.sheets).toBeUndefined();
-    expect(partial.layers).toHaveLength(60);
+    expect(partial.layers).toHaveLength(71);
     expect(partial.layers?.[0]?.entityCount).toBe(70);
-    expect(partial.layers?.at(-1)?.entityCount).toBe(11);
+    expect(partial.layers?.at(-1)?.entityCount).toBe(0);
     expect(partial.units).toBe("mm");
     run.mockClear();
     const light = await plugin.rpc.previewDrawing({
@@ -210,5 +216,173 @@ describe("previewDrawing", () => {
     expect(light.layers).toBeUndefined();
     expect(light.imageDataUrl).toBe(expected);
     await plugin.dispose();
+  });
+});
+
+function requests(): {
+  cmd?: string;
+  pid: number;
+  method?: string;
+  file?: string;
+  out?: string;
+}[] {
+  const file = path.join(home, "requests");
+  return fs.existsSync(file)
+    ? fs
+        .readFileSync(file, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+    : [];
+}
+
+describe("preview session lifecycle", () => {
+  it("preempts a running one-shot child, unlinks detail PNGs, and preserves lastPreview", async () => {
+    const plugin = setup(MOCK_SERVE, true);
+    try {
+      const base = await plugin.rpc.previewDrawing({
+        path: "/tmp/plan.dwg",
+        includeMetadata: false,
+      });
+      const input = { viewportOnly: true, requestKey: "viewer" };
+      const first = plugin.rpc.previewDrawing({
+        ...input,
+        path: "/tmp/hang.dwg",
+      });
+      const canceled = expect(first).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      await vi.waitFor(() => expect(requests().at(-1)?.cmd).toBe("started"));
+      const detail = await plugin.rpc.previewDrawing({
+        ...input,
+        path: "/tmp/plan.dwg",
+      });
+      await canceled;
+      expect(requests().map((r) => r.cmd)).toContain("terminated");
+      expect(requests().map((r) => r.cmd)).not.toContain("version");
+      expect(detail.imageDataUrl).toBe(expected);
+      expect(fs.existsSync(detail.filePath)).toBe(false);
+      expect(await plugin.rpc.getLastPreview()).toEqual(base);
+      expect(fs.readdirSync(path.dirname(base.filePath))).toEqual([
+        path.basename(base.filePath),
+      ]);
+    } finally {
+      await plugin.dispose();
+    }
+  });
+
+  it("probes once, reuses a single resident process, and recovers from a crash", async () => {
+    const plugin = setup(MOCK_SERVE);
+    try {
+      const input = {
+        path: "/tmp/plan.dwg",
+        layout: "Model",
+        hideLayers: ["WALL"],
+        dimLayers: ["HVAC"],
+        highlightHandle: "F0",
+        marks: [
+          {
+            kind: "arrow" as const,
+            a: [1, 2] as [number, number],
+            b: [4, 6] as [number, number],
+          },
+        ],
+      };
+      const base = await plugin.rpc.previewDrawing(input);
+      expect(base.layers?.[0]?.name).toBe("WALL");
+      expect(base.units).toBe("mm");
+      expect(base.dimmedLayers).toEqual(["HVAC"]);
+      expect(base.marks).toEqual(input.marks);
+      const detail = await plugin.rpc.previewDrawing({
+        ...input,
+        viewportOnly: true,
+        bbox: [1, 2, 3, 4],
+      });
+      expect(detail.imageDataUrl).toBe(expected);
+      expect(detail.layers).toBeUndefined();
+      expect(await plugin.rpc.getLastPreview()).toEqual(base);
+      const calls = requests();
+      expect(calls.map((r) => r.cmd ?? r.method)).toEqual([
+        "version",
+        "serve",
+        "open",
+        "render",
+        "render",
+      ]);
+      expect(new Set(calls.slice(1).map((r) => r.pid)).size).toBe(1);
+      expect(calls.at(-1)).toMatchObject({
+        inline_base64: true,
+        fast_png: true,
+        bbox: [1, 2, 3, 4],
+        hide_layers: ["WALL"],
+        dim_layers: ["HVAC"],
+        handle: "F0",
+        markup_json: JSON.stringify(input.marks),
+        layout: "Model",
+      });
+      expect(calls.at(-1)?.out).toBeUndefined();
+      const recovered = await plugin.rpc.previewDrawing({
+        path: "/tmp/crash.dwg",
+        viewportOnly: true,
+      });
+      expect(recovered.imageDataUrl).toBe(expected);
+      expect(requests().filter((r) => r.cmd === "serve")).toHaveLength(2);
+      expect(requests().filter((r) => r.cmd === "version")).toHaveLength(1);
+    } finally {
+      await plugin.dispose();
+    }
+  });
+
+  it("drops stale queued requests, drains in-flight replies and stops on disposal", async () => {
+    const plugin = setup(MOCK_SERVE);
+    const input = { viewportOnly: true, requestKey: "canvas" };
+    try {
+      const first = plugin.rpc.previewDrawing({
+        ...input,
+        path: "/tmp/slow.dwg",
+      });
+      const active = expect(first).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      await vi.waitFor(() =>
+        expect(requests().at(-1)?.file).toBe("/tmp/slow.dwg"),
+      );
+      const second = plugin.rpc.previewDrawing({
+        ...input,
+        path: "/tmp/stale.dwg",
+      });
+      const stale = expect(second).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      const last = await plugin.rpc.previewDrawing({
+        ...input,
+        path: "/tmp/latest.dwg",
+        width: 986,
+      });
+      await Promise.all([active, stale]);
+      expect(last.width).toBe(986);
+      expect(
+        requests()
+          .filter((r) => r.method)
+          .map((r) => r.file),
+      ).toEqual(["/tmp/slow.dwg", "/tmp/latest.dwg"]);
+      const pid = requests().at(-1)!.pid;
+      const waiting = plugin.rpc.previewDrawing({
+        ...input,
+        path: "/tmp/slow.dwg",
+      });
+      const disposed = expect(waiting).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      await vi.waitFor(() =>
+        expect(requests().at(-1)?.file).toBe("/tmp/slow.dwg"),
+      );
+      await plugin.dispose();
+      await disposed;
+      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow());
+    } finally {
+      await plugin.dispose();
+    }
   });
 });

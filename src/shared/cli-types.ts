@@ -32,6 +32,7 @@ export interface CliVersionResult extends CliBaseEnvelope {
   version: string;
   platform: string;
   gpu_offscreen: boolean;
+  serve?: boolean;
 }
 
 export interface CliInspectResult extends CliBaseEnvelope {
@@ -197,6 +198,7 @@ export interface CliExportPdfResult extends CliBaseEnvelope {
   mode: "all" | "sheets" | "view";
   color: "paper" | "mono" | "color";
   raster_images: number;
+  pdf_base64?: string;
   diagnostics: Diagnostics;
 }
 
@@ -205,7 +207,8 @@ export interface CliExportTableResult extends CliBaseEnvelope {
   format: "xlsx" | "csv";
   bytes: number;
   record_count: number;
-  totals: Record<string, number>;
+  totals: Record<string, { length: number; area: number; count: number }>;
+  file_base64?: string;
 }
 
 export interface CliBatchErrorItem {

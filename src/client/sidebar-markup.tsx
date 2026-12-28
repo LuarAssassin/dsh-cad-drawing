@@ -1,0 +1,65 @@
+import type { ViewerTools } from "./use-viewer-tools.ts";
+import type { DrawerProps } from "./viewer-drawer.tsx";
+import * as React from "react";
+import { Drawer, Segments } from "./viewer-drawer.tsx";
+
+export function SidebarMarkup({
+  tools,
+  t,
+  onClose,
+  onExport,
+}: DrawerProps & { tools: ViewerTools; onExport: () => void }) {
+  const l = t.sidebar;
+  const { mark, setMark, marks, setMarks, text, setText } = tools;
+  return (
+    <Drawer
+      name="markup"
+      title={l.markup}
+      t={t}
+      onClose={onClose}
+      extra={<span data-testid="miaotu-mark-count">{marks.length}</span>}
+    >
+      <Segments
+        label={l.markup}
+        values={["cloud", "arrow", "text"]}
+        current={mark}
+        labels={l}
+        onSelect={setMark}
+      />
+      {mark === "text" ? (
+        <input
+          type="text"
+          data-testid="miaotu-mark-text"
+          placeholder={l.textHint}
+          aria-label={l.textHint}
+          maxLength={256}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      ) : (
+        <span className="mt-secondary">{l.dragHint}</span>
+      )}
+      <div className="mt-line">
+        <button
+          type="button"
+          className="mt-grow"
+          disabled={!marks.length}
+          onClick={() => setMarks(marks.slice(0, -1))}
+        >
+          {l.undo}
+        </button>
+        <button
+          type="button"
+          className="mt-grow"
+          disabled={!marks.length}
+          onClick={() => setMarks([])}
+        >
+          {l.clear}
+        </button>
+      </div>
+      <button type="button" className="mt-primary" onClick={onExport}>
+        {l.markedPdf}
+      </button>
+    </Drawer>
+  );
+}

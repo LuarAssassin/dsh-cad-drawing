@@ -1,4 +1,5 @@
 import type {
+  CliBaseEnvelope,
   CliInspectResult,
   CliLayersResult,
   CliRenderResult,
@@ -10,6 +11,7 @@ import type {
   RenderThemeMode,
 } from "../shared/types.ts";
 import type { CliRunner } from "./cli-runner.ts";
+import type { RenderSessionPool } from "./render-session.ts";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -20,7 +22,8 @@ import {
 import { MiaotuPluginError } from "../shared/types.ts";
 import { PreviewDrawingInputSchema } from "../typert/contract.ts";
 import { extractWarning, renderArtifact } from "./tools/presentation.ts";
-import { formatBboxFlag, parseToolInput } from "./tools/schemas-read.ts";
+import { parseToolInput } from "./tools/schemas-read.ts";
+import { sourceOptions, viewOptions, withViewFlags } from "./viewer-options.ts";
 
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 const pending = new Set<string>();
@@ -75,7 +78,7 @@ export function hydratePreview(
   return imageDataUrl ? { ...artifact, imageDataUrl } : artifact;
 }
 
-function drawingPath(value: string): string {
+export function drawingPath(value: string): string {
   let file = value;
   if (value.startsWith("dsh-resource://file/")) {
     const resource = parseDshFileResourceAddress(value);
@@ -113,15 +116,17 @@ function pruneCache(directory: string, keep: string) {
   for (const { file } of previous.slice(7)) fs.rmSync(file, { force: true });
 }
 
-async function readMetadata(
-  cli: CliRunner,
-  args: string[],
-): Promise<Partial<PreviewArtifact>> {
-  const [info, sheets, layers] = await Promise.all([
-    cli.runJson<CliInspectResult>(["inspect", ...args]).catch(() => undefined),
-    cli.runJson<CliSheetsResult>(["sheets", ...args]).catch(() => undefined),
-    cli.runJson<CliLayersResult>(["layers", ...args]).catch(() => undefined),
-  ]);
+interface OpenResult extends CliBaseEnvelope {
+  inspect: Omit<CliInspectResult, keyof CliBaseEnvelope>;
+  sheets: Omit<CliSheetsResult, keyof CliBaseEnvelope>;
+  layers: Omit<CliLayersResult, keyof CliBaseEnvelope>;
+}
+
+function metadata(
+  info?: OpenResult["inspect"],
+  sheets?: OpenResult["sheets"],
+  layers?: OpenResult["layers"],
+): Partial<PreviewArtifact> {
   return {
     units: info?.units ?? layers?.units,
     layerCount: info?.layer_count ?? layers?.layers.length,
@@ -136,7 +141,6 @@ async function readMetadata(
     ),
     layers: layers?.layers
       .sort((a, b) => b.entity_count - a.entity_count)
-      .slice(0, 60)
       .map(({ name, visible, entity_count }) => ({
         name,
         visible,
@@ -156,6 +160,8 @@ export async function renderPreview(
   cli: CliRunner,
   dshHome: string,
   defaultTheme: RenderThemeMode,
+  signal: AbortSignal = new AbortController().signal,
+  pool?: RenderSessionPool,
 ): Promise<PreviewArtifact> {
   const input = parseToolInput(PreviewDrawingInputSchema, raw);
   const file = drawingPath(input.path);
@@ -163,8 +169,12 @@ export async function renderPreview(
   if (bbox && (bbox[0] >= bbox[2] || bbox[1] >= bbox[3])) {
     throw new MiaotuPluginError("INVALID_ARGS", "Empty drawing bounds.");
   }
+  const session = await pool?.acquire(signal);
+  signal.throwIfAborted();
+  const inline = Boolean(session && input.viewportOnly);
+  const withMetadata = !input.viewportOnly && input.includeMetadata !== false;
   const directory = path.join(dshHome, "cache", "miaotu-preview");
-  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  if (!inline) fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const out = path.join(directory, `${randomUUID()}.png`);
   const layoutArgs = layout ? ["--layout", layout] : [];
   const args = [
@@ -178,39 +188,102 @@ export async function renderPreview(
     String(input.width ?? 2048),
     "--height",
     String(input.height ?? 1536),
-    ...layoutArgs,
   ];
-  if (sheet !== undefined) args.push("--sheet", String(sheet));
-  if (bbox) args.push("--bbox", formatBboxFlag(bbox));
-  for (const layer of hideLayers) args.push("--hide-layer", layer);
-  pending.add(out);
+  if (input.highlightHandle) args.push("--handle", input.highlightHandle);
+  if (!inline) pending.add(out);
   try {
-    const rendered = await cli.runJson<CliRenderResult>(args);
-    const imageDataUrl = readPngDataUrl(out);
+    let meta: Partial<PreviewArtifact> = {};
+    let rendered: CliRenderResult;
+    let imageDataUrl: string | undefined;
+    if (session) {
+      const source = sourceOptions(cli, file, layout);
+      if (withMetadata) {
+        const result = await session.request<OpenResult>(
+          { method: "open", ...source },
+          signal,
+        );
+        meta = metadata(result.inspect, result.sheets, result.layers);
+      }
+      const result = await session.request<
+        CliRenderResult & { png_base64?: string }
+      >(
+        {
+          method: "render",
+          ...source,
+          sheet,
+          ...viewOptions(input),
+          handle: input.highlightHandle,
+          theme: input.theme ?? defaultTheme,
+          width: input.width ?? 2048,
+          height: input.height ?? 1536,
+          out: inline ? undefined : out,
+          inline_base64: inline,
+          fast_png: true,
+        },
+        signal,
+      );
+      rendered = { ...result, out_path: inline ? file : out };
+      if (inline) {
+        const data = result.png_base64;
+        if (
+          data &&
+          data.length <= 16 * 1024 * 1024 &&
+          Buffer.from(data.slice(0, 12), "base64")
+            .subarray(0, 8)
+            .equals(PNG_SIGNATURE)
+        ) {
+          imageDataUrl = `data:image/png;base64,${data}`;
+        }
+      }
+    } else {
+      rendered = await withViewFlags(input, (flags) =>
+        cli.runJson<CliRenderResult>([...args, ...flags], { signal }),
+      );
+      if (withMetadata) {
+        const common = [file, ...layoutArgs];
+        const results = await Promise.all([
+          cli
+            .runJson<CliInspectResult>(["inspect", ...common], { signal })
+            .catch(() => undefined),
+          cli
+            .runJson<CliSheetsResult>(["sheets", ...common], { signal })
+            .catch(() => undefined),
+          cli
+            .runJson<CliLayersResult>(["layers", ...common], { signal })
+            .catch(() => undefined),
+        ]);
+        meta = metadata(...results);
+      }
+    }
+    signal.throwIfAborted();
+    if (!inline) imageDataUrl = readPngDataUrl(out);
     if (!imageDataUrl)
       throw new MiaotuPluginError(
         "CLI_ERROR",
         "Missing, invalid or oversized preview PNG (12 MiB limit).",
       );
-    const meta =
-      input.includeMetadata === false
-        ? {}
-        : await readMetadata(cli, [file, ...layoutArgs]);
-    pruneCache(directory, out);
-    const artifact = renderArtifact({ ...input, file, hideLayers }, rendered);
+    if (!input.viewportOnly) pruneCache(directory, out);
+    const artifact = renderArtifact(
+      { ...input, file, hideLayers, handle: input.highlightHandle },
+      rendered,
+    );
     return {
       ...artifact,
       ...meta,
+      dimmedLayers: input.dimLayers ?? [],
+      marks: input.marks,
+      snapSupported: Boolean(session),
       title: file.split(/[\\/]/).at(-1) ?? file,
-      filePath: out,
+      filePath: inline ? file : out,
       imageDataUrl,
       entityCount: meta.entityCount ?? artifact.entityCount,
       warning: artifact.warning ?? meta.warning,
     };
   } catch (err) {
-    fs.rmSync(out, { force: true });
+    if (!input.viewportOnly) fs.rmSync(out, { force: true });
     throw err;
   } finally {
+    if (input.viewportOnly && !inline) fs.rmSync(out, { force: true });
     pending.delete(out);
   }
 }

@@ -1,4 +1,4 @@
-# Design Brief — `dsh-miaotu` Native DSH Client UI (`v1.0.3`)
+# Design Brief — `dsh-miaotu` Native DSH Client UI (`v1.0.4`)
 
 > Frozen `< 1` page UI/UX brief for the native DeepSeek Harness client surface (`dsh-miaotu`).
 
@@ -17,10 +17,15 @@
 - **Interactive Right-Sidebar CAD Viewer (`sidebar-preview.tsx` + `interactive-canvas.tsx`)**:
   - Claims local `*.dwg`, `*.dxf`, `*.ncad`, and `*.dwg..octet-stream` files in DSH's file tree (`priority: "extension"`) AND remains openable as a standalone guide tab (`图纸预览` / `CAD Preview`) with an inline path opener.
   - **Canvas-first layout (`>= 68%` viewport area)**: Zero WebGPU dependency (100% reliable in Chrome/Safari/DSH Web). Powered by `miaotu-cli` high-res PNG renders returned securely as base64 data URLs through Host RPC.
-  - **Direct manipulation**: Cursor-centered wheel zoom (`0.25×`–`12×`), left-drag pan (`grab` / `grabbing`), double-click reset to Fit, plus floating compact bottom pill (`-` / `100%` / `+` / `Fit` / `1:1` / **`Re-render Crisp`** when zoomed `>= 2×` on a CAD drawing to resample the visible world `bbox` at full crispness!).
-  - **Compact single-row header controls (`modalDepth <= 1`)**: Blueprint dark / Paper light theme toggle, sheet frame pills (`All / #0 / #1 ...` when multi-sheet), and inline collapsible layer drawer (single-level toggle, filter + hide/show checkboxes, never a nested modal), plus Copy Path & `Open in Miaotu` desktop handoff.
+  - Wheel zoom keeps the cursor’s world point fixed. Drawings support 0.25×–48× and diffs support 0.25×–12×. Drag to pan. The bottom controls show zoom out, percentage, zoom in, Fit and 1:1. Fit and double-click restore the base immediately without a host request.
+  - The base stays visible beneath the detail image throughout a gesture. After motion stops, the viewer automatically sharpens areas that need more pixels. The status bar replaces the dimensions with a quiet progress label after 220 ms. Its size stays fixed, the toolbar remains usable and no overlay opens.
+  - A theme or layer change retains the world center and zoom and refreshes detail for the new appearance. A different drawing, layout or sheet opens at Fit. The interaction stays the same with a resident GPU session or the released single-command CLI.
+  - The single scrollable toolbar keeps Open, theme, sheet, Search, Layers, Measure, Markup and Export PDF together. Copy Path and Open in Miaotu sit at the trailing edge. Each panel replaces the previous one. Escape returns to pan. Narrow panels keep an exposed canvas area for input.
+  - Search shows text, layer and sheet with a position counter. A 240 ms camera movement centers the selection and an outlined translucent frame highlights it. Layer controls show a mutually exclusive Show, Dim or Hide state and support filtering and reset.
+  - Measurements and redlines use a crosshair. Wheel zoom and middle-button or Shift/Alt drag remain available. Cyan glyphs identify snap types. A dimension pill follows the draft. The notebook separates lengths from areas by category and offers Excel and CSV.
+  - Clouds, arrows and inline text appear immediately in blueprint red or paper red. Export switches to a range and palette panel with layer and mark counts. A result shows page count, raster count, size and the saved path. Small files download automatically and offer a repeat download action.
 
 ## 3. Motion, Accessibility & Verification
 
 - Crisp `140ms` transitions respecting `prefers-reduced-motion`; `>= 36px` interactive hit targets; zero horizontal overflow (`scrollWidth <= clientWidth`).
-- Verified in real Chrome against live `dsh web` (both light & dark themes, real DWG interactive preview render + zoom/pan + crisp bbox resample, zero console/page errors) plus `bun run check`, `bun run check:pack`, and `scripts/verify-dsh-live.mjs`.
+- Verified in real Chrome against live `dsh web` (both light & dark themes, real DWG interactive preview render + zoom/pan + automatic detail refinement, zero console/page errors) plus `bun run check`, `bun run check:pack`, and `scripts/verify-dsh-live.mjs`.

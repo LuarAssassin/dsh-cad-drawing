@@ -193,7 +193,7 @@ export function createMiaotuPlugin(
     onPreviewArtifact: (artifact) => rpcController.recordPreview(artifact),
   });
 
-  const disposers: Array<() => void> = [];
+  const disposers: Array<() => void> = [rpcController.dispose];
 
   attachOptionalService(ctx, "tools", disposers, (targetCtx) =>
     registerMiaotuTools(targetCtx, tools),

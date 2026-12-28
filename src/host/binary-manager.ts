@@ -53,6 +53,7 @@ export class BinaryManager {
   private customBinaryPath: string;
   private releaseBaseUrl: string;
   private status: BinaryStatus;
+  private binaryIdentity?: string;
   private inflight: Promise<string> | null = null;
 
   constructor(options: BinaryManagerOptions = {}) {
@@ -109,11 +110,27 @@ export class BinaryManager {
     resolved: string,
     source: "custom" | "env" | "cache",
   ): string {
+    const stat = fs.statSync(resolved, { bigint: true });
+    const identity = [
+      resolved,
+      stat.dev,
+      stat.ino,
+      stat.size,
+      stat.mtimeNs,
+      stat.ctimeNs,
+    ].join("\0");
+    const sha256 =
+      identity === this.binaryIdentity &&
+      this.status.binaryPath === resolved &&
+      this.status.sha256
+        ? this.status.sha256
+        : computeFileSha256(resolved);
+    this.binaryIdentity = identity;
     this.updateStatus({
       state: "ready",
       binaryPath: resolved,
       source,
-      sha256: computeFileSha256(resolved),
+      sha256,
       downloadedBytes: 0,
       totalBytes: null,
       percent: 100,

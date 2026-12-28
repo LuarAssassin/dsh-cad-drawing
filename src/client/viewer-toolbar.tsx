@@ -1,5 +1,6 @@
 import type { PreviewArtifact, PreviewDrawingInput } from "../shared/types.ts";
 import type { LocaleBundle } from "./i18n.ts";
+import type { ViewerPanel } from "./use-viewer-tools.ts";
 import {
   IconCheckOutlineRegular,
   IconCopyOutlineRegular,
@@ -8,13 +9,16 @@ import {
 import * as React from "react";
 
 const paths = {
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6",
+  measure: "m3 15 12-12 6 6-12 12zM7 11l3 3m0-6 2 2m1-5 3 3",
+  markup: "m4 16 12-12 4 4-12 12-5 1zM14 6l4 4M13 20h8",
+  export: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
   choose: "m6 9 6 6 6-6",
   file: "M3 7V5h7l2 2h9v4M3 7v12h16l3-9H6l-3 9",
   layers: "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
   light:
     "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
   dark: "M20 14a9 9 0 0 1-10-11A9 9 0 1 0 20 14Z",
-  reset: "M3 12a9 9 0 1 1 3 6M3 4v8h8",
 };
 
 function Icon({ name }: { name: keyof typeof paths }) {
@@ -40,8 +44,8 @@ interface ToolbarProps {
   t: LocaleBundle;
   busy: boolean;
   copied: boolean;
-  panel: "path" | "layers" | null;
-  onPanel: (panel: "path" | "layers") => void;
+  panel: ViewerPanel | null;
+  onPanel: (panel: ViewerPanel) => void;
   onChange?: (changes: Partial<PreviewDrawingInput>) => void;
   onCopy: () => void;
   onOpen?: () => void;
@@ -59,11 +63,15 @@ export function ViewerToolbar({
   onOpen,
 }: ToolbarProps) {
   const labels = t.sidebar;
-  const { sheets, activeSheet } = artifact;
+  const { sheets, activeSheet, viewportBounds } = artifact;
+  const georeferenced =
+    viewportBounds &&
+    viewportBounds.max_x > viewportBounds.min_x &&
+    viewportBounds.max_y > viewportBounds.min_y;
   const copyLabel = copied ? labels.copied : labels.copyPath;
   const selected = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => {
-    selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    selected.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [activeSheet, artifact.bbox]);
   return (
     <div className="mt-line mt-bar">
@@ -162,30 +170,26 @@ export function ViewerToolbar({
               )}
             </>
           )}
-          {artifact.bbox && (
-            <button
-              type="button"
-              title={labels.resetView}
-              aria-label={labels.resetView}
-              disabled={busy}
-              onClick={() => onChange({ bbox: undefined })}
-            >
-              <Icon name="reset" />
-              <span className="mt-wide">{labels.resetView}</span>
-            </button>
-          )}
-          {Boolean(artifact.layers?.length) && (
-            <button
-              type="button"
-              title={labels.layers}
-              aria-label={labels.layers}
-              disabled={busy}
-              aria-expanded={panel === "layers"}
-              onClick={() => onPanel("layers")}
-            >
-              <Icon name="layers" />
-              <span className="mt-wide">{labels.layers}</span>
-            </button>
+          {(["search", "layers", "measure", "markup", "export"] as const).map(
+            (name) => (
+              <button
+                key={name}
+                type="button"
+                data-testid={`miaotu-btn-${name}`}
+                title={labels[name]}
+                aria-label={labels[name]}
+                disabled={
+                  busy ||
+                  (name === "layers" && !artifact.layers?.length) ||
+                  ((name === "measure" || name === "markup") && !georeferenced)
+                }
+                aria-expanded={panel === name}
+                onClick={() => onPanel(name)}
+              >
+                <Icon name={name} />
+                <span className="mt-wide">{labels[name]}</span>
+              </button>
+            ),
           )}
         </>
       )}

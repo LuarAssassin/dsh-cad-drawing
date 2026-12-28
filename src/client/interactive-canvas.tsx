@@ -1,90 +1,225 @@
-import type { WorldBbox } from "../shared/file-resource.ts";
 import type { PreviewArtifact } from "../shared/types.ts";
+import type {
+  DetailRequest,
+  RenderedSurface,
+  ViewportSize,
+  WorldCamera,
+} from "../shared/viewport-camera.ts";
 import type { LocaleBundle } from "./i18n.ts";
+import type { ViewerTools } from "./use-viewer-tools.ts";
 import * as React from "react";
-import { computeVisibleWorldBbox } from "../shared/file-resource.ts";
+import { visibleBbox } from "../shared/viewer-tools.ts";
+import {
+  computeSurfaceTransform,
+  fitCameraToBounds,
+  panCameraBy,
+  zoomCameraAt,
+} from "../shared/viewport-camera.ts";
+import { CanvasOverlay } from "./canvas-overlay.tsx";
+import { useCameraFocus } from "./use-camera-focus.ts";
+import { useCanvasTools } from "./use-canvas-tools.ts";
+import { useViewportRefine } from "./use-viewport-refine.ts";
 
 interface CanvasProps {
   artifact: PreviewArtifact;
+  tools?: ViewerTools;
   t: LocaleBundle;
-  canResample: boolean;
-  onResampleBbox: (bbox: WorldBbox) => void;
+  onRequestDetail?: (plan: DetailRequest) => Promise<PreviewArtifact>;
+  onRefining?: (value: boolean) => void;
 }
 
-const home = { tx: 0, ty: 0, scale: 1 };
-
-function zoom(view: typeof home, factor: number, x = 0, y = 0) {
-  const scale = Math.min(12, Math.max(0.25, view.scale * factor));
-  const ratio = scale / view.scale;
-  return {
-    tx: x - (x - view.tx) * ratio,
-    ty: y - (y - view.ty) * ratio,
-    scale,
-  };
+interface View {
+  size: ViewportSize;
+  camera: WorldCamera | null;
+  delay: number;
 }
 
 export function MiaotuInteractiveCanvas({
   artifact,
+  tools,
   t,
-  canResample,
-  onResampleBbox,
+  onRequestDetail,
+  onRefining,
 }: CanvasProps) {
   const area = React.useRef<HTMLDivElement>(null);
-  const image = React.useRef<HTMLImageElement>(null);
-  const [view, setView] = React.useState(home);
-  const [drag, setDrag] = React.useState<{
-    id: number;
-    x: number;
-    y: number;
-  } | null>(null);
   const labels = t.sidebar;
-  const { tx, ty, scale } = view;
+  const [natural, setNatural] = React.useState({ width: 1, height: 1 });
+  const width = artifact.width || natural.width;
+  const height = artifact.height || natural.height;
+  const bounds = artifact.viewportBounds;
+  const validBounds =
+    artifact.kind === "render" &&
+    bounds &&
+    bounds.max_x > bounds.min_x &&
+    bounds.max_y > bounds.min_y
+      ? bounds
+      : null;
+  const base = React.useMemo<RenderedSurface>(
+    () => ({
+      width,
+      height,
+      viewportBounds: validBounds ?? {
+        min_x: 0,
+        min_y: 0,
+        max_x: width,
+        max_y: height,
+      },
+      imageDataUrl: artifact.imageDataUrl ?? "",
+      filePath: artifact.filePath,
+      elapsedMs: artifact.elapsedMs,
+    }),
+    [artifact, width, height, validBounds],
+  );
+  const kind = artifact.kind === "diff" ? "diff" : "render";
+  const [view, setView] = React.useState<View>({
+    size: { width: 0, height: 0 },
+    camera: null,
+    delay: 180,
+  });
+  const [dragging, setDragging] = React.useState(false);
+  const drag = React.useRef<{ id: number; x: number; y: number } | null>(null);
+  const { size, camera, delay } = view;
+  const home = fitCameraToBounds(base.viewportBounds, size);
+  const cancelFlight = useCameraFocus(
+    area,
+    base.viewportBounds,
+    tools?.focus,
+    view,
+    setView,
+  );
+  const gesture = useCanvasTools(tools, camera, base.viewportBounds, size);
+  React.useLayoutEffect(() => {
+    if (tools)
+      tools.bbox.current =
+        validBounds && size.width && size.height
+          ? visibleBbox(camera ?? home, size)
+          : null;
+  });
+  const scale =
+    camera && home.pxPerWorld ? camera.pxPerWorld / home.pxPerWorld : 1;
+  const detail = useViewportRefine({
+    base,
+    camera,
+    size,
+    delay,
+    dragging,
+    onRequestDetail: validBounds ? onRequestDetail : undefined,
+    onRefining,
+  });
 
-  React.useEffect(() => {
+  const move = React.useCallback(
+    (
+      change: (cam: WorldCamera, initial: WorldCamera) => WorldCamera | null,
+    ) => {
+      cancelFlight();
+      const rect = area.current?.getBoundingClientRect();
+      if (!rect?.width || !rect.height) return;
+      const measured = { width: rect.width, height: rect.height };
+      const initial = fitCameraToBounds(base.viewportBounds, measured);
+      setView((prev) => ({
+        size: measured,
+        camera: change(prev.camera ?? initial, initial),
+        delay: 180,
+      }));
+    },
+    [base, cancelFlight],
+  );
+
+  const zoom = React.useCallback(
+    (factor: number, x = 0, y = 0) => {
+      move((cam, initial) =>
+        zoomCameraAt(cam, factor, x, y, initial.pxPerWorld, kind),
+      );
+    },
+    [kind, move],
+  );
+
+  React.useLayoutEffect(() => {
     const target = area.current;
     if (!target) return;
+    const measure = () => {
+      const { width, height } = target.getBoundingClientRect();
+      if (!width || !height) return;
+      setView((prev) => {
+        if (prev.size.width === width && prev.size.height === height)
+          return prev;
+        return { ...prev, size: { width, height } };
+      });
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(target);
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const rect = target.getBoundingClientRect();
       const unit =
         event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1;
-      const factor = Math.exp(-event.deltaY * unit * 0.002);
-      const x = event.clientX - rect.left - rect.width / 2;
-      const y = event.clientY - rect.top - rect.height / 2;
-      setView((prev) => zoom(prev, factor, x, y));
+      zoom(
+        Math.exp(-event.deltaY * unit * 0.002),
+        event.clientX - rect.left - rect.width / 2,
+        event.clientY - rect.top - rect.height / 2,
+      );
     };
     target.addEventListener("wheel", onWheel, { passive: false });
-    return () => target.removeEventListener("wheel", onWheel);
-  }, []);
-
-  function dimensions() {
-    const rect = area.current?.getBoundingClientRect();
-    return {
-      containerWidth: rect?.width ?? 0,
-      containerHeight: rect?.height ?? 0,
-      naturalWidth: image.current?.naturalWidth || artifact.width || 0,
-      naturalHeight: image.current?.naturalHeight || artifact.height || 0,
+    return () => {
+      observer?.disconnect();
+      target.removeEventListener("wheel", onWheel);
     };
+  }, [zoom]);
+
+  function reset() {
+    move(() => null);
   }
 
   function actualPixels() {
-    const { containerWidth, containerHeight, naturalWidth, naturalHeight } =
-      dimensions();
-    const factor = Math.max(
-      naturalWidth / containerWidth,
-      naturalHeight / containerHeight,
-    );
-    if (Number.isFinite(factor) && factor > 0) setView(zoom(home, factor));
+    move((cam, initial) => {
+      const ppw =
+        base.width / (base.viewportBounds.max_x - base.viewportBounds.min_x);
+      return zoomCameraAt(
+        cam,
+        ppw / cam.pxPerWorld,
+        0,
+        0,
+        initial.pxPerWorld,
+        kind,
+      );
+    });
   }
 
-  function resample() {
-    if (!artifact.viewportBounds) return;
-    const bbox = computeVisibleWorldBbox({
-      ...dimensions(),
-      ...view,
-      viewportBounds: artifact.viewportBounds,
-    });
-    if (bbox) onResampleBbox(bbox);
+  function endDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (drag.current?.id !== event.pointerId) return;
+    drag.current = null;
+    setView((prev) => ({ ...prev, delay: 120 }));
+    setDragging(false);
+  }
+
+  function surface(image: RenderedSurface, primary: boolean) {
+    return (
+      <img
+        className="mt-surface"
+        data-testid={primary ? "miaotu-surface-base" : "miaotu-surface-detail"}
+        src={image.imageDataUrl}
+        alt={primary ? artifact.title : ""}
+        draggable={false}
+        onLoad={
+          primary && (!artifact.width || !artifact.height)
+            ? (event) => {
+                const { naturalWidth, naturalHeight } = event.currentTarget;
+                if (naturalWidth && naturalHeight)
+                  setNatural({ width: naturalWidth, height: naturalHeight });
+              }
+            : undefined
+        }
+        style={{
+          zIndex: primary ? 1 : 2,
+          width: image.width,
+          height: image.height,
+          transformOrigin: "0 0",
+          transform: computeSurfaceTransform(camera ?? home, size, image),
+        }}
+      />
+    );
   }
 
   return (
@@ -94,50 +229,71 @@ export function MiaotuInteractiveCanvas({
         data-testid="miaotu-canvas"
         role="region"
         aria-label={labels.interact}
+        className="mt-canvas"
         style={{
-          position: "absolute",
-          inset: 0,
-          overflow: "hidden",
-          touchAction: "none",
-          cursor: drag ? "grabbing" : "grab",
-          userSelect: "none",
+          cursor: dragging
+            ? "grabbing"
+            : gesture.enabled
+              ? "crosshair"
+              : "grab",
         }}
-        onDoubleClick={() => setView(home)}
+        tabIndex={0}
+        onDoubleClick={gesture.enabled ? gesture.finish : reset}
+        onPointerLeave={gesture.leave}
         onPointerDown={(event) => {
-          if (event.button !== 0 || drag) return;
+          if (
+            (event.button !== 0 && event.button !== 1) ||
+            drag.current ||
+            (event.isPrimary === false && event.pointerType === "touch")
+          )
+            return;
+          cancelFlight();
+          event.currentTarget.focus({ preventScroll: true });
+          if (gesture.down(event)) return;
           event.currentTarget.setPointerCapture(event.pointerId);
-          setDrag({
+          drag.current = {
             id: event.pointerId,
-            x: event.clientX - tx,
-            y: event.clientY - ty,
-          });
+            x: event.clientX,
+            y: event.clientY,
+          };
+          setDragging(true);
         }}
         onPointerMove={(event) => {
-          if (event.pointerId !== drag?.id) return;
-          setView({
-            scale,
-            tx: event.clientX - drag.x,
-            ty: event.clientY - drag.y,
-          });
+          const start = drag.current;
+          if (!start) return gesture.move(event);
+          if (event.pointerId !== start.id) return;
+          const dx = event.clientX - start.x;
+          const dy = event.clientY - start.y;
+          start.x = event.clientX;
+          start.y = event.clientY;
+          move((cam) => panCameraBy(cam, dx, dy));
         }}
-        onLostPointerCapture={() => setDrag(null)}
-        onPointerUp={() => setDrag(null)}
-        onPointerCancel={() => setDrag(null)}
+        onLostPointerCapture={(event) => {
+          gesture.cancel();
+          endDrag(event);
+        }}
+        onPointerUp={(event) => {
+          gesture.up(event);
+          endDrag(event);
+        }}
+        onPointerCancel={(event) => {
+          gesture.cancel();
+          endDrag(event);
+        }}
       >
-        <img
-          ref={image}
-          src={artifact.imageDataUrl}
-          alt={artifact.title}
-          draggable={false}
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "block",
-            objectFit: "contain",
-            pointerEvents: "none",
-            transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
-          }}
-        />
+        {surface(base, true)}
+        {detail && surface(detail, false)}
+        {tools && size.width > 0 && (
+          <CanvasOverlay
+            camera={camera ?? home}
+            size={size}
+            tools={tools}
+            paper={artifact.theme === "light"}
+            units={artifact.units}
+            draft={gesture.draft}
+            snap={gesture.snap}
+          />
+        )}
       </div>
       <div className="mt-controls mt-panel">
         <button
@@ -145,7 +301,7 @@ export function MiaotuInteractiveCanvas({
           aria-label={labels.zoomOut}
           title={labels.zoomOut}
           disabled={scale <= 0.25}
-          onClick={() => setView(zoom(view, 1 / 1.25))}
+          onClick={() => zoom(1 / 1.25)}
         >
           −
         </button>
@@ -156,13 +312,13 @@ export function MiaotuInteractiveCanvas({
           type="button"
           aria-label={labels.zoomIn}
           title={labels.zoomIn}
-          disabled={scale >= 12}
-          onClick={() => setView(zoom(view, 1.25))}
+          disabled={scale >= (kind === "diff" ? 12 : 48)}
+          onClick={() => zoom(1.25)}
         >
           +
         </button>
         <span className="mt-divider" />
-        <button type="button" onClick={() => setView(home)}>
+        <button type="button" onClick={reset}>
           {labels.fitView}
         </button>
         <button
@@ -173,16 +329,6 @@ export function MiaotuInteractiveCanvas({
         >
           1:1
         </button>
-        {scale >= 1.8 && canResample && artifact.viewportBounds && (
-          <button
-            type="button"
-            className="mt-primary"
-            onClick={resample}
-            data-testid="miaotu-crisp"
-          >
-            {labels.resample}
-          </button>
-        )}
       </div>
     </div>
   );

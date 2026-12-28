@@ -46,11 +46,13 @@ export function PdfSummary({
 }
 
 export function StatusBar({
+  refining,
   artifact,
   t,
 }: {
   artifact: PreviewArtifact;
   t: LocaleBundle;
+  refining: boolean;
 }) {
   const sheet = artifact.sheets?.find(
     (item) => item.index === artifact.activeSheet,
@@ -90,22 +92,31 @@ export function StatusBar({
           ⚠ {diagnostics}
         </span>
       )}
-      <span className="mt-number mt-secondary" title={coordinates}>
-        {artifact.kind === "diff" ? (
-          `+${artifact.addedSegments ?? 0} / −${artifact.removedSegments ?? 0} · ${t.sidebar.hotspotsLabel} ${artifact.hotspotsCount ?? 0}`
-        ) : (
-          <>
-            {artifact.entityCount !== undefined && (
-              <span className="mt-details">
-                {artifact.entityCount.toLocaleString()} {t.sidebar.entities} ·{" "}
-              </span>
-            )}
-            {artifact.width}×{artifact.height}
-            {artifact.elapsedMs !== undefined && (
-              <> · {Math.round(artifact.elapsedMs)} ms</>
-            )}
-          </>
-        )}
+      <span className="mt-readout">
+        <span role="status" className="mt-sharpening">
+          {refining ? t.sidebar.sharpening : ""}
+        </span>
+        <span
+          className="mt-number mt-secondary"
+          style={{ visibility: refining ? "hidden" : "visible" }}
+          title={coordinates}
+        >
+          {artifact.kind === "diff" ? (
+            `+${artifact.addedSegments ?? 0} / −${artifact.removedSegments ?? 0} · ${t.sidebar.hotspotsLabel} ${artifact.hotspotsCount ?? 0}`
+          ) : (
+            <>
+              {artifact.entityCount !== undefined && (
+                <span className="mt-details">
+                  {artifact.entityCount.toLocaleString()} {t.sidebar.entities} ·{" "}
+                </span>
+              )}
+              {artifact.width}×{artifact.height}
+              {artifact.elapsedMs !== undefined && (
+                <> · {Math.round(artifact.elapsedMs)} ms</>
+              )}
+            </>
+          )}
+        </span>
       </span>
     </div>
   );

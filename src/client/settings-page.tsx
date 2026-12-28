@@ -215,27 +215,14 @@ export function MiaotuSettingsPage({
           />
         </div>
 
-        <div style={sharedStyles.rowBetween}>
-          <div style={sharedStyles.rowInline}>
-            <StateDot state={desktop?.installed ? "done" : "idle"} size={10} />
-            <span>{t.settings.desktopAppLabel}</span>
-            <Tag tone={desktop?.installed ? "success" : "neutral"}>
-              {desktop?.installed
-                ? t.settings.desktopInstalled
-                : t.settings.desktopMissing}
-            </Tag>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busyAction !== null}
-            onClick={() =>
-              void runAction("detect-desktop", () => api.detectDesktopApp())
-            }
-            data-testid="miaotu-detect-desktop-btn"
-          >
-            {t.settings.desktopDetectButton}
-          </Button>
+        <div style={sharedStyles.rowInline}>
+          <StateDot state={desktop?.installed ? "done" : "idle"} size={10} />
+          <span>{t.settings.desktopAppLabel}</span>
+          <Tag tone={desktop?.installed ? "success" : "neutral"}>
+            {desktop?.installed
+              ? t.settings.desktopInstalled
+              : t.settings.desktopMissing}
+          </Tag>
         </div>
 
         {desktop && !desktop.installed ? (

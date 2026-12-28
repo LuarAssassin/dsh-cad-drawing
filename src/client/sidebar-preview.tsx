@@ -2,7 +2,10 @@ import type {
   MiaotuRpcApi,
   PreviewArtifact,
   PreviewDrawingInput,
+  SearchMatch,
 } from "../shared/types.ts";
+import type { DetailRequest } from "../shared/viewport-camera.ts";
+import type { ViewerPanel } from "./use-viewer-tools.ts";
 import * as React from "react";
 import { getLocaleBundle } from "./i18n.ts";
 import { MiaotuInteractiveCanvas } from "./interactive-canvas.tsx";
@@ -12,8 +15,9 @@ import {
   subscribeActivePreviewArtifact,
 } from "./preview-bus.ts";
 import { PdfSummary, StatusBar } from "./sidebar-details.tsx";
-import { MiaotuSidebarLayers } from "./sidebar-layers.tsx";
 import { copyTextToClipboard, MiaotuMark, sharedStyles } from "./styles.ts";
+import { useViewerTools } from "./use-viewer-tools.ts";
+import { ViewerPanels } from "./viewer-panels.tsx";
 import { viewerStyles } from "./viewer-styles.ts";
 import { ViewerToolbar } from "./viewer-toolbar.tsx";
 
@@ -36,15 +40,21 @@ export function MiaotuSidebarPreview({
 }: MiaotuSidebarPreviewProps) {
   const t = getLocaleBundle(locale);
   const labels = t.sidebar;
-  const [artifact, setArtifact] = React.useState<PreviewArtifact | null>(() =>
-    initialDrawingPath
-      ? null
-      : explicit === undefined
-        ? getActivePreviewArtifact()
-        : explicit,
-  );
+  const [baseArtifact, setBaseArtifact] =
+    React.useState<PreviewArtifact | null>(() =>
+      initialDrawingPath
+        ? null
+        : explicit === undefined
+          ? getActivePreviewArtifact()
+          : explicit,
+    );
+  const [refining, setRefining] = React.useState(false);
+  const requestKey = React.useId();
   const [path, setPath] = React.useState(initialDrawingPath ?? "");
-  const [panel, setPanel] = React.useState<"path" | "layers" | null>(null);
+  const [panel, setPanel] = React.useState<ViewerPanel | null>(null);
+  const tools = useViewerTools(baseArtifact, api, panel, labels.general);
+  const { setFocus, pendingFocus } = tools;
+  const published = React.useRef<PreviewArtifact | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const [note, setNote] = React.useState("");
@@ -52,16 +62,24 @@ export function MiaotuSidebarPreview({
   const revision = React.useRef(0);
 
   const render = React.useCallback(
-    async (input: PreviewDrawingInput, base?: PreviewArtifact) => {
+    async (
+      input: PreviewDrawingInput,
+      base?: PreviewArtifact,
+      focus?: SearchMatch,
+    ) => {
       if (!api) return;
       const request = ++revision.current;
-      setPanel(null);
+      if (!focus) setPanel(null);
       setBusy(true);
       setError("");
       setNote("");
       try {
         const next = await api.previewDrawing(input);
-        if (request !== revision.current) return;
+        if (
+          request !== revision.current ||
+          (focus && focus !== pendingFocus.current)
+        )
+          return;
         const combined = base
           ? {
               ...next,
@@ -71,9 +89,17 @@ export function MiaotuSidebarPreview({
               units: next.units ?? base.units,
             }
           : next;
-        setArtifact(combined);
-        if (!initialDrawingPath && explicit === undefined)
+        setBaseArtifact(combined);
+        if (focus)
+          setFocus((prev) => ({
+            bounds: focus.bounds,
+            token: (prev?.token ?? 0) + 1,
+          }));
+        if (!initialDrawingPath && explicit === undefined) {
+          published.current = combined;
           emitActivePreviewArtifact(combined);
+          published.current = null;
+        }
       } catch (err) {
         if (request === revision.current) {
           setError(messageOf(err));
@@ -83,14 +109,15 @@ export function MiaotuSidebarPreview({
         if (request === revision.current) setBusy(false);
       }
     },
-    [api, initialDrawingPath, explicit],
+    [api, initialDrawingPath, explicit, setFocus, pendingFocus],
   );
 
   React.useEffect(() => {
     const request = ++revision.current;
     const accept = (next: PreviewArtifact | null) => {
+      if (next && next === published.current) return;
       revision.current++;
-      setArtifact(next);
+      setBaseArtifact(next);
       setBusy(false);
       setError("");
       setPanel(null);
@@ -128,37 +155,64 @@ export function MiaotuSidebarPreview({
     return () => clearTimeout(timer);
   }, [copied, note]);
 
-  function update(changes: Partial<PreviewDrawingInput>) {
-    if (!artifact?.sourceDrawing) return;
+  function update(changes: Partial<PreviewDrawingInput>, focus?: SearchMatch) {
+    if (!baseArtifact?.sourceDrawing) return;
     const input: PreviewDrawingInput = {
-      path: artifact.sourceDrawing,
-      theme: artifact.theme,
-      sheet: artifact.activeSheet ?? undefined,
-      layout: artifact.layout,
-      hideLayers: artifact.hiddenLayers,
-      bbox: artifact.bbox,
-      includeMetadata: !artifact.layers && !artifact.sheets,
+      path: baseArtifact.sourceDrawing,
+      requestKey,
+      theme: baseArtifact.theme,
+      sheet: baseArtifact.activeSheet ?? undefined,
+      layout: baseArtifact.layout,
+      hideLayers: baseArtifact.hiddenLayers,
+      dimLayers: baseArtifact.dimmedLayers,
+      marks: baseArtifact.marks,
+      bbox: baseArtifact.bbox,
+      includeMetadata: !baseArtifact.layers && !baseArtifact.sheets,
       ...changes,
     };
-    if (input.bbox) {
-      const [x0, y0, x1, y1] = input.bbox;
-      const ratio = (x1 - x0) / (y1 - y0);
-      input.width = Math.max(256, Math.round(2560 * Math.min(ratio, 1)));
-      input.height = Math.max(256, Math.round(2560 * Math.min(1 / ratio, 1)));
+    if (input.sheet === (baseArtifact.activeSheet ?? undefined)) {
+      const dimension = (value?: number) =>
+        value ? Math.min(4096, Math.max(256, value)) : undefined;
+      input.width = dimension(baseArtifact.width);
+      input.height = dimension(baseArtifact.height);
     }
-    void render(input, artifact);
+    void render(input, baseArtifact, focus);
   }
 
-  const canRender = Boolean(
-    api && artifact?.kind === "render" && artifact.sourceDrawing,
+  const requestDetail = React.useCallback(
+    async ({ bbox, width, height }: DetailRequest) => {
+      if (!api || !baseArtifact?.sourceDrawing) throw new Error(labels.noRpc);
+      return api.previewDrawing({
+        path: baseArtifact.sourceDrawing,
+        theme: baseArtifact.theme,
+        layout: baseArtifact.layout,
+        sheet: baseArtifact.activeSheet ?? undefined,
+        hideLayers: baseArtifact.hiddenLayers,
+        dimLayers: baseArtifact.dimmedLayers,
+        marks: baseArtifact.marks,
+        bbox,
+        width,
+        height,
+        includeMetadata: false,
+        viewportOnly: true,
+        requestKey,
+      });
+    },
+    [api, baseArtifact, labels.noRpc, requestKey],
   );
-  const openPath = !artifact || panel === "path";
+
+  const canRender = Boolean(
+    api && baseArtifact?.kind === "render" && baseArtifact.sourceDrawing,
+  );
+  const openPath = !baseArtifact || panel === "path";
   const message = busy ? labels.rendering : error || note;
   return (
     <div
       className="mt-viewer"
       style={sharedStyles.root}
-      data-testid={artifact ? "miaotu-sidebar-preview" : "miaotu-sidebar-empty"}
+      data-testid={
+        baseArtifact ? "miaotu-sidebar-preview" : "miaotu-sidebar-empty"
+      }
       aria-busy={busy}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -168,32 +222,32 @@ export function MiaotuSidebarPreview({
       }}
     >
       <style>{viewerStyles}</style>
-      {artifact ? (
+      {baseArtifact ? (
         <ViewerToolbar
-          artifact={artifact}
+          artifact={baseArtifact}
           t={t}
           panel={panel}
           busy={busy}
           copied={copied}
           onPanel={(next) => {
             setError("");
-            if (next === "path") setPath(artifact.sourceDrawing ?? "");
+            if (next === "path") setPath(baseArtifact.sourceDrawing ?? "");
             setPanel(panel === next ? null : next);
           }}
           onChange={canRender ? update : undefined}
           onCopy={() =>
-            void copyTextToClipboard(artifact.filePath).then((ok) =>
+            void copyTextToClipboard(baseArtifact.filePath).then((ok) =>
               ok ? setCopied(true) : setError(labels.copyFailed),
             )
           }
           onOpen={
-            api && artifact.sourceDrawing
+            api && baseArtifact.sourceDrawing
               ? () => {
                   void api
                     .openInDesktop({
-                      path: artifact.sourceDrawing ?? artifact.filePath,
-                      sheet: artifact.activeSheet ?? undefined,
-                      layout: artifact.layout,
+                      path: baseArtifact.sourceDrawing ?? baseArtifact.filePath,
+                      sheet: baseArtifact.activeSheet ?? undefined,
+                      layout: baseArtifact.layout,
                     })
                     .then((res) => setNote(res.message))
                     .catch((err) => setError(messageOf(err)));
@@ -237,42 +291,51 @@ export function MiaotuSidebarPreview({
           </button>
         </form>
       )}
-      {artifact &&
-        (artifact.kind === "pdf" ? (
-          <PdfSummary artifact={artifact} t={t} />
+      {baseArtifact &&
+        (baseArtifact.kind === "pdf" ? (
+          <PdfSummary artifact={baseArtifact} t={t} />
         ) : (
           <>
-            {artifact.imageDataUrl ? (
+            {baseArtifact.imageDataUrl ? (
               <MiaotuInteractiveCanvas
                 key={JSON.stringify([
-                  artifact.sourceDrawing ?? artifact.filePath,
-                  artifact.activeSheet,
-                  artifact.bbox,
-                  artifact.kind,
+                  baseArtifact.sourceDrawing ?? baseArtifact.filePath,
+                  baseArtifact.layout,
+                  baseArtifact.activeSheet,
+                  baseArtifact.bbox,
+                  baseArtifact.kind,
                 ])}
-                artifact={artifact}
+                artifact={baseArtifact}
+                tools={canRender ? tools : undefined}
                 t={t}
-                canResample={canRender && !busy}
-                onResampleBbox={(bbox) => update({ bbox })}
+                onRequestDetail={canRender && !busy ? requestDetail : undefined}
+                onRefining={setRefining}
               />
             ) : (
               <p style={{ padding: 14 }}>{labels.imageMissing}</p>
             )}
-            <StatusBar artifact={artifact} t={t} />
+            <StatusBar artifact={baseArtifact} t={t} refining={refining} />
           </>
         ))}
-      {artifact && panel === "layers" && (
-        <MiaotuSidebarLayers
-          artifact={artifact}
+      {baseArtifact && api && canRender && (
+        <ViewerPanels
+          key={JSON.stringify([
+            baseArtifact.sourceDrawing,
+            baseArtifact.layout,
+          ])}
+          api={api}
+          artifact={baseArtifact}
           t={t}
-          onClose={() => setPanel(null)}
-          onApply={(hideLayers) => update({ hideLayers })}
+          tools={tools}
+          panel={panel}
+          setPanel={setPanel}
+          update={update}
         />
       )}
       {message && (
         <div
           role={error ? "alert" : "status"}
-          className={artifact && !openPath ? "mt-message mt-panel" : ""}
+          className={baseArtifact && !openPath ? "mt-message mt-panel" : ""}
           style={openPath ? { padding: 10 } : undefined}
         >
           {message}

@@ -3,7 +3,7 @@ import type { Bounds, Diagnostics } from "./cli-types.ts";
 export * from "./dsh-services.ts";
 
 export const PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "1.0.3";
+export const PLUGIN_VERSION = "1.0.4";
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "miaotu-cad";
 export const SKILL_RANK = 600;
@@ -77,6 +77,92 @@ export interface DesktopAppStatus {
   installPrompt: string;
 }
 
+export type Point = [number, number];
+export type ViewerMarkup =
+  | { kind: "cloud"; a: Point; b: Point }
+  | { kind: "arrow"; a: Point; b: Point }
+  | { kind: "text"; a: Point; height: number; text: string };
+export interface SearchMatch {
+  handle: string;
+  text: string;
+  layer: string;
+  bounds: Bounds;
+  sheetIndex: number | null;
+}
+export interface SnapHit {
+  x: number;
+  y: number;
+  kind: "endpoint" | "midpoint" | "intersection" | "nearest";
+  distance: number;
+}
+export interface Measurement {
+  kind: "distance" | "polyline" | "area";
+  value: number;
+  segments: number[];
+  radius?: null;
+}
+export interface MeasurementRecord extends Measurement {
+  category: string;
+}
+export type MeasurementTotals = Record<
+  string,
+  { length: number; area: number; count: number }
+>;
+export type PdfRange = "view" | "sheets" | "all";
+export type TableFormat = "xlsx" | "csv";
+interface ExportFile {
+  outPath: string;
+  bytes: number;
+  elapsedMs: number;
+}
+export interface ExportPdfResult extends ExportFile {
+  mode: PdfRange;
+  color: PdfColorMode;
+  pages: number;
+  rasterImages: 0;
+  pdfBase64?: string;
+}
+export interface ExportTableResult extends ExportFile {
+  format: TableFormat;
+  recordCount: number;
+  totals: MeasurementTotals;
+  fileBase64?: string;
+}
+interface DrawingSource {
+  path: string;
+  layout?: string;
+}
+export interface ViewerActions {
+  searchDrawing: (
+    input: DrawingSource & { query: string; offset?: number; limit?: number },
+  ) => Promise<{
+    query: string;
+    totalMatches: number;
+    matches: SearchMatch[];
+    elapsedMs: number;
+  }>;
+  snapDrawing: (
+    input: DrawingSource & {
+      x: number;
+      y: number;
+      tolerance: number;
+      modeMask?: number;
+      hideLayers?: string[];
+    },
+  ) => Promise<{ hit: SnapHit | null; elapsedMs: number }>;
+  exportDrawingPdf: (
+    input: Pick<
+      PreviewDrawingInput,
+      "path" | "layout" | "bbox" | "hideLayers" | "dimLayers" | "marks"
+    > & { mode: PdfRange; color?: PdfColorMode },
+  ) => Promise<ExportPdfResult>;
+  exportMeasurements: (input: {
+    path?: string;
+    records: MeasurementRecord[];
+    format: TableFormat;
+  }) => Promise<ExportTableResult>;
+}
+
 export interface PreviewDrawingInput {
   path: string;
   theme?: RenderThemeMode;
@@ -85,14 +171,22 @@ export interface PreviewDrawingInput {
   sheet?: number;
   bbox?: [number, number, number, number];
   hideLayers?: string[];
+  dimLayers?: string[];
+  marks?: ViewerMarkup[];
+  highlightHandle?: string;
   layout?: string;
   includeMetadata?: boolean;
+  viewportOnly?: boolean;
+  requestKey?: string;
 }
 
 export interface PreviewArtifact {
   theme?: RenderThemeMode;
   activeSheet?: number | null;
   hiddenLayers?: string[];
+  dimmedLayers?: string[];
+  marks?: ViewerMarkup[];
+  snapSupported?: boolean;
   sheets?: Array<{
     index: number;
     title?: string | null;
@@ -197,7 +291,7 @@ export class MiaotuPluginError extends Error {
   }
 }
 
-export interface MiaotuRpcApi {
+export interface MiaotuRpcApi extends ViewerActions {
   getState: () => Promise<PluginStateSnapshot>;
   updateSettings: (
     patch: Partial<PluginSettingsState>,

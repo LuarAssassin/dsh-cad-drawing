@@ -1,15 +1,21 @@
 import { z } from "zod";
 import { PLUGIN_ID, TYPERT_NAMESPACE } from "../shared/types.ts";
 
-export const PdfColorModeSchema = z.enum(["paper", "mono", "color"]);
+import {
+  BboxSchema,
+  BoundsSchema,
+  PdfColorModeSchema,
+  PdfInput,
+  PdfResult,
+  SearchInput,
+  SearchResult,
+  SnapInput,
+  SnapResult,
+  TableInput,
+  TableResult,
+  viewFields,
+} from "./schemas.ts";
 export const RenderThemeModeSchema = z.enum(["dark", "light"]);
-
-export const BoundsSchema = z.strictObject({
-  min_x: z.number(),
-  min_y: z.number(),
-  max_x: z.number(),
-  max_y: z.number(),
-});
 
 export const BinaryStatusSchema = z.strictObject({
   state: z.enum([
@@ -54,24 +60,29 @@ export const DesktopAppStatusSchema = z.strictObject({
   installPrompt: z.string(),
 });
 
-const BboxSchema = z.tuple([z.number(), z.number(), z.number(), z.number()]);
-
 export const PreviewDrawingInputSchema = z.strictObject({
-  path: z.string().min(1),
+  ...viewFields,
   theme: RenderThemeModeSchema.optional(),
   width: z.number().int().min(256).max(4096).optional(),
   height: z.number().int().min(256).max(4096).optional(),
   sheet: z.number().int().min(0).optional(),
   bbox: BboxSchema.optional(),
-  hideLayers: z.array(z.string()).optional(),
-  layout: z.string().optional(),
+  highlightHandle: z
+    .string()
+    .regex(/^[0-9A-F]+$/i)
+    .optional(),
   includeMetadata: z.boolean().optional(),
+  viewportOnly: z.boolean().optional(),
+  requestKey: z.string().optional(),
 });
 
 export const PreviewArtifactSchema = z.strictObject({
   theme: RenderThemeModeSchema.optional(),
   activeSheet: z.number().int().min(0).nullable().optional(),
-  hiddenLayers: z.array(z.string()).optional(),
+  hiddenLayers: viewFields.hideLayers,
+  dimmedLayers: viewFields.dimLayers,
+  marks: viewFields.marks,
+  snapSupported: z.boolean().optional(),
   sheets: z
     .array(
       z.strictObject({
@@ -253,6 +264,26 @@ export const TYPERT_INVOCATIONS: readonly TypertInvocationDescriptor[] =
       "previewDrawing",
       [{ name: "input", schema: PreviewDrawingInputSchema }],
       PreviewArtifactSchema,
+    ),
+    defineDirectInvocation(
+      "searchDrawing",
+      [{ name: "input", schema: SearchInput }],
+      SearchResult,
+    ),
+    defineDirectInvocation(
+      "snapDrawing",
+      [{ name: "input", schema: SnapInput }],
+      SnapResult,
+    ),
+    defineDirectInvocation(
+      "exportDrawingPdf",
+      [{ name: "input", schema: PdfInput }],
+      PdfResult,
+    ),
+    defineDirectInvocation(
+      "exportMeasurements",
+      [{ name: "input", schema: TableInput }],
+      TableResult,
     ),
     defineDirectInvocation(
       "getLastPreview",

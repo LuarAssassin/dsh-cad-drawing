@@ -106,7 +106,7 @@ async function main() {
     );
     assert.equal(validated.package, "dsh-miaotu");
     assert.equal(validated.face, "host");
-    assert.equal(validated.invocations.length, 11);
+    assert.equal(validated.invocations.length, 15);
 
     const profileBootPath = path.join(dshRoot, "lib", "profile-boot.js");
     const { runProfile } = await import(pathToFileURL(profileBootPath).href);
@@ -166,7 +166,7 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.0.3");
+    assert.equal(state.pluginVersion, "1.0.4");
 
     const testDwg = process.env.MIAOTU_TEST_DWG;
     const cliBin = process.env.MIAOTU_CLI_BIN;
@@ -198,6 +198,52 @@ async function main() {
         .result.create()
         .parse(artifact);
       preview = verifyPng(artifact);
+      const search = await miaotuSvc.searchDrawing({
+        path: testDwg,
+        query: process.env.MIAOTU_TEST_QUERY ?? "办公",
+      });
+      assert.ok(search.totalMatches > 0);
+      const { min_x, min_y, max_x, max_y } = search.matches[0].bounds;
+      const snap = await miaotuSvc.snapDrawing({
+        path: testDwg,
+        x: (min_x + max_x) / 2,
+        y: (min_y + max_y) / 2,
+        tolerance: Math.max(max_x - min_x, max_y - min_y),
+      });
+      if (artifact.snapSupported) assert.ok(snap.hit);
+      else assert.equal(snap.hit, null);
+      const pdf = await miaotuSvc.exportDrawingPdf({
+        path: testDwg,
+        mode: "view",
+        color: "paper",
+        bbox: [min_x, min_y, max_x, max_y],
+        marks: [{ kind: "arrow", a: [min_x, min_y], b: [max_x, max_y] }],
+      });
+      for (const [method, result] of [
+        ["searchDrawing", search],
+        ["snapDrawing", snap],
+        ["exportDrawingPdf", pdf],
+      ])
+        validated.invocations
+          .find((inv) => inv.method === method)
+          .result.create()
+          .parse(result);
+      assert.equal(pdf.rasterImages, 0);
+      assert.equal(pdf.pages, 1);
+      const bytes = fs.readFileSync(pdf.outPath);
+      assert.ok(bytes.toString("ascii", 0, 5) === "%PDF-");
+      assert.ok(!bytes.includes("/Image"));
+      assert.deepEqual(bytes, Buffer.from(pdf.pdfBase64, "base64"));
+      Object.assign(preview, {
+        matches: search.totalMatches,
+        searchMs: search.elapsedMs,
+        snapMs: snap.elapsedMs,
+        snapKind: snap.hit?.kind ?? null,
+        pdfBytes: pdf.bytes,
+        pages: pdf.pages,
+        rasterImages: pdf.rasterImages,
+        pdfMs: pdf.elapsedMs,
+      });
       assert.equal(
         (await miaotuSvc.getLastPreview()).imageDataUrl,
         artifact.imageDataUrl,
