@@ -3,7 +3,7 @@ import type { Bounds, Diagnostics } from "./cli-types.ts";
 export * from "./dsh-services.ts";
 
 export const PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "1.0.2";
+export const PLUGIN_VERSION = "1.0.3";
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "miaotu-cad";
 export const SKILL_RANK = 600;
@@ -77,7 +77,37 @@ export interface DesktopAppStatus {
   installPrompt: string;
 }
 
+export interface PreviewDrawingInput {
+  path: string;
+  theme?: RenderThemeMode;
+  width?: number;
+  height?: number;
+  sheet?: number;
+  bbox?: [number, number, number, number];
+  hideLayers?: string[];
+  layout?: string;
+  includeMetadata?: boolean;
+}
+
 export interface PreviewArtifact {
+  theme?: RenderThemeMode;
+  activeSheet?: number | null;
+  hiddenLayers?: string[];
+  sheets?: Array<{
+    index: number;
+    title?: string | null;
+    width: number;
+    height: number;
+    entityCount: number;
+  }>;
+  layers?: Array<{ name: string; visible: boolean; entityCount: number }>;
+  entityCount?: number;
+  layerCount?: number;
+  units?: string;
+  elapsedMs?: number;
+  warning?: ToolPresentationWarning;
+  layout?: string;
+  bbox?: PreviewDrawingInput["bbox"];
   kind: "render" | "diff" | "pdf";
   title: string;
   filePath: string;
@@ -183,6 +213,7 @@ export interface MiaotuRpcApi {
     sheet?: number;
     handle?: string;
   }) => Promise<OpenDesktopResult>;
+  previewDrawing: (input: PreviewDrawingInput) => Promise<PreviewArtifact>;
   getLastPreview: () => Promise<PreviewArtifact | null>;
   setLastPreview: (
     artifact: PreviewArtifact | null,

@@ -1,7 +1,13 @@
-import type { Diagnostics } from "../../shared/cli-types.ts";
+import type {
+  CliDiffResult,
+  CliRenderResult,
+  Diagnostics,
+} from "../../shared/cli-types.ts";
 import type {
   ContentBlock,
   PreviewArtifact,
+  PreviewDrawingInput,
+  RenderThemeMode,
   ToolPresentationMeta,
   ToolPresentationMetric,
   ToolPresentationWarning,
@@ -117,4 +123,65 @@ export function buildPresentationMeta(input: {
 
 export function shortFileName(filePath: string): string {
   return path.basename(filePath) || filePath;
+}
+
+export type RenderTarget = Pick<
+  PreviewDrawingInput,
+  "sheet" | "layout" | "hideLayers" | "bbox"
+> & {
+  file?: string;
+  handle?: string;
+};
+
+export function renderArtifact(
+  input: RenderTarget,
+  result: CliRenderResult,
+): PreviewArtifact {
+  return {
+    kind: "render",
+    title: shortFileName(result.out_path),
+    filePath: result.out_path,
+    sourceDrawing: input.file,
+    width: result.width,
+    height: result.height,
+    bytes: result.bytes,
+    viewportBounds: result.viewport_bounds,
+    theme: result.theme,
+    layout: input.layout,
+    activeSheet: input.sheet ?? null,
+    hiddenLayers: input.hideLayers,
+    bbox: input.bbox,
+    entityCount: result.entity_count,
+    elapsedMs: result.elapsed_ms,
+    warning: extractWarning(result.diagnostics),
+    deepLinkUri: tryBuildDeepLink({
+      path: input.file,
+      layout: input.layout,
+      sheet: input.sheet,
+      handle: input.handle,
+    }),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function diffArtifact(
+  result: CliDiffResult,
+  theme: RenderThemeMode,
+): PreviewArtifact | undefined {
+  if (!result.render_path) return undefined;
+  return {
+    kind: "diff",
+    title: `Diff · ${shortFileName(result.revised_file)}`,
+    filePath: result.render_path,
+    sourceDrawing: result.revised_file,
+    viewportBounds: result.diff_bounds,
+    theme,
+    elapsedMs: result.elapsed_ms,
+    warning: extractWarning(result.diagnostics),
+    hotspotsCount: result.hotspots.length,
+    addedSegments: result.added_segments,
+    removedSegments: result.removed_segments,
+    deepLinkUri: tryBuildDeepLink({ path: result.revised_file }),
+    updatedAt: new Date().toISOString(),
+  };
 }

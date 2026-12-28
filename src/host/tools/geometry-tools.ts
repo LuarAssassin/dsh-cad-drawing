@@ -11,11 +11,11 @@ import type {
 import type { CliRunner } from "../cli-runner.ts";
 import {
   buildPresentationMeta,
+  diffArtifact,
   extractWarning,
   formatWarningText,
   makeTextBlock,
   shortFileName,
-  tryBuildDeepLink,
 } from "./presentation.ts";
 import { CanonicalObjectOutputSchema } from "./schemas-deliver.ts";
 import {
@@ -165,23 +165,13 @@ export function createGeometryTools(
           `Diff ${shortFileName(res.base_file)} -> ${shortFileName(res.revised_file)}: +${res.added_segments} added, -${res.removed_segments} removed, ${res.hotspots.length} hotspot(s) (${res.elapsed_ms}ms)${warn}`,
         );
       },
-      presentationMeta(_args, value) {
+      presentationMeta(args, value) {
+        const input = args as { theme?: "dark" | "light" };
         const res = value as CliDiffResult;
-        const deepLinkUri = tryBuildDeepLink({ path: res.revised_file });
-        const previewArtifact: PreviewArtifact | undefined = res.render_path
-          ? {
-              kind: "diff",
-              title: `Diff · ${shortFileName(res.revised_file)}`,
-              filePath: res.render_path,
-              sourceDrawing: res.revised_file,
-              viewportBounds: res.diff_bounds,
-              hotspotsCount: res.hotspots.length,
-              addedSegments: res.added_segments,
-              removedSegments: res.removed_segments,
-              deepLinkUri,
-              updatedAt: new Date().toISOString(),
-            }
-          : undefined;
+        const previewArtifact = diffArtifact(
+          res,
+          input.theme ?? getSettings().defaultRenderTheme,
+        );
         return buildPresentationMeta({
           tool: "miaotu_diff",
           title: `Diff ${shortFileName(res.base_file)} → ${shortFileName(res.revised_file)}`,
@@ -229,20 +219,11 @@ export function createGeometryTools(
       const result = await cliRunner.runJson<CliDiffResult>(args, {
         signal: exec?.signal,
       });
-      if (result.render_path) {
-        onPreviewArtifact?.({
-          kind: "diff",
-          title: `Diff · ${shortFileName(result.revised_file)}`,
-          filePath: result.render_path,
-          sourceDrawing: result.revised_file,
-          viewportBounds: result.diff_bounds,
-          hotspotsCount: result.hotspots.length,
-          addedSegments: result.added_segments,
-          removedSegments: result.removed_segments,
-          deepLinkUri: tryBuildDeepLink({ path: result.revised_file }),
-          updatedAt: new Date().toISOString(),
-        });
-      }
+      const preview = diffArtifact(
+        result,
+        input.theme ?? settings.defaultRenderTheme,
+      );
+      if (preview) onPreviewArtifact?.(preview);
       return result;
     },
   };

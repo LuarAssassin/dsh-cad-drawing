@@ -6,10 +6,14 @@ import type {
   PreviewArtifact,
 } from "../shared/types.ts";
 import type { BinaryManager } from "./binary-manager.ts";
+import type { CliRunner } from "./cli-runner.ts";
 import type { DesktopAppManager } from "./desktop-app.ts";
 import type { PluginSettingsStore } from "./settings.ts";
+import { hydratePreview, renderPreview } from "./preview-loader.ts";
 
 export interface CreateRpcOptions {
+  dshHome: string;
+  cliRunner: CliRunner;
   pluginVersion: string;
   settingsStore: PluginSettingsStore;
   binaryManager: BinaryManager;
@@ -28,6 +32,13 @@ export function createMiaotuRpc(
   const { pluginVersion, settingsStore, binaryManager, desktopAppManager } =
     options;
   let lastPreview: PreviewArtifact | null = null;
+
+  let revision = 0;
+  const recordPreview = (artifact: PreviewArtifact | null) => {
+    revision += 1;
+    lastPreview = hydratePreview(artifact);
+    return lastPreview;
+  };
 
   const getSnapshot = (): PluginStateSnapshot => ({
     pluginVersion,
@@ -96,23 +107,51 @@ export function createMiaotuRpc(
       return desktopAppManager.open(input);
     },
 
+    async previewDrawing(input) {
+      const request = ++revision;
+      const artifact = await renderPreview(
+        input,
+        options.cliRunner,
+        options.dshHome,
+        settingsStore.get().defaultRenderTheme,
+      );
+      if (request === revision) {
+        const previous = lastPreview;
+        if (
+          input.includeMetadata === false &&
+          previous?.kind === "render" &&
+          previous.sourceDrawing === artifact.sourceDrawing &&
+          previous.layout === artifact.layout
+        ) {
+          recordPreview({
+            ...artifact,
+            layers: previous.layers,
+            layerCount: previous.layerCount,
+            sheets: previous.sheets,
+            units: previous.units,
+          });
+        } else {
+          recordPreview(artifact);
+        }
+      }
+      return artifact;
+    },
+
     async getLastPreview(): Promise<PreviewArtifact | null> {
+      lastPreview = hydratePreview(lastPreview);
       return lastPreview;
     },
 
     async setLastPreview(
       artifact: PreviewArtifact | null,
     ): Promise<PreviewArtifact | null> {
-      lastPreview = artifact;
-      return lastPreview;
+      return recordPreview(artifact);
     },
   };
 
   return {
     api,
     getSnapshot,
-    recordPreview(artifact: PreviewArtifact) {
-      lastPreview = artifact;
-    },
+    recordPreview,
   };
 }

@@ -1,7 +1,7 @@
 {
   "name": "dsh-miaotu",
   "type": "module",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": false,
   "description": "Offline CAD engineering plugin for DeepSeek Harness (DWG/DXF inspection, sheets, layers, text & block BOM, f64 diff, cropped PNG rendering, true-vector PDF/XLSX delivery, and Miaotu desktop deep links).",
   "license": "MIT",
@@ -78,7 +78,8 @@
     "knip": "knip",
     "check": "dprint check && bun run structure && bun run typecheck && bun run lint && bun run test && bun run knip",
     "check:pack": "bun run scripts/pack-verify.ts",
-    "proof:ui": "bun run scripts/proof-ui.ts"
+    "proof:ui": "bun run scripts/proof-ui.ts",
+    "proof:web": "node scripts/proof-dsh-web.mjs"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^9.5.1",

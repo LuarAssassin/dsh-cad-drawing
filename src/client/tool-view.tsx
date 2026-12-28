@@ -2,6 +2,7 @@ import type { PreviewArtifact, ToolPresentationMeta } from "../shared/types.ts";
 import type { ToolCallBlockLike } from "./client-types.ts";
 import { StateDot, Tag } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
+import { PreviewArtifactSchema } from "../typert/contract.ts";
 import { getLocaleBundle } from "./i18n.ts";
 import { MiaotuResultCard } from "./result-card.tsx";
 import { MiaotuMark, sharedStyles } from "./styles.ts";
@@ -57,60 +58,9 @@ function parsePresentationMeta(raw: unknown): ToolPresentationMeta | null {
         }
       : undefined;
 
-  const previewRaw = isRecord(raw.previewArtifact) ? raw.previewArtifact : null;
-  const previewKind =
-    previewRaw &&
-    (previewRaw.kind === "render" ||
-      previewRaw.kind === "diff" ||
-      previewRaw.kind === "pdf")
-      ? previewRaw.kind
-      : null;
-  const previewArtifact: PreviewArtifact | undefined =
-    previewRaw &&
-    previewKind !== null &&
-    typeof previewRaw.title === "string" &&
-    typeof previewRaw.filePath === "string" &&
-    typeof previewRaw.updatedAt === "string"
-      ? {
-          kind: previewKind,
-          title: previewRaw.title,
-          filePath: previewRaw.filePath,
-          updatedAt: previewRaw.updatedAt,
-          ...(typeof previewRaw.sourceDrawing === "string"
-            ? { sourceDrawing: previewRaw.sourceDrawing }
-            : {}),
-          ...(typeof previewRaw.imageDataUrl === "string"
-            ? { imageDataUrl: previewRaw.imageDataUrl }
-            : {}),
-          ...(typeof previewRaw.width === "number"
-            ? { width: previewRaw.width }
-            : {}),
-          ...(typeof previewRaw.height === "number"
-            ? { height: previewRaw.height }
-            : {}),
-          ...(typeof previewRaw.bytes === "number"
-            ? { bytes: previewRaw.bytes }
-            : {}),
-          ...(typeof previewRaw.pages === "number"
-            ? { pages: previewRaw.pages }
-            : {}),
-          ...(typeof previewRaw.rasterImages === "number"
-            ? { rasterImages: previewRaw.rasterImages }
-            : {}),
-          ...(typeof previewRaw.hotspotsCount === "number"
-            ? { hotspotsCount: previewRaw.hotspotsCount }
-            : {}),
-          ...(typeof previewRaw.addedSegments === "number"
-            ? { addedSegments: previewRaw.addedSegments }
-            : {}),
-          ...(typeof previewRaw.removedSegments === "number"
-            ? { removedSegments: previewRaw.removedSegments }
-            : {}),
-          ...(typeof previewRaw.deepLinkUri === "string"
-            ? { deepLinkUri: previewRaw.deepLinkUri }
-            : {}),
-        }
-      : undefined;
+  const previewArtifact = PreviewArtifactSchema.safeParse(
+    raw.previewArtifact,
+  ).data;
 
   return {
     tool: raw.tool,

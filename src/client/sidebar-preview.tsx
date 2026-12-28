@@ -1,257 +1,283 @@
-import type { MiaotuRpcApi, PreviewArtifact } from "../shared/types.ts";
-import {
-  Button,
-  IconCheckOutlineRegular,
-  IconCopyOutlineRegular,
-  IconLinkOutlineRegular,
-  Tag,
-} from "@deepseek-ai/dsh-client-ui-primitives/client";
+import type {
+  MiaotuRpcApi,
+  PreviewArtifact,
+  PreviewDrawingInput,
+} from "../shared/types.ts";
 import * as React from "react";
 import { getLocaleBundle } from "./i18n.ts";
+import { MiaotuInteractiveCanvas } from "./interactive-canvas.tsx";
 import {
+  emitActivePreviewArtifact,
   getActivePreviewArtifact,
   subscribeActivePreviewArtifact,
 } from "./preview-bus.ts";
-import {
-  COBALT_WASH,
-  copyTextToClipboard,
-  MiaotuMark,
-  sharedStyles,
-} from "./styles.ts";
+import { PdfSummary, StatusBar } from "./sidebar-details.tsx";
+import { MiaotuSidebarLayers } from "./sidebar-layers.tsx";
+import { copyTextToClipboard, MiaotuMark, sharedStyles } from "./styles.ts";
+import { viewerStyles } from "./viewer-styles.ts";
+import { ViewerToolbar } from "./viewer-toolbar.tsx";
 
 export interface MiaotuSidebarPreviewProps {
   api?: MiaotuRpcApi | null;
   artifact?: PreviewArtifact | null;
+  initialDrawingPath?: string;
   locale?: string;
 }
 
-function formatSize(bytes?: number): string {
-  if (bytes === undefined) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function formatBounds(
-  bounds: PreviewArtifact["viewportBounds"],
-): string | null {
-  if (!bounds) return null;
-  return `[${bounds.min_x.toFixed(1)}, ${bounds.min_y.toFixed(1)}] → [${bounds.max_x.toFixed(1)}, ${bounds.max_y.toFixed(1)}]`;
+function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function MiaotuSidebarPreview({
   api,
-  artifact: explicitArtifact,
+  artifact: explicit,
+  initialDrawingPath,
   locale,
-}: MiaotuSidebarPreviewProps): React.ReactElement {
-  const t = React.useMemo(() => getLocaleBundle(locale), [locale]);
-  const [subscribedArtifact, setSubscribedArtifact] =
-    React.useState<PreviewArtifact | null>(() => getActivePreviewArtifact());
-  const artifact =
-    explicitArtifact !== undefined ? explicitArtifact : subscribedArtifact;
-  const [copiedPath, setCopiedPath] = React.useState(false);
-  const [desktopNote, setDesktopNote] = React.useState<string | null>(null);
+}: MiaotuSidebarPreviewProps) {
+  const t = getLocaleBundle(locale);
+  const labels = t.sidebar;
+  const [artifact, setArtifact] = React.useState<PreviewArtifact | null>(() =>
+    initialDrawingPath
+      ? null
+      : explicit === undefined
+        ? getActivePreviewArtifact()
+        : explicit,
+  );
+  const [path, setPath] = React.useState(initialDrawingPath ?? "");
+  const [panel, setPanel] = React.useState<"path" | "layers" | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [copied, setCopied] = React.useState(false);
+  const [note, setNote] = React.useState("");
+  const [error, setError] = React.useState("");
+  const revision = React.useRef(0);
+
+  const render = React.useCallback(
+    async (input: PreviewDrawingInput, base?: PreviewArtifact) => {
+      if (!api) return;
+      const request = ++revision.current;
+      setPanel(null);
+      setBusy(true);
+      setError("");
+      setNote("");
+      try {
+        const next = await api.previewDrawing(input);
+        if (request !== revision.current) return;
+        const combined = base
+          ? {
+              ...next,
+              layers: next.layers ?? base.layers,
+              sheets: next.sheets ?? base.sheets,
+              layerCount: next.layerCount ?? base.layerCount,
+              units: next.units ?? base.units,
+            }
+          : next;
+        setArtifact(combined);
+        if (!initialDrawingPath && explicit === undefined)
+          emitActivePreviewArtifact(combined);
+      } catch (err) {
+        if (request === revision.current) {
+          setError(messageOf(err));
+          if (!base) setPanel("path");
+        }
+      } finally {
+        if (request === revision.current) setBusy(false);
+      }
+    },
+    [api, initialDrawingPath, explicit],
+  );
 
   React.useEffect(() => {
-    if (explicitArtifact !== undefined) {
-      return;
-    }
-    const unsub = subscribeActivePreviewArtifact((next) =>
-      setSubscribedArtifact(next),
-    );
-    if (api) {
+    const request = ++revision.current;
+    const accept = (next: PreviewArtifact | null) => {
+      revision.current++;
+      setArtifact(next);
+      setBusy(false);
+      setError("");
+      setPanel(null);
+      setNote("");
+    };
+    let unsubscribe: (() => void) | undefined;
+    if (initialDrawingPath) {
+      setPath(initialDrawingPath);
+      void render({ path: initialDrawingPath });
+    } else if (explicit !== undefined) {
+      accept(explicit);
+    } else {
+      unsubscribe = subscribeActivePreviewArtifact(accept);
       void api
-        .getLastPreview()
-        .then((remote) => {
-          if (remote) setSubscribedArtifact((prev) => prev ?? remote);
+        ?.getLastPreview()
+        .then((next) => {
+          if (next && request === revision.current) accept(next);
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (request === revision.current) setError(messageOf(err));
+        });
     }
-    return unsub;
-  }, [api, explicitArtifact]);
+    return () => {
+      revision.current++;
+      unsubscribe?.();
+    };
+  }, [api, explicit, initialDrawingPath, render]);
 
-  const handleCopyPath = () => {
-    if (!artifact) return;
-    void copyTextToClipboard(artifact.filePath).then(() => {
-      setCopiedPath(true);
-      setTimeout(setCopiedPath, 1800, false);
-    });
-  };
+  React.useEffect(() => {
+    if (!copied && !note) return;
+    const timer = setTimeout(() => {
+      setCopied(false);
+      setNote("");
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [copied, note]);
 
-  const handleOpenDesktop = () => {
-    const drawingPath = artifact?.sourceDrawing ?? artifact?.filePath;
-    if (!drawingPath || !api) return;
-    void api
-      .openInDesktop({ path: drawingPath })
-      .then((res) => {
-        setDesktopNote(res.message);
-      })
-      .catch((err) => {
-        setDesktopNote(err instanceof Error ? err.message : String(err));
-      });
-  };
-
-  if (!artifact) {
-    return (
-      <div
-        data-testid="miaotu-sidebar-empty"
-        style={{
-          ...sharedStyles.root,
-          padding: "20px 14px",
-          gap: "8px",
-        }}
-      >
-        <div style={sharedStyles.rowInline}>
-          <MiaotuMark size={18} />
-          <span style={{ fontWeight: 600 }}>{t.sidebar.emptyTitle}</span>
-        </div>
-        <p style={sharedStyles.muted}>{t.sidebar.emptyHint}</p>
-      </div>
-    );
+  function update(changes: Partial<PreviewDrawingInput>) {
+    if (!artifact?.sourceDrawing) return;
+    const input: PreviewDrawingInput = {
+      path: artifact.sourceDrawing,
+      theme: artifact.theme,
+      sheet: artifact.activeSheet ?? undefined,
+      layout: artifact.layout,
+      hideLayers: artifact.hiddenLayers,
+      bbox: artifact.bbox,
+      includeMetadata: !artifact.layers && !artifact.sheets,
+      ...changes,
+    };
+    if (input.bbox) {
+      const [x0, y0, x1, y1] = input.bbox;
+      const ratio = (x1 - x0) / (y1 - y0);
+      input.width = Math.max(256, Math.round(2560 * Math.min(ratio, 1)));
+      input.height = Math.max(256, Math.round(2560 * Math.min(1 / ratio, 1)));
+    }
+    void render(input, artifact);
   }
 
-  const boundsLabel = formatBounds(artifact.viewportBounds);
-
+  const canRender = Boolean(
+    api && artifact?.kind === "render" && artifact.sourceDrawing,
+  );
+  const openPath = !artifact || panel === "path";
+  const message = busy ? labels.rendering : error || note;
   return (
     <div
-      data-testid="miaotu-sidebar-preview"
-      style={{
-        ...sharedStyles.root,
-        padding: "14px",
-        gap: "12px",
+      className="mt-viewer"
+      style={sharedStyles.root}
+      data-testid={artifact ? "miaotu-sidebar-preview" : "miaotu-sidebar-empty"}
+      aria-busy={busy}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          setPanel(null);
+          setError("");
+        }
       }}
     >
-      <div style={sharedStyles.rowBetween}>
-        <div style={sharedStyles.rowInline}>
-          <MiaotuMark size={18} />
-          <span style={{ fontWeight: 600 }}>{artifact.title}</span>
-        </div>
-        <Tag tone="info">{artifact.kind.toUpperCase()}</Tag>
-      </div>
-
-      {artifact.kind === "pdf" ? (
-        <div
-          style={{
-            padding: "14px",
-            borderRadius: "10px",
-            background: COBALT_WASH,
-            display: "flex",
-            flexDirection: "column",
-            gap: "8px",
+      <style>{viewerStyles}</style>
+      {artifact ? (
+        <ViewerToolbar
+          artifact={artifact}
+          t={t}
+          panel={panel}
+          busy={busy}
+          copied={copied}
+          onPanel={(next) => {
+            setError("");
+            if (next === "path") setPath(artifact.sourceDrawing ?? "");
+            setPanel(panel === next ? null : next);
           }}
-          data-testid="miaotu-sidebar-pdf-card"
-        >
-          <div style={sharedStyles.rowBetween}>
-            <span style={sharedStyles.muted}>{t.sidebar.pagesLabel}</span>
-            <span style={sharedStyles.monoValue}>{artifact.pages ?? 1}</span>
-          </div>
-          <div style={sharedStyles.rowBetween}>
-            <span style={sharedStyles.muted}>{t.sidebar.rasterLabel}</span>
-            <span style={sharedStyles.monoValue}>
-              {artifact.rasterImages ?? 0}
-            </span>
-          </div>
-          <div style={sharedStyles.rowBetween}>
-            <span style={sharedStyles.muted}>{t.sidebar.sizeLabel}</span>
-            <span style={sharedStyles.monoValue}>
-              {formatSize(artifact.bytes)}
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div
-          style={{
-            borderRadius: "10px",
-            overflow: "hidden",
-            border:
-              "1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.28))",
-            background: "#0B1120",
-          }}
-        >
-          {artifact.imageDataUrl ? (
-            <img
-              src={artifact.imageDataUrl}
-              alt={artifact.title}
-              style={{
-                display: "block",
-                width: "100%",
-                height: "auto",
-                maxHeight: "320px",
-                objectFit: "contain",
-              }}
-            />
-          ) : (
-            <div style={{ padding: "20px 14px", color: "#CBD5E1" }}>
-              <div style={{ fontWeight: 600, marginBottom: "4px" }}>
-                {artifact.title}
-              </div>
-              <div style={{ fontSize: "12px", opacity: 0.8 }}>
-                {artifact.width && artifact.height
-                  ? `${artifact.width}×${artifact.height} · ${formatSize(artifact.bytes)}`
-                  : artifact.filePath}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {artifact.kind === "diff" &&
-      (artifact.addedSegments !== undefined ||
-        artifact.removedSegments !== undefined) ? (
-        <div style={sharedStyles.rowBetween}>
-          <span style={sharedStyles.muted}>{t.sidebar.hotspotsLabel}</span>
-          <span style={sharedStyles.monoValue}>
-            +{artifact.addedSegments ?? 0} / -{artifact.removedSegments ?? 0} ·{" "}
-            {artifact.hotspotsCount ?? 0}
-          </span>
-        </div>
-      ) : null}
-
-      {boundsLabel ? (
-        <div style={sharedStyles.rowBetween}>
-          <span style={sharedStyles.muted}>{t.sidebar.viewportLabel}</span>
-          <span style={sharedStyles.monoValue}>{boundsLabel}</span>
-        </div>
-      ) : null}
-
-      <code style={sharedStyles.codePill} data-testid="miaotu-sidebar-path">
-        {artifact.filePath}
-      </code>
-
-      <div style={sharedStyles.rowInline}>
-        <Button
-          variant="outline"
-          size="sm"
-          icon={
-            copiedPath ? (
-              <IconCheckOutlineRegular size={13} />
-            ) : (
-              <IconCopyOutlineRegular size={13} />
+          onChange={canRender ? update : undefined}
+          onCopy={() =>
+            void copyTextToClipboard(artifact.filePath).then((ok) =>
+              ok ? setCopied(true) : setError(labels.copyFailed),
             )
           }
-          onClick={handleCopyPath}
-          data-testid="miaotu-sidebar-copy-btn"
-        >
-          {copiedPath ? t.sidebar.copied : t.sidebar.copyPath}
-        </Button>
-        {api && (artifact.sourceDrawing || artifact.filePath) ? (
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<IconLinkOutlineRegular size={13} />}
-            onClick={handleOpenDesktop}
-            data-testid="miaotu-sidebar-open-btn"
-          >
-            {t.sidebar.openDesktop}
-          </Button>
-        ) : null}
-      </div>
-
-      {desktopNote ? (
-        <div style={sharedStyles.muted} role="status">
-          {desktopNote}
+          onOpen={
+            api && artifact.sourceDrawing
+              ? () => {
+                  void api
+                    .openInDesktop({
+                      path: artifact.sourceDrawing ?? artifact.filePath,
+                      sheet: artifact.activeSheet ?? undefined,
+                      layout: artifact.layout,
+                    })
+                    .then((res) => setNote(res.message))
+                    .catch((err) => setError(messageOf(err)));
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <div style={{ padding: "20px 12px 0" }}>
+          <div className="mt-line">
+            <MiaotuMark />
+            <strong>{labels.emptyTitle}</strong>
+          </div>
+          <p className="mt-secondary">
+            {api ? labels.emptyHint : labels.noRpc}
+          </p>
         </div>
-      ) : null}
+      )}
+      {openPath && api && (
+        <form
+          className="mt-line mt-path"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (path.trim() && !busy) void render({ path: path.trim() });
+          }}
+        >
+          <input
+            type="text"
+            aria-label={labels.pathPlaceholder}
+            placeholder={labels.pathPlaceholder}
+            value={path}
+            data-testid="miaotu-drawing-path"
+            onChange={(event) => setPath(event.target.value)}
+          />
+          <button
+            type="submit"
+            className="mt-primary"
+            disabled={busy || !path.trim()}
+          >
+            {labels.open}
+          </button>
+        </form>
+      )}
+      {artifact &&
+        (artifact.kind === "pdf" ? (
+          <PdfSummary artifact={artifact} t={t} />
+        ) : (
+          <>
+            {artifact.imageDataUrl ? (
+              <MiaotuInteractiveCanvas
+                key={JSON.stringify([
+                  artifact.sourceDrawing ?? artifact.filePath,
+                  artifact.activeSheet,
+                  artifact.bbox,
+                  artifact.kind,
+                ])}
+                artifact={artifact}
+                t={t}
+                canResample={canRender && !busy}
+                onResampleBbox={(bbox) => update({ bbox })}
+              />
+            ) : (
+              <p style={{ padding: 14 }}>{labels.imageMissing}</p>
+            )}
+            <StatusBar artifact={artifact} t={t} />
+          </>
+        ))}
+      {artifact && panel === "layers" && (
+        <MiaotuSidebarLayers
+          artifact={artifact}
+          t={t}
+          onClose={() => setPanel(null)}
+          onApply={(hideLayers) => update({ hideLayers })}
+        />
+      )}
+      {message && (
+        <div
+          role={error ? "alert" : "status"}
+          className={artifact && !openPath ? "mt-message mt-panel" : ""}
+          style={openPath ? { padding: 10 } : undefined}
+        >
+          {message}
+        </div>
+      )}
     </div>
   );
 }

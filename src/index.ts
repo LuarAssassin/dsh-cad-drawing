@@ -37,6 +37,7 @@ import {
 
 export * from "./shared/cli-types.ts";
 export * from "./shared/deep-link.ts";
+export * from "./shared/file-resource.ts";
 export * from "./shared/schema-whitelist.ts";
 export * from "./shared/types.ts";
 export {
@@ -176,6 +177,8 @@ export function createMiaotuPlugin(
   });
 
   const rpcController = createMiaotuRpc({
+    dshHome,
+    cliRunner,
     pluginVersion,
     settingsStore,
     binaryManager,

@@ -1,5 +1,6 @@
 {
   "meta": {
+    "title": "秒图 CAD",
     "name": "秒图 CAD",
     "description": "100% 离线零上传 DWG/DXF 工程插件：图纸体检、自动拆图框、图层算量、全文与块属性 BOM、f64 双图红蓝比对、局部高清渲染、真矢量 PDF/Excel 交付与秒图桌面端一键定位。"
   },
@@ -58,10 +59,10 @@
   },
   "sidebar": {
     "tabTitle": "图纸预览",
-    "guideTitle": "秒图 CAD 交付预览",
-    "guideDescription": "查看高清图纸切片、双版红蓝 Diff 差异图与真矢量 PDF 交付件。",
-    "emptyTitle": "尚未选择图纸交付件",
-    "emptyHint": "执行 miaotu_render、miaotu_diff 或 miaotu_export_pdf 后可在此预览。",
+    "guideTitle": "秒图 CAD 看图",
+    "guideDescription": "打开本机图纸，查看版本差异与 PDF 交付件。",
+    "emptyTitle": "打开图纸",
+    "emptyHint": "点击文件树中的本机 DWG、DXF，或在下方输入图纸路径。",
     "copyPath": "复制路径",
     "copied": "已复制",
     "openDesktop": "在秒图打开",
@@ -69,6 +70,29 @@
     "hotspotsLabel": "变更热点",
     "pagesLabel": "页数",
     "rasterLabel": "位图数",
-    "sizeLabel": "体积"
+    "sizeLabel": "体积",
+    "pathPlaceholder": "本机 DWG / DXF 路径",
+    "openFile": "打开图纸",
+    "open": "打开",
+    "rendering": "正在渲染图纸…",
+    "layers": "图层",
+    "filterLayers": "筛选图层",
+    "noLayers": "未找到匹配图层",
+    "hiddenInDrawing": "原图中已关闭",
+    "apply": "应用",
+    "close": "关闭",
+    "allSheets": "全部",
+    "sheets": "图框",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "fitView": "适应",
+    "actualSize": "原始像素",
+    "resample": "高清重绘",
+    "resetView": "重置视图",
+    "interact": "滚轮缩放，拖动平移，双击适应窗口",
+    "imageMissing": "无法显示预览，请检查 PNG 文件是否可读且不超过 12 MiB。",
+    "entities": "实体",
+    "copyFailed": "无法复制路径",
+    "noRpc": "无法连接秒图 CAD 宿主。"
   }
 }

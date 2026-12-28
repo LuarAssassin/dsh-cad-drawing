@@ -221,6 +221,7 @@ async function main(): Promise<void> {
         await page.click(
           '[data-testid="miaotu-result-card-miaotu_export_pdf"] [data-testid="miaotu-card-preview-btn"]',
         );
+        await page.waitForSelector('[data-testid="miaotu-sidebar-pdf-card"]');
         const sidebarPath = await page.textContent(
           '[data-testid="miaotu-sidebar-path"]',
         );

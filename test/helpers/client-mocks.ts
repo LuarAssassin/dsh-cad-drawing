@@ -162,6 +162,21 @@ export function createMockApi(snapshot: PluginStateSnapshot): MiaotuRpcApi {
       installPrompt: MIAOTU_INSTALL_PROMPT,
       message: state.desktopApp.installed ? "Opened" : "Not installed",
     })),
+    previewDrawing: vi.fn(async (input) => ({
+      kind: "render" as const,
+      sourceDrawing: input.path,
+      width: input.width ?? 800,
+      height: input.height ?? 400,
+      viewportBounds: { min_x: 0, min_y: 0, max_x: 400, max_y: 200 },
+      title: input.path.split("/").at(-1) ?? input.path,
+      filePath: "/tmp/preview.png",
+      updatedAt: "2026-12-28",
+      imageDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+      theme: input.theme ?? "dark",
+      activeSheet: input.sheet ?? null,
+      hiddenLayers: input.hideLayers ?? [],
+      bbox: input.bbox,
+    })),
     getLastPreview: vi.fn(async () => state.lastPreview),
     setLastPreview: vi.fn(async (artifact) => {
       state = { ...state, lastPreview: artifact };

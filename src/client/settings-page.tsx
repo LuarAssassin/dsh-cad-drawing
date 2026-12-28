@@ -98,7 +98,12 @@ export function MiaotuSettingsPage({
   const desktop = snapshot?.desktopApp;
 
   return (
-    <div style={sharedStyles.root} data-testid="miaotu-settings-page">
+    <div
+      style={sharedStyles.root}
+      data-testid="miaotu-settings-page"
+      className="miaotu-settings"
+    >
+      <style>{`.miaotu-settings button,.miaotu-settings [role=tablist],.miaotu-settings input{min-height:36px}`}</style>
       <SettingsEngineSection
         t={t}
         binary={snapshot?.binary}
@@ -121,8 +126,8 @@ export function MiaotuSettingsPage({
         <h4 style={sharedStyles.sectionHeading}>{t.settings.fontsGroup}</h4>
         <p style={sharedStyles.muted}>{t.settings.fontsHint}</p>
 
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+        <div style={sharedStyles.rowInline}>
+          <div style={sharedStyles.inputColumn}>
             <Input
               value={fontInput}
               onChange={(event) => setFontInput(event.target.value)}

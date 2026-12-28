@@ -1,4 +1,5 @@
 export const MOCK_CLI_SCRIPT = `#!/usr/bin/env node
+import {writeFileSync} from "node:fs";
 function main() {
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -50,6 +51,7 @@ switch (cmd) {
     };
     break;
   case "sheets":
+    if (args[1] === "/tmp/partial.dwg") process.exit(3);
     payload = {
       ok: true, schema_version: 1, elapsed_ms: 5, active_layout: "Model",
       sheets: [{ index: 0, title: "A-101 Plan", bounds, width: 8400, height: 4200, aspect_ratio: 2, entity_count: 3000 }],
@@ -59,7 +61,7 @@ switch (cmd) {
   case "layers":
     payload = {
       ok: true, schema_version: 1, elapsed_ms: 6, active_layout: "Model", units: "mm",
-      layers: [{ index: 0, name: "MEP-PIPE", visible: true, color_rgb: [37, 99, 235], entity_count: 120, segment_count: 400, total_length: 1425.5, closed_area: 88.2 }],
+      layers: args[1] === "/tmp/partial.dwg" ? Array.from({length:71},(_,index)=>({name:String(index),visible:true,entity_count:index})) : [{ index: 0, name: "MEP-PIPE", visible: true, color_rgb: [37, 99, 235], entity_count: 120, segment_count: 400, total_length: 1425.5, closed_area: 88.2 }],
       diagnostics: diag,
     };
     break;
@@ -97,6 +99,7 @@ switch (cmd) {
     };
     break;
   case "render":
+    if (process.env.MOCK_PREVIEW_DATA) writeFileSync(getFlag("--out"), Buffer.from(process.env.MOCK_PREVIEW_DATA,"base64"));
     payload = {
       ok: true, schema_version: 1, elapsed_ms: 15, out_path: getFlag("--out"),
       width: Number(getFlag("--width") || 1600), height: Number(getFlag("--height") || 900),

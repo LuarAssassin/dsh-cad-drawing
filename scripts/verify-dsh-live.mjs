@@ -1,10 +1,43 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import { inflateSync } from "node:zlib";
+import { installProfile } from "./dsh-profile.mjs";
+
+function verifyPng(artifact) {
+  const prefix = "data:image/png;base64,";
+  assert.ok(artifact.imageDataUrl?.startsWith(prefix));
+  const png = Buffer.from(artifact.imageDataUrl.slice(prefix.length), "base64");
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(png.toString("ascii", 12, 16), "IHDR");
+  assert.equal(png.readUInt32BE(16), artifact.width);
+  assert.equal(png.readUInt32BE(20), artifact.height);
+  const data = [];
+  let offset = 8;
+  while (offset < png.length) {
+    const size = png.readUInt32BE(offset);
+    const type = png.toString("ascii", offset + 4, offset + 8);
+    assert.ok(offset + 12 + size <= png.length);
+    if (type === "IDAT") data.push(png.subarray(offset + 8, offset + 8 + size));
+    offset += 12 + size;
+  }
+  assert.equal(png.toString("ascii", offset - 8, offset - 4), "IEND");
+  assert.ok(
+    inflateSync(Buffer.concat(data)).length >= artifact.width * artifact.height,
+  );
+  assert.deepEqual(png, fs.readFileSync(artifact.filePath));
+  return {
+    width: artifact.width,
+    height: artifact.height,
+    pngBytes: png.length,
+    sheets: artifact.sheets?.length,
+    layers: artifact.layers?.length,
+    layerCount: artifact.layerCount,
+  };
+}
 
 const EXPECTED_TOOLS = [
   "miaotu_inspect",
@@ -20,17 +53,6 @@ const EXPECTED_TOOLS = [
   "miaotu_batch",
   "miaotu_open",
 ];
-
-function resolveDshRoot(arg) {
-  if (arg) return path.resolve(arg);
-  const whichCmd = process.platform === "win32" ? "where" : "which";
-  const binPath = execFileSync(whichCmd, ["dsh"], { encoding: "utf8" })
-    .trim()
-    .split(/\r?\n/)[0];
-  assert.ok(binPath, "Could not locate dsh binary in PATH");
-  const realBin = fs.realpathSync(binPath);
-  return path.resolve(path.dirname(realBin), "..");
-}
 
 function findLoaderEntry(ctx, targetName) {
   const loader = ctx.get("loader");
@@ -52,23 +74,13 @@ async function main() {
     tarballArg,
     "Usage: node scripts/verify-dsh-live.mjs <tarball.tgz> [dsh-pkg-root]",
   );
-  const tarballPath = path.resolve(tarballArg);
-  const dshRoot = resolveDshRoot(process.argv[3]);
-  const dshBin = path.join(dshRoot, "lib", "bin.js");
-  assert.ok(fs.existsSync(dshBin), `Missing dsh bin at ${dshBin}`);
-
   const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-miaotu-live-"));
   const env = { ...process.env, DSH_HOME: tempHome };
   process.env.DSH_HOME = tempHome;
 
   let bootedCtx = null;
   try {
-    execFileSync(
-      process.execPath,
-      [dshBin, "plugin", "--profile", "web", "add", tarballPath],
-      { env, stdio: "inherit" },
-    );
-
+    const { dshRoot } = installProfile(env, tarballArg, process.argv[3]);
     const installedPkgDir = path.join(
       tempHome,
       "profiles",
@@ -94,7 +106,7 @@ async function main() {
     );
     assert.equal(validated.package, "dsh-miaotu");
     assert.equal(validated.face, "host");
-    assert.equal(validated.invocations.length, 10);
+    assert.equal(validated.invocations.length, 11);
 
     const profileBootPath = path.join(dshRoot, "lib", "profile-boot.js");
     const { runProfile } = await import(pathToFileURL(profileBootPath).href);
@@ -154,12 +166,15 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.0.2");
+    assert.equal(state.pluginVersion, "1.0.3");
 
     const testDwg = process.env.MIAOTU_TEST_DWG;
     const cliBin = process.env.MIAOTU_CLI_BIN;
     let inspectedSummary = null;
-    if (testDwg && cliBin && fs.existsSync(testDwg) && fs.existsSync(cliBin)) {
+    let preview = null;
+    if (testDwg) {
+      assert.ok(fs.existsSync(testDwg));
+      if (cliBin) assert.ok(fs.existsSync(cliBin));
       const inspectTool = toolsSvc.get("miaotu_inspect");
       assert.ok(inspectTool, "Expected miaotu_inspect in live ctx.tools");
       const output = await inspectTool.execute({ file: testDwg }, {});
@@ -177,6 +192,16 @@ async function main() {
       );
       assert.equal(meta?.tool, "miaotu_inspect");
       inspectedSummary = rendered[0]?.text ?? null;
+      const artifact = await miaotuSvc.previewDrawing({ path: testDwg });
+      validated.invocations
+        .find((inv) => inv.method === "previewDrawing")
+        .result.create()
+        .parse(artifact);
+      preview = verifyPng(artifact);
+      assert.equal(
+        (await miaotuSvc.getLastPreview()).imageDataUrl,
+        artifact.imageDataUrl,
+      );
     }
 
     console.log(
@@ -188,7 +213,10 @@ async function main() {
         skillLoaded: skillDef.name,
         typertHostRegistered: typertPackages.length,
         pluginVersion: state.pluginVersion,
+        typertInvocations: validated.invocations.length,
+        dshVersion: dshRequire("./package.json").version,
         inspectedSummary,
+        preview,
       }),
     );
   } finally {

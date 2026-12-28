@@ -16,6 +16,7 @@ export {
   type PluginSettingsState,
   type PluginStateSnapshot,
   type PreviewArtifact,
+  type PreviewDrawingInput,
   type RenderThemeMode,
   type ToolPresentationMeta,
   TYPERT_NAMESPACE,

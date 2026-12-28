@@ -13,13 +13,20 @@ import type {
 import { IconShieldOutlineRegular } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import {
+  isCadDrawingPath,
+  parseDshFileResourceAddress,
+} from "../shared/file-resource.ts";
+import {
   MIAOTU_TOOL_NAMES,
   PLUGIN_ID,
   TYPERT_NAMESPACE,
 } from "../shared/types.ts";
 import { TYPERT_REMOTE, unwrapRemoteResult } from "../typert/contract.ts";
 import { FLAT_LOCALE_BUNDLES, getLocaleBundle } from "./i18n.ts";
-import { emitActivePreviewArtifact } from "./preview-bus.ts";
+import {
+  emitActivePreviewArtifact,
+  getActivePreviewArtifact,
+} from "./preview-bus.ts";
 import { MiaotuResultCard } from "./result-card.tsx";
 import { MiaotuSettingsPage } from "./settings-page.tsx";
 import { MiaotuSidebarPreview } from "./sidebar-preview.tsx";
@@ -88,6 +95,9 @@ function wrapRemoteNamespace(raw: RawRemoteNamespace): MiaotuRpcApi {
     },
     async openInDesktop(input) {
       return unwrapRemoteResult(await raw.openInDesktop(input));
+    },
+    async previewDrawing(input) {
+      return unwrapRemoteResult(await raw.previewDrawing(input));
     },
     async getLastPreview() {
       return unwrapRemoteResult(await raw.getLastPreview());
@@ -172,7 +182,7 @@ export async function apply(
       return React.createElement(
         "div",
         { "data-testid": "miaotu-no-rpc" },
-        "Miaotu CAD host RPC is unavailable.",
+        bundle.sidebar.noRpc,
       );
     }
     return React.createElement(MiaotuSettingsPage, {
@@ -182,16 +192,22 @@ export async function apply(
   };
 
   const SidebarPreviewSlot = (props: SlotViewProps) => {
-    const tabKind = props.tab?.kind ?? props.kind;
-    if (tabKind && tabKind !== PREVIEW_SIDEBAR_TAB_KIND) {
-      return null;
-    }
+    const tab = props.useTabInfo?.()?.tab;
+    const tabKind = tab?.kind ?? props.tab?.kind ?? props.kind;
+    const drawing = parseDshFileResourceAddress(tab?.navigation?.address ?? "");
+    const initialDrawingPath =
+      drawing && !drawing.isRemoteHost && isCadDrawingPath(drawing.path)
+        ? drawing.path
+        : undefined;
     const activeLocale = useActiveLocale(ctx, props.locale);
     const api = React.useMemo(
       () => props.api ?? resolveRemoteApi(ctx),
       [props.api],
     );
+    if (tabKind && tabKind !== PREVIEW_SIDEBAR_TAB_KIND) return null;
     return React.createElement(MiaotuSidebarPreview, {
+      key: initialDrawingPath,
+      initialDrawingPath,
       api,
       locale: activeLocale,
     });
@@ -206,11 +222,14 @@ export async function apply(
     );
     const handlePreview = (artifact: PreviewArtifact) => {
       emitActivePreviewArtifact(artifact);
-      void api?.setLastPreview(artifact).catch(() => {});
-      sidebarRight?.openTab?.({
-        id: PREVIEW_TAB_DEFINITION_ID,
-        kind: PREVIEW_SIDEBAR_TAB_KIND,
-      });
+      sidebarRight?.openTab?.(PREVIEW_SIDEBAR_TAB_KIND);
+      void api
+        ?.setLastPreview(artifact)
+        .then((hydrated) => {
+          if (hydrated && getActivePreviewArtifact() === artifact)
+            emitActivePreviewArtifact(hydrated);
+        })
+        .catch(() => {});
     };
     const handleOpenDesktop = (target: ToolPresentationMeta) => {
       if (!target.sourcePath || !api) return;
@@ -245,7 +264,21 @@ export async function apply(
       kind: PREVIEW_SIDEBAR_TAB_KIND,
       multiple: false,
       priority: "extension",
-      title: () => getLocaleBundle(readActiveLocale(ctx)).sidebar.tabTitle,
+      patterns: ["*.dwg", "*.dxf", "*.ncad", "*.dwg..octet-stream"],
+      canOpen(address) {
+        const resource = parseDshFileResourceAddress(address);
+        return (
+          resource !== null &&
+          !resource.isRemoteHost &&
+          isCadDrawingPath(resource.path)
+        );
+      },
+      title(address) {
+        return (
+          parseDshFileResourceAddress(address)?.path.split("/").at(-1) ||
+          getLocaleBundle(readActiveLocale(ctx)).sidebar.tabTitle
+        );
+      },
       guide: [
         {
           id: "miaotu-cad-preview",

@@ -22,13 +22,17 @@ vi.mock("@deepseek-ai/dsh-client-ui-primitives/client", async () => {
   return createPrimitivesMock();
 });
 
-const containers: HTMLDivElement[] = [];
+const cleanups: Array<() => void> = [];
 
 function mountElement(element: React.ReactElement): HTMLDivElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
-  containers.push(host);
+
   const root = createRoot(host);
+  cleanups.push(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
   act(() => {
     root.render(element);
   });
@@ -42,8 +46,8 @@ beforeAll(() => {
 });
 
 afterEach(() => {
-  while (containers.length > 0) {
-    containers.pop()?.remove();
+  while (cleanups.length > 0) {
+    cleanups.pop()?.();
   }
 });
 
@@ -191,6 +195,8 @@ describe("dsh-miaotu client UI", () => {
     >();
     const registeredToolKeys: string[] = [];
     let registeredTabKind = "";
+    const address = "dsh-resource://file/session/abc//tmp/A%201.dwg";
+    const openTab = vi.fn();
     const clientCtx: DshClientContext = {
       locale: {
         register: vi.fn(),
@@ -200,9 +206,22 @@ describe("dsh-miaotu client UI", () => {
         $mount: vi.fn(async () => () => {}),
         miaotu: api,
       },
+      sidebarRight: { openTab },
       sidebarRightTabs: {
         register(tab) {
           registeredTabKind = String(tab.kind ?? "");
+          expect(tab.priority).toBe("extension");
+          expect(tab.patterns).toEqual([
+            "*.dwg",
+            "*.dxf",
+            "*.ncad",
+            "*.dwg..octet-stream",
+          ]);
+          expect(tab.canOpen(address)).toBe(true);
+          expect(tab.canOpen(`${address}?host=vm`)).toBe(false);
+          expect(tab.canOpen("dsh-resource://file/absolute/a.pdf")).toBe(false);
+          expect(tab.title(address)).toBe("A 1.dwg");
+          expect(tab.title("")).toBe("图纸预览");
           return () => {};
         },
       },
@@ -244,6 +263,63 @@ describe("dsh-miaotu client UI", () => {
       ),
     ).not.toBeNull();
 
+    const SidebarSlot = registeredSlots.get("sidebar.right.pane.tab")!;
+    let treeHost: HTMLDivElement | undefined;
+    await act(async () => {
+      treeHost = mountElement(
+        <SidebarSlot
+          useTabInfo={() => ({
+            tab: { kind: PREVIEW_SIDEBAR_TAB_KIND, navigation: { address } },
+          })}
+        />,
+      );
+    });
+    expect(api.previewDrawing).toHaveBeenCalledWith({ path: "/tmp/A 1.dwg" });
+    expect(treeHost?.querySelector("img")?.alt).toBe("A 1.dwg");
+    let guide: HTMLDivElement | undefined;
+    await act(async () => {
+      guide = mountElement(<SidebarSlot />);
+    });
+    expect(
+      guide?.querySelector('[data-testid="miaotu-drawing-path"]'),
+    ).not.toBeNull();
+    const previewArtifact: PreviewArtifact = {
+      kind: "render",
+      title: "A",
+      sourceDrawing: "/tmp/A.dwg",
+      filePath: "/tmp/A.png",
+      viewportBounds: { min_x: 0, min_y: 0, max_x: 10, max_y: 5 },
+      updatedAt: "today",
+    };
+    const hydrated = {
+      ...previewArtifact,
+      imageDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+    };
+    vi.mocked(api.setLastPreview).mockResolvedValueOnce(hydrated);
+    const resultHost = mountElement(
+      <ToolSlot
+        phase="result"
+        presentationMeta={{
+          tool: "miaotu_render",
+          title: "Rendered",
+          offline: true,
+          kpiLine: "10×5",
+          details: [],
+          previewArtifact,
+        }}
+      />,
+    );
+    await act(async () => {
+      resultHost
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="miaotu-card-preview-btn"]',
+        )!
+        .click();
+    });
+    expect(openTab).toHaveBeenCalledWith(PREVIEW_SIDEBAR_TAB_KIND);
+    expect(api.setLastPreview).toHaveBeenCalledWith(previewArtifact);
+    expect(guide?.querySelector("img")?.src).toBe(hydrated.imageDataUrl);
+    expect(treeHost?.querySelector("img")?.alt).toBe("A 1.dwg");
     const ConfigSlot = registeredSlots.get("plugins.bundle.config")!;
     const summaryHost = mountElement(
       React.createElement(ConfigSlot, { view: "summary", locale: "zh" }),

@@ -8,7 +8,8 @@ import {
   Tag,
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
-import { COBALT_WASH, MiaotuMark, sharedStyles } from "./styles.ts";
+import { DEFAULT_CLI_VERSION } from "../shared/types.ts";
+import { MiaotuMark, sharedStyles } from "./styles.ts";
 
 export interface EngineSectionProps {
   t: LocaleBundle;
@@ -154,18 +155,21 @@ export function SettingsEngineSection({
       ) : null}
 
       <div
+        data-testid="miaotu-engine-metrics"
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
           gap: "8px",
           padding: "8px 10px",
           borderRadius: "8px",
-          background: COBALT_WASH,
+          ...sharedStyles.modulePanel,
         }}
       >
         <div>
           <div style={sharedStyles.muted}>{t.settings.versionLabel}</div>
-          <div style={sharedStyles.monoValue}>{binary?.version ?? "1.0.1"}</div>
+          <div style={sharedStyles.monoValue}>
+            {binary?.version ?? DEFAULT_CLI_VERSION}
+          </div>
         </div>
         <div>
           <div style={sharedStyles.muted}>{t.settings.sourceLabel}</div>
@@ -186,8 +190,8 @@ export function SettingsEngineSection({
         </div>
       ) : null}
 
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+      <div style={sharedStyles.rowInline}>
+        <div style={sharedStyles.inputColumn}>
           <Input
             value={customPath}
             onChange={(event) => onCustomPathChange(event.target.value)}

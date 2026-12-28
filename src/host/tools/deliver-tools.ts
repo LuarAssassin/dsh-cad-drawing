@@ -9,6 +9,7 @@ import type {
   PreviewArtifact,
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
+import type { RenderTarget } from "./presentation.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -18,6 +19,7 @@ import {
   formatBytes,
   formatWarningText,
   makeTextBlock,
+  renderArtifact,
   shortFileName,
   tryBuildDeepLink,
 } from "./presentation.ts";
@@ -58,31 +60,9 @@ export function createDeliverTools(
         );
       },
       presentationMeta(args, value) {
-        const input = args as {
-          file?: string;
-          layout?: string;
-          sheet?: number;
-          handle?: string;
-        };
+        const input = args as RenderTarget;
         const res = value as CliRenderResult;
-        const deepLinkUri = tryBuildDeepLink({
-          path: input.file,
-          layout: input.layout,
-          sheet: input.sheet,
-          handle: input.handle,
-        });
-        const previewArtifact: PreviewArtifact = {
-          kind: "render",
-          title: shortFileName(res.out_path),
-          filePath: res.out_path,
-          sourceDrawing: input.file,
-          width: res.width,
-          height: res.height,
-          bytes: res.bytes,
-          viewportBounds: res.viewport_bounds,
-          deepLinkUri,
-          updatedAt: new Date().toISOString(),
-        };
+        const previewArtifact = renderArtifact(input, res);
         return buildPresentationMeta({
           tool: "miaotu_render",
           title: `Render ${shortFileName(input.file ?? res.out_path)}`,
@@ -140,23 +120,7 @@ export function createDeliverTools(
       const result = await cliRunner.runJson<CliRenderResult>(args, {
         signal: exec?.signal,
       });
-      onPreviewArtifact?.({
-        kind: "render",
-        title: shortFileName(result.out_path),
-        filePath: result.out_path,
-        sourceDrawing: input.file,
-        width: result.width,
-        height: result.height,
-        bytes: result.bytes,
-        viewportBounds: result.viewport_bounds,
-        deepLinkUri: tryBuildDeepLink({
-          path: input.file,
-          layout: input.layout,
-          sheet: input.sheet,
-          handle: input.handle,
-        }),
-        updatedAt: new Date().toISOString(),
-      });
+      onPreviewArtifact?.(renderArtifact(input, result));
       return result;
     },
   };

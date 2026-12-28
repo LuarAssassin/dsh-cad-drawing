@@ -9,17 +9,26 @@
 ### Web / CLI（预构建包，免 Git 编译坑）
 
 ```bash
-dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.2/dsh-miaotu-1.0.2.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.3/dsh-miaotu-1.0.3.tgz
 ```
 
 ### DeepSeek Harness 桌面端
 
-从 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases/tag/v1.0.2) 下载 `dsh-miaotu-1.0.2.tgz`，在客户端 **插件 → 添加插件** 选择该压缩包即可。
+从 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases/tag/v1.0.3) 下载 `dsh-miaotu-1.0.3.tgz`，在客户端 **插件 → 添加插件** 选择该压缩包即可。
 
 安装完成后自动注册 **12 个 `miaotu_*` 离线工具**、内置 **`miaotu-cad` Skill** 及原生设置页。首次调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.1/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 强校验**；缓存就绪后所有读图、比对、算量与出图 **100% 本地离线执行**。
 
 - 当前预编译二进制覆盖：**macOS Apple Silicon (`darwin-arm64`)**、**Windows x64 (`win32-x64`)**。
 - Linux / Intel Mac 或离线内网环境：在插件设置页填写自定义 `miaotu-cli` 路径，或设置环境变量 `MIAOTU_CLI_BIN`。
+
+## 在 DSH 右侧栏直接看图
+
+点击 DSH 文件树里的本机 `.dwg` 或 `.dxf`，即可在右侧栏打开交互式看图器。也可以从右侧栏新标签页选择 **秒图 CAD 看图**，粘贴本机图纸路径。支持 `.ncad` 和微信的 `.dwg..octet-stream` 后缀，不接管远程主机文件。
+
+- 滚轮以光标为中心缩放，按住左键拖动平移，双击适应窗口。**1:1** 按原始像素显示。
+- 切换 **暗蓝图 / 素纸面**，按编号或图名选择图框。打开 **图层** 可筛选、隐藏和恢复原图中可见的图层，按实体数列出前 60 个。
+- 放大到 180% 后点击 **高清重绘**，本机引擎按当前可见的世界坐标重新出图。**重置视图** 返回当前图框或整图。
+- 聊天结果卡片可直接预览渲染图、缩放比对图并查看变更热点，或核对 PDF 页数、位图数和体积。
 
 ## 装完就能直接发给 Agent 的三句话
 
@@ -60,7 +69,7 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases
 
 2026-12-28 实测（所有数据均在本地真实工程 DWG 语料上跑出，不附第三方原图）：
 
-- **插件安装体积与速度**：`dsh-miaotu-1.0.2.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册全部 12 个 `miaotu_*` 工具、`miaotu-cad` Skill 与 Typert Host RPC。
+- **插件安装体积与速度**：`dsh-miaotu-1.0.3.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册全部 12 个 `miaotu_*` 工具、`miaotu-cad` Skill 与 Typert Host RPC。
 - **真实图纸性能**：Apple M4 上 `78,528` 实体 / `1,129,869` 线段电气图 `inspect` **226.6 ms**（自动报出 3 个缺失 Xref、提取 303 处块参照与图签属性）；10 张机械图 `batch inspect` **176.6 ms**；机械双图 `diff` + 红蓝渲染 **174.5 ms**；Windows x64 `inspect` **135.4 ms**；导出 PDF 实测 `0` 个整页光栅位图。
 - **人机边界与限制**：
   - **原图只读**：不提供 DWG 二进制回写（避免破坏甲方原图与天正对象），交付走真矢量 PDF 与 Excel。
@@ -90,7 +99,8 @@ bun run check:pack  # npm pack 解包校验全部入口、白名单与 640x360 �
 
 **`dsh-miaotu`** is an MIT-licensed, 100% offline DWG/DXF engineering plugin for [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness), backed by the standalone Rust engine `miaotu-cli` (no AutoCAD, no ODA, no Python, zero drawing uploads).
 
-- **Install**: `dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.2/dsh-miaotu-1.0.2.tgz`
+- **Install**: `dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.3/dsh-miaotu-1.0.3.tgz`
+- **Interactive sidebar viewer** — Click a local `.dwg` or `.dxf` in the DSH file tree, or paste a local path into the Miaotu CAD Viewer tab. Zoom around the pointer, drag to pan, double-click to fit, switch sheets and themes, or filter layers. At 180% and above, **Re-render Crisp** renders the visible world bounds from the source drawing.
 - **12 deterministic tools**: `miaotu_inspect`, `miaotu_sheets`, `miaotu_layers`, `miaotu_search`, `miaotu_blocks` (`INSERT`/`ATTRIB`), `miaotu_query` (f64 spatial geometry), `miaotu_diff` (f64 geometry diff + red/blue hotspots), `miaotu_render` (cropped PNG for `read_image`), `miaotu_export_pdf` (true vector, 0 raster images, optional redline markups), `miaotu_export_table` (`.xlsx`/`.csv`), `miaotu_batch`, and `miaotu_open` (`miaotu://` native desktop handoff).
 - **Prebuilt binaries**: macOS Apple Silicon (`darwin-arm64`) and Windows x64 (`win32-x64`), SHA-256 verified on bootstrap; zero `@deepseek-ai/*` runtime or peer dependencies.
 

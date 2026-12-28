@@ -4,7 +4,7 @@ export const MONO_FONT =
   "var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)";
 
 export const COBALT_ACCENT = "var(--miaotu-cobalt, #2563EB)";
-export const COBALT_WASH = "var(--miaotu-cobalt-wash, rgba(37, 99, 235, 0.12))";
+
 export const AMBER_BG = "var(--miaotu-amber-bg, rgba(217, 119, 6, 0.12))";
 export const AMBER_BORDER =
   "var(--miaotu-amber-border, rgba(217, 119, 6, 0.35))";
@@ -23,6 +23,11 @@ export const sharedStyles = {
     fontSize: "13px",
     lineHeight: 1.5,
   },
+  modulePanel: {
+    background:
+      "var(--dsw-alias-bg-module-platform, rgba(148, 163, 184, 0.12))",
+    border: "1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.28))",
+  },
   section: {
     display: "flex",
     flexDirection: "column" as const,
@@ -40,6 +45,12 @@ export const sharedStyles = {
     letterSpacing: "0.02em",
     color: "var(--dsw-alias-label-secondary, #475569)",
     margin: 0,
+  },
+  inputColumn: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0,1fr)",
+    flex: "1 1 200px",
+    minWidth: 0,
   },
   rowBetween: {
     display: "flex",

@@ -54,6 +54,7 @@ for (const entry of [".", "./remote", "./typert"]) {
     pathToFileURL(resolve(root, pkg.exports[entry])).href
   );
   if (entry === ".") {
+    assert.equal(mod.PLUGIN_VERSION, pkg.version);
     assert.equal(typeof mod.apply, "function");
     assert.equal(mod.name, "dsh-miaotu");
     assert.equal(
@@ -72,7 +73,7 @@ for (const entry of [".", "./remote", "./typert"]) {
     assert.equal(mod.TYPERT?.face, "host");
     assert.equal(Array.isArray(mod.TYPERT?.schemas), true);
     assert.equal(Array.isArray(mod.TYPERT?.invocations), true);
-    assert.ok(mod.TYPERT.invocations.length >= 10);
+    assert.equal(mod.TYPERT.invocations.length, 11);
     assert.equal(Array.isArray(mod.TYPERT?.model?.services), true);
     assert.equal(Array.isArray(mod.TYPERT?.model?.events), true);
     assert.equal(Array.isArray(mod.TYPERT?.model?.objects), true);
@@ -95,6 +96,7 @@ for (const lang of ["en", "zh"]) {
     read(pkg.exports["./locale/*.json"].replace("*", lang)),
   );
   assert.ok(locale.meta?.name);
+  assert.equal(locale.meta.title, lang === "zh" ? "秒图 CAD" : "Miaotu CAD");
   assert.ok(locale.settings?.title);
   assert.ok(locale.card?.previewAction);
   assert.ok(locale.sidebar?.tabTitle);

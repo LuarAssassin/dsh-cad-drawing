@@ -13,6 +13,7 @@ import {
   DEFAULT_PLUGIN_SETTINGS,
   MIAOTU_INSTALL_PROMPT,
   MIAOTU_INSTALL_URL,
+  PLUGIN_VERSION,
 } from "../src/shared/types.ts";
 
 const SAMPLE_DIFF_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="280" viewBox="0 0 520 280" fill="none">
@@ -107,7 +108,7 @@ const PDF_META: ToolPresentationMeta = {
 
 function ProofWorkspace(): React.ReactElement {
   const [snapshot, setSnapshot] = React.useState<PluginStateSnapshot>({
-    pluginVersion: "1.0.1",
+    pluginVersion: PLUGIN_VERSION,
     settings: {
       ...DEFAULT_PLUGIN_SETTINGS,
       fontDirs: ["/Library/Fonts/GB-SHX", "/Users/engineer/cad-fonts"],
@@ -178,6 +179,9 @@ function ProofWorkspace(): React.ReactElement {
         installPrompt: MIAOTU_INSTALL_PROMPT,
         message: `Follow ${MIAOTU_INSTALL_URL}`,
       }),
+      previewDrawing: async () => {
+        throw new Error("Use the live DSH profile to open local drawings.");
+      },
       getLastPreview: async () => activeArtifact,
       setLastPreview: async (artifact) => {
         setActiveArtifact(artifact);

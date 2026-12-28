@@ -98,6 +98,8 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
       string,
       Record<string, string>
     >;
+    expect(en.meta?.title).toBe("Miaotu CAD");
+    expect(zh.meta?.title).toBe("秒图 CAD");
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
     for (const section of Object.keys(en)) {
       expect(Object.keys(en[section] ?? {}).sort()).toEqual(

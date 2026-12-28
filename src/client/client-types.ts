@@ -36,11 +36,26 @@ export interface DshClientRemoteService {
 }
 
 export interface DshSidebarRightServiceLike {
-  openTab?: (options: Record<string, unknown>) => void;
+  openTab?: (kind: string) => void;
 }
 
 export interface DshSidebarRightTabsServiceLike {
-  register?: (tab: Record<string, unknown>) => (() => void) | void;
+  register?: (tab: {
+    id: string;
+    kind: string;
+    multiple: boolean;
+    priority: "extension";
+    patterns: string[];
+    canOpen: (address: string) => boolean;
+    title: (address: string) => string;
+    guide: Array<{
+      id: string;
+      order: number;
+      title: () => string;
+      description: () => string;
+      icon: React.ComponentType;
+    }>;
+  }) => (() => void) | void;
 }
 
 export interface DshClientSlotsService {
@@ -87,6 +102,9 @@ export interface SlotViewProps {
   view?: "summary" | "page";
   locale?: string;
   api?: MiaotuRpcApi;
+  useTabInfo?: () =>
+    | { tab?: { kind?: string; navigation?: { address?: string } } }
+    | undefined;
   tab?: { kind?: string };
   kind?: string;
   toolName?: string;

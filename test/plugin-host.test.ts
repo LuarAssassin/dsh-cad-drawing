@@ -40,15 +40,16 @@ afterEach(() => {
 describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
   it("exports valid Cordis inject array and host Typert manifest", () => {
     expect(pluginName).toBe(PLUGIN_ID);
+    expect(PLUGIN_VERSION).toBe("1.0.3");
     expect(Array.isArray(hostInject)).toBe(true);
     expect(hostInject).toEqual(["dshHomePath"]);
     expect(TYPERT.package).toBe(PLUGIN_ID);
     expect(TYPERT.face).toBe("host");
     expect(Array.isArray(TYPERT.schemas)).toBe(true);
     expect(Array.isArray(TYPERT.invocations)).toBe(true);
-    expect(TYPERT.invocations).toHaveLength(10);
+    expect(TYPERT.invocations).toHaveLength(11);
     expect(TYPERT_REMOTE.package).toBe(PLUGIN_ID);
-    expect(TYPERT_REMOTE.descriptors).toHaveLength(10);
+    expect(TYPERT_REMOTE.descriptors).toHaveLength(11);
     expect(unwrapRemoteResult({ ok: true, value: 42 })).toBe(42);
     expect(unwrapRemoteResult({ ok: true, data: "legacy" })).toBe("legacy");
   });

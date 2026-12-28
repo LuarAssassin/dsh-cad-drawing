@@ -54,7 +54,57 @@ export const DesktopAppStatusSchema = z.strictObject({
   installPrompt: z.string(),
 });
 
+const BboxSchema = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+
+export const PreviewDrawingInputSchema = z.strictObject({
+  path: z.string().min(1),
+  theme: RenderThemeModeSchema.optional(),
+  width: z.number().int().min(256).max(4096).optional(),
+  height: z.number().int().min(256).max(4096).optional(),
+  sheet: z.number().int().min(0).optional(),
+  bbox: BboxSchema.optional(),
+  hideLayers: z.array(z.string()).optional(),
+  layout: z.string().optional(),
+  includeMetadata: z.boolean().optional(),
+});
+
 export const PreviewArtifactSchema = z.strictObject({
+  theme: RenderThemeModeSchema.optional(),
+  activeSheet: z.number().int().min(0).nullable().optional(),
+  hiddenLayers: z.array(z.string()).optional(),
+  sheets: z
+    .array(
+      z.strictObject({
+        index: z.number().int().min(0),
+        title: z.string().nullable().optional(),
+        width: z.number(),
+        height: z.number(),
+        entityCount: z.number(),
+      }),
+    )
+    .optional(),
+  layers: z
+    .array(
+      z.strictObject({
+        name: z.string(),
+        visible: z.boolean(),
+        entityCount: z.number(),
+      }),
+    )
+    .optional(),
+  entityCount: z.number().optional(),
+  layerCount: z.number().optional(),
+  units: z.string().optional(),
+  elapsedMs: z.number().optional(),
+  warning: z
+    .strictObject({
+      missingXrefs: z.array(z.string()),
+      missingFontCount: z.number(),
+      truncated: z.boolean(),
+    })
+    .optional(),
+  layout: z.string().optional(),
+  bbox: BboxSchema.optional(),
   kind: z.enum(["render", "diff", "pdf"]),
   title: z.string(),
   filePath: z.string(),
@@ -198,6 +248,11 @@ export const TYPERT_INVOCATIONS: readonly TypertInvocationDescriptor[] =
       "openInDesktop",
       [{ name: "input", schema: OpenDesktopInputSchema }],
       OpenDesktopResultSchema,
+    ),
+    defineDirectInvocation(
+      "previewDrawing",
+      [{ name: "input", schema: PreviewDrawingInputSchema }],
+      PreviewArtifactSchema,
     ),
     defineDirectInvocation(
       "getLastPreview",

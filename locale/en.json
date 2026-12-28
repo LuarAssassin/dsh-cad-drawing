@@ -1,5 +1,6 @@
 {
   "meta": {
+    "title": "Miaotu CAD",
     "name": "Miaotu CAD",
     "description": "Offline DWG/DXF CAD engineering plugin: zero-upload inspection, sheets, layers, text/block BOM, f64 diff, cropped PNG microscope, true-vector PDF/XLSX delivery, and Miaotu desktop deep link."
   },
@@ -58,10 +59,10 @@
   },
   "sidebar": {
     "tabTitle": "CAD Preview",
-    "guideTitle": "Miaotu CAD Delivery Preview",
-    "guideDescription": "Inspect rendered PNG crops, red/blue f64 diff overlays, and true-vector PDF outputs.",
-    "emptyTitle": "No CAD artifact selected",
-    "emptyHint": "Run miaotu_render, miaotu_diff, or miaotu_export_pdf to inspect deliverables here.",
+    "guideTitle": "Miaotu CAD Viewer",
+    "guideDescription": "Open local drawings, compare revisions and review PDF exports.",
+    "emptyTitle": "Open a drawing",
+    "emptyHint": "Choose a local DWG or DXF in the file tree, or enter its path here.",
     "copyPath": "Copy Path",
     "copied": "Copied",
     "openDesktop": "Open in Miaotu",
@@ -69,6 +70,29 @@
     "hotspotsLabel": "Diff Hotspots",
     "pagesLabel": "Pages",
     "rasterLabel": "Raster Images",
-    "sizeLabel": "Size"
+    "sizeLabel": "Size",
+    "pathPlaceholder": "Local DWG / DXF path",
+    "openFile": "Open drawing",
+    "open": "Open",
+    "rendering": "Rendering drawing…",
+    "layers": "Layers",
+    "filterLayers": "Filter layers",
+    "noLayers": "No matching layers",
+    "hiddenInDrawing": "Off in source drawing",
+    "apply": "Apply",
+    "close": "Close",
+    "allSheets": "All",
+    "sheets": "Sheets",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fitView": "Fit",
+    "actualSize": "Actual pixels",
+    "resample": "Re-render Crisp",
+    "resetView": "Reset View",
+    "interact": "Scroll to zoom, drag to pan, double-click to fit",
+    "imageMissing": "Preview unavailable. Check the PNG file and its size (maximum 12 MiB).",
+    "entities": "Entities",
+    "copyFailed": "Unable to copy path",
+    "noRpc": "Miaotu CAD host is unavailable."
   }
 }
