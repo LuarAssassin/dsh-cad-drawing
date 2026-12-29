@@ -77,12 +77,20 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
       expect(svg).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/i);
     }
 
-    expect(readRel("docs/DETAIL.md").trim()).toBe(
-      "![Miaotu CAD plugin preview](preview.svg)",
-    );
-    expect(readRel("docs/DETAIL.zh.md").trim()).toBe(
-      "![秒图 CAD 插件功能预览](preview.zh.svg)",
-    );
+    const detailEn = readRel("docs/DETAIL.md").trim();
+    const detailZh = readRel("docs/DETAIL.zh.md").trim();
+    expect(
+      detailEn.startsWith("![Miaotu CAD plugin preview](preview.svg)"),
+    ).toBe(true);
+    expect(
+      detailZh.startsWith("![秒图 CAD 插件功能预览](preview.zh.svg)"),
+    ).toBe(true);
+    expect(detailEn).toContain("miaotu_inspect");
+    expect(detailEn).toContain("10,000×");
+    expect(detailEn).not.toContain("核心能力");
+    expect(detailZh).toContain("miaotu_inspect");
+    expect(detailZh).toContain("10,000×");
+    expect(detailZh).not.toContain("## English");
 
     const icon = readRel("icon.svg");
     expect(icon).toContain("#2563EB");
@@ -100,6 +108,8 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
     >;
     expect(en.meta?.title).toBe("Miaotu CAD");
     expect(zh.meta?.title).toBe("秒图 CAD");
+    expect(en.meta?.detail).toBe("docs/DETAIL.md");
+    expect(zh.meta?.detail).toBe("docs/DETAIL.zh.md");
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
     for (const section of Object.keys(en)) {
       expect(Object.keys(en[section] ?? {}).sort()).toEqual(

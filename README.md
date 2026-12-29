@@ -28,13 +28,13 @@ dsh plugin --profile web add dsh-miaotu
 内网或离线环境可在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载对应版本 `dsh-miaotu-<version>.tgz`，在桌面端 **插件 → 添加插件** 选择压缩包，或执行：
 
 ```bash
-dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.7/dsh-miaotu-1.0.7.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.8/dsh-miaotu-1.0.8.tgz
 ```
 
 安装完成后自动注册 **12 个 `miaotu_*` 离线工具**、内置 **`miaotu-cad` Skill** 及原生设置页。首次调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 强校验**；缓存就绪后所有读图、比对、算量与出图 **100% 本地离线执行**。
 
-- 当前预编译二进制覆盖：**macOS Apple Silicon (`darwin-arm64`)**、**Windows x64 (`win32-x64`)**。
-- Linux / Intel Mac 或离线内网环境：在插件设置页填写自定义 `miaotu-cli` 路径，或设置环境变量 `MIAOTU_CLI_BIN`。
+- 当前预编译二进制覆盖：**macOS Apple Silicon (`darwin-arm64`)**、**macOS Intel (`darwin-x64`)**、**Windows x64 (`win32-x64`)**、**Linux x64 (`linux-x64`)**、**Linux ARM64 (`linux-arm64`)**（Linux 要求 `glibc >= 2.28`）。
+- 其他架构或离线内网环境：在插件设置页填写自定义 `miaotu-cli` 路径，或设置环境变量 `MIAOTU_CLI_BIN`。
 
 默认下载的 `1.0.5` 离线引擎内置常驻 `serve` 会话、二进制矢量瓦片流（支持侧栏 WebGL2 60 fps 零缓冲看图）与 BVH 对象捕捉；若自定义指向旧版 `1.0.1` 引擎，自动无缝回退至单次渲染与自由取点模式。
 
@@ -91,7 +91,7 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases
 
 2026-12-28 实测（所有数据均在本地真实工程 DWG 语料上跑出，不附第三方原图）：
 
-- **插件安装体积与速度**：`dsh-miaotu-1.0.7.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册全部 12 个 `miaotu_*` 工具、`miaotu-cad` Skill 与 Typert Host RPC。
+- **插件安装体积与速度**：`dsh-miaotu-1.0.8.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册全部 12 个 `miaotu_*` 工具、`miaotu-cad` Skill 与 Typert Host RPC。
 - **真实图纸性能**：Apple M4 上 `78,528` 实体 / `1,129,869` 线段电气图 `inspect` **226.6 ms**（自动报出 3 个缺失 Xref、提取 303 处块参照与图签属性）；10 张机械图 `batch inspect` **176.6 ms**；机械双图 `diff` + 红蓝渲染 **174.5 ms**；Windows x64 `inspect` **135.4 ms**；导出 PDF 实测 `0` 个整页光栅位图。
 - **人机边界与限制**：
   - **原图只读**：不提供 DWG 二进制回写（避免破坏甲方原图与天正对象），交付走真矢量 PDF 与 Excel。
@@ -126,7 +126,7 @@ bun run check:pack  # npm pack 解包校验全部入口、白名单与 640x360 �
 - **Find and measure** — Search drawing text and step between highlighted matches across sheets. Show, dim or hide individual layers. Click to measure distance, polyline length or area and save categorized records as XLSX or CSV. The default `1.0.5` resident CLI supports WebGL2 vector tiles plus endpoint, midpoint, intersection and nearest-point snaps (older `1.0.1` binaries gracefully fall back to raster refinement and free placement).
 - **Markup and delivery** — Drag clouds and arrows or type a note and click to place it. Shift-drag pans while drawing. Esc exits the tool. Export the current view, sheets or the entire drawing as a vector PDF with the selected layers and marks. The host saves exports under `<dshHome>/exports/miaotu/` and offers a path to copy. Files up to 12 MiB also download in the browser. Export before closing the drawing to keep your work.
 - **12 deterministic tools**: `miaotu_inspect`, `miaotu_sheets`, `miaotu_layers`, `miaotu_search`, `miaotu_blocks` (`INSERT`/`ATTRIB`), `miaotu_query` (f64 spatial geometry), `miaotu_diff` (f64 geometry diff + red/blue hotspots), `miaotu_render` (cropped PNG for `read_image`), `miaotu_export_pdf` (true vector, 0 raster images, optional redline markups), `miaotu_export_table` (`.xlsx`/`.csv`), `miaotu_batch`, and `miaotu_open` (`miaotu://` native desktop handoff).
-- **Prebuilt binaries**: macOS Apple Silicon (`darwin-arm64`) and Windows x64 (`win32-x64`), SHA-256 verified on bootstrap; zero `@deepseek-ai/*` runtime or peer dependencies.
+- **Prebuilt binaries**: macOS Apple Silicon (`darwin-arm64`), macOS Intel (`darwin-x64`), Windows x64 (`win32-x64`), Linux x64 (`linux-x64`), and Linux ARM64 (`linux-arm64`, `glibc >= 2.28`), SHA-256 verified on bootstrap; zero `@deepseek-ai/*` runtime or peer dependencies.
 
 ## License
 

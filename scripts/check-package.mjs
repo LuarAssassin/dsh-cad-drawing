@@ -98,6 +98,10 @@ for (const lang of ["en", "zh"]) {
   );
   assert.ok(locale.meta?.name);
   assert.equal(locale.meta.title, lang === "zh" ? "秒图 CAD" : "Miaotu CAD");
+  assert.equal(
+    locale.meta.detail,
+    lang === "zh" ? "docs/DETAIL.zh.md" : "docs/DETAIL.md",
+  );
   assert.ok(locale.settings?.title);
   assert.ok(locale.card?.previewAction);
   assert.ok(locale.sidebar?.tabTitle);
@@ -110,8 +114,12 @@ assert.doesNotMatch(iconSvg, /<(script|style|text|foreignObject)\b/i);
 
 const skillMd = read("docs/SKILL.md");
 assert.match(skillMd, /miaotu_inspect/);
-assert.match(read("docs/DETAIL.md"), /preview\.svg/);
-assert.match(read("docs/DETAIL.zh.md"), /preview\.zh\.svg/);
+const detailEn = read("docs/DETAIL.md");
+const detailZh = read("docs/DETAIL.zh.md");
+assert.match(detailEn, /preview\.svg/);
+assert.match(detailZh, /preview\.zh\.svg/);
+assert.ok(detailEn.length > 1000, "Expected substantive English DETAIL.md");
+assert.ok(detailZh.length > 800, "Expected substantive Chinese DETAIL.zh.md");
 
 const previewEn = read("docs/preview.svg");
 const previewZh = read("docs/preview.zh.svg");

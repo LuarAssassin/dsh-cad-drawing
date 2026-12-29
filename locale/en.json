@@ -2,6 +2,7 @@
   "meta": {
     "title": "Miaotu CAD",
     "name": "Miaotu CAD",
+    "detail": "docs/DETAIL.md",
     "description": "Offline DWG/DXF CAD engineering plugin: zero-upload inspection, sheets, layers, text/block BOM, f64 diff, cropped PNG microscope, true-vector PDF/XLSX delivery, and Miaotu desktop deep link."
   },
   "settings": {

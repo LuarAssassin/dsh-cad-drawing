@@ -2,6 +2,7 @@
   "meta": {
     "title": "秒图 CAD",
     "name": "秒图 CAD",
+    "detail": "docs/DETAIL.zh.md",
     "description": "100% 离线零上传 DWG/DXF 工程插件：图纸体检、自动拆图框、图层算量、全文与块属性 BOM、f64 双图红蓝比对、局部高清渲染、真矢量 PDF/Excel 交付与秒图桌面端一键定位。"
   },
   "settings": {

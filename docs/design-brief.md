@@ -1,4 +1,4 @@
-# Design Brief — `dsh-miaotu` Native DSH Client UI (`v1.0.7`)
+# Design Brief — `dsh-miaotu` Native DSH Client UI (`v1.0.8`)
 
 > Frozen `< 1` page UI/UX brief for the native DeepSeek Harness client surface (`dsh-miaotu`).
 
@@ -17,7 +17,7 @@
 - **Interactive Right-Sidebar CAD Viewer (`sidebar-preview.tsx` + `interactive-canvas.tsx`)**:
   - Claims local `*.dwg`, `*.dxf`, `*.ncad`, and `*.dwg..octet-stream` files in DSH's file tree (`priority: "extension"`) AND remains openable as a standalone guide tab (`图纸预览` / `CAD Preview`) with an inline path opener.
   - **Canvas-first layout (`>= 68%` viewport area)**: Zero WebGPU dependency. With a vector-capable `miaotu-cli`, a zero-dependency WebGL2 renderer draws the CAD geometry natively from uncompressed binary tiles; otherwise the viewer uses `miaotu-cli` PNG renders. Both modes look the same and add no extra controls, chips or counters.
-  - Wheel zoom keeps the cursor’s world point fixed. Drawings support 0.25×–48× and diffs support 0.25×–12×. Drag to pan. The bottom controls show zoom out, percentage, zoom in, Fit and 1:1. Fit and double-click restore the base immediately without a host request.
+  - Wheel zoom keeps the cursor’s world point fixed. Drawings support 0.25×–10,000× in WebGL2 vector mode (0.25×–2,048× in refined raster mode, 0.25×–48× for static images) and diffs support 0.25×–12×. Drag to pan. The bottom controls show zoom out, percentage, zoom in, Fit and 1:1. Fit and double-click restore the base immediately without a host request.
   - The base stays visible beneath the detail image throughout a gesture. After motion stops, the viewer automatically sharpens areas that need more pixels. The status bar replaces the dimensions with a quiet progress label after 220 ms. Its size stays fixed, the toolbar remains usable and no overlay opens.
   - A theme or layer change retains the world center and zoom. In WebGL2 mode it repaints on the next frame without a host request; in raster mode it refreshes detail for the new appearance. A different drawing, layout or sheet opens at Fit. The interaction stays the same with a resident GPU session or the released single-command CLI.
   - The single scrollable toolbar keeps Open, theme, sheet, Search, Layers, Measure, Markup and Export PDF together. Copy Path and Open in Miaotu sit at the trailing edge. Each panel replaces the previous one. Escape returns to pan. Narrow panels keep an exposed canvas area for input.

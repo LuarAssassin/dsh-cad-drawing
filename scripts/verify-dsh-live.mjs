@@ -166,7 +166,35 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.0.7");
+    assert.equal(state.pluginVersion, "1.0.8");
+
+    const detailPkgPath = dshRequire.resolve("@deepseek-ai/dsh-plugin-detail");
+    const detailMod = await import(pathToFileURL(detailPkgPath).href);
+    const pkgFiles = detailMod.localFiles(installedPkgDir);
+    const zhDetail = await detailMod.readPackageDocument(
+      pkgFiles,
+      "",
+      detailMod.languageChain("zh-CN"),
+      1024 * 1024,
+    );
+    const enDetail = await detailMod.readPackageDocument(
+      pkgFiles,
+      "",
+      detailMod.languageChain("en-US"),
+      1024 * 1024,
+    );
+    assert.equal(zhDetail?.origin, "locale");
+    assert.equal(zhDetail?.path, "docs/DETAIL.zh.md");
+    assert.deepEqual(detailMod.detailImage(zhDetail.path, "preview.zh.svg"), {
+      path: "docs/preview.zh.svg",
+      mediaType: "image/svg+xml",
+    });
+    assert.equal(enDetail?.origin, "locale");
+    assert.equal(enDetail?.path, "docs/DETAIL.md");
+    assert.deepEqual(detailMod.detailImage(enDetail.path, "preview.svg"), {
+      path: "docs/preview.svg",
+      mediaType: "image/svg+xml",
+    });
 
     const testDwg = process.env.MIAOTU_TEST_DWG;
     const cliBin = process.env.MIAOTU_CLI_BIN;
