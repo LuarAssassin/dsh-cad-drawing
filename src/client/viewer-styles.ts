@@ -54,14 +54,17 @@ export const viewerStyles = `
   mask-image:linear-gradient(to right,black calc(100% - 10px),transparent);
 }
 .mt-sheets button {scroll-snap-align:center}
-.mt-viewer .mt-choose {
-  position:relative; display:grid; place-items:center; flex:0 0 36px; height:36px; border-radius:8px;
+.mt-viewer .mt-sheet-picker {
+  position:relative; display:flex; align-items:center; gap:4px;
+  height:36px; min-height:36px; max-width:190px; padding:0 8px 0 10px;
+  border-radius:8px; cursor:pointer; flex-shrink:0;
 }
-.mt-choose select {
-  position:absolute; inset:0; width:100%; opacity:0; cursor:pointer;
+.mt-viewer .mt-sheet-picker svg {flex-shrink:0; opacity:.7}
+.mt-sheet-picker select {
+  position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;
 }
-.mt-viewer .mt-choose:hover,.mt-viewer .mt-choose:focus-within {background:var(--mt-hover)}
-.mt-viewer .mt-choose:focus-within {outline:2px solid var(--mt-accent)}
+.mt-viewer .mt-sheet-picker:hover,.mt-viewer .mt-sheet-picker:focus-within {background:var(--mt-hover)}
+.mt-viewer .mt-sheet-picker:focus-within {outline:2px solid var(--mt-accent)}
 .mt-viewer .mt-apply {color:var(--mt-accent);border:1px solid var(--mt-edge)}
 
 .mt-stage {
@@ -86,8 +89,7 @@ export const viewerStyles = `
 }
 .mt-gl-host {position:absolute;inset:0;z-index:3;pointer-events:none}
 .mt-gl-host .mt-gl {position:absolute;inset:0;width:100%;height:100%;display:block}
-.mt-readout {position:relative;white-space:nowrap}
-.mt-sharpening {position:absolute;right:0;color:var(--mt-accent);font-size:11px}
+.mt-sharpening-inline {color:var(--mt-accent);font-size:11px;white-space:nowrap;flex-shrink:0}
 .mt-controls button[aria-label] {font-size:19px;font-weight:400}
 .mt-viewer .mt-drawer {
   display:flex;flex-direction:column;gap:8px;position:absolute;top:59px;right:10px;
@@ -126,7 +128,7 @@ export const viewerStyles = `
   .mt-viewer .mt-segment {flex-wrap:wrap}
 }
 .mt-viewer .mt-path {padding:10px;flex-shrink:0}
-.mt-viewer .mt-status {padding:0 12px; height:36px; flex-shrink:0; font-size:12px}
+.mt-viewer .mt-status {position:relative;z-index:4;padding:0 6px 0 12px;height:36px;flex-shrink:0;font-size:12px}
 .mt-status .mt-number {font-size:11px}
 .mt-viewer .mt-message {
   position:absolute;top:58px;left:50%;transform:translateX(-50%);width:max-content;

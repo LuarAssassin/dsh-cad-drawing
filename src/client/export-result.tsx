@@ -59,7 +59,7 @@ export function useExport(t: LocaleBundle) {
             data-rasters={"pages" in result ? result.rasterImages : undefined}
           >
             {"pages" in result
-              ? `${result.pages} ${l.pages} · ${result.rasterImages} ${l.rasters}`
+              ? `${result.pages} ${l.pages} · ${l.vectorPdf}`
               : `${result.format.toUpperCase()} · ${result.recordCount}`}{" "}
             · {(result.bytes / 1024).toFixed(1)} KB
           </div>

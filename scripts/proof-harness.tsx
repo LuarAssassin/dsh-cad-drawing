@@ -56,7 +56,7 @@ const PDF_ARTIFACT: PreviewArtifact = {
 };
 
 const INSPECT_META: ToolPresentationMeta = {
-  tool: "miaotu_inspect",
+  tool: "cad_inspect",
   title: "建施-02-施工图.dwg",
   kpiLine: "128,420 entities · 34 layers · 3 sheets · mm",
   offline: true,
@@ -70,14 +70,13 @@ const INSPECT_META: ToolPresentationMeta = {
     { label: "Format", value: "DWG (AC1032)" },
     { label: "Segments", value: "240,100" },
     { label: "Block Refs", value: "420" },
-    { label: "SHA-256", value: "8f4c12a09d7b3e11" },
   ],
   sourcePath: "/Users/engineer/project/A-102-v2.dwg",
   layout: "Model",
 };
 
 const DIFF_META: ToolPresentationMeta = {
-  tool: "miaotu_diff",
+  tool: "cad_diff",
   title: "双版比对 V1 → V2",
   kpiLine: "+18 added · -14 removed · 2 hotspots",
   offline: true,
@@ -93,9 +92,9 @@ const DIFF_META: ToolPresentationMeta = {
 };
 
 const PDF_META: ToolPresentationMeta = {
-  tool: "miaotu_export_pdf",
+  tool: "cad_export_pdf",
   title: "PDF · 建施-02-审图批注.pdf",
-  kpiLine: "3 pages · 209.0 KB · 0 raster · paper",
+  kpiLine: "3 pages · 209.0 KB · paper",
   offline: true,
   elapsedMs: 18.5,
   details: [

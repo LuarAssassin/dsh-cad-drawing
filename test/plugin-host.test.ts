@@ -9,9 +9,9 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   apply,
+  CAD_TOOL_NAMES,
   createMiaotuPlugin,
   inject as hostInject,
-  MIAOTU_TOOL_NAMES,
   PLUGIN_ID,
   PLUGIN_VERSION,
   name as pluginName,
@@ -47,14 +47,14 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
     expect(TYPERT.face).toBe("host");
     expect(Array.isArray(TYPERT.schemas)).toBe(true);
     expect(Array.isArray(TYPERT.invocations)).toBe(true);
-    expect(TYPERT.invocations).toHaveLength(18);
+    expect(TYPERT.invocations).toHaveLength(20);
     expect(TYPERT_REMOTE.package).toBe(PLUGIN_ID);
-    expect(TYPERT_REMOTE.descriptors).toHaveLength(18);
+    expect(TYPERT_REMOTE.descriptors).toHaveLength(20);
     expect(unwrapRemoteResult({ ok: true, value: 42 })).toBe(42);
     expect(unwrapRemoteResult({ ok: true, data: "legacy" })).toBe("legacy");
   });
 
-  it("registers 12 tools, miaotu-cad Skill, Typert RPC via ctx.inject, and cleans up on dispose", async () => {
+  it("registers 13 cad_* tools, cad-drawing Skill, systemPrompt, Typert RPC via ctx.inject, and cleans up on dispose", async () => {
     const dshHome = makeTempDir();
     const registeredTools: DshToolDefinition[] = [];
     const skillProviders: DshSkillProvider[] = [];
@@ -139,7 +139,7 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
       desktopOptions: { existsSyncFn: () => false },
     });
 
-    expect(registeredTools.map((t) => t.name)).toEqual([...MIAOTU_TOOL_NAMES]);
+    expect(registeredTools.map((t) => t.name)).toEqual([...CAD_TOOL_NAMES]);
     expect(skillProviders).toHaveLength(1);
     expect(providedKey).toBe("miaotu");
     expect(providedValue).toMatchObject({
@@ -150,12 +150,15 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
     const candidates = await skillProviders[0]!.list();
     expect(candidates).toHaveLength(1);
     expect(candidates[0]!.name).toBe(SKILL_NAME);
+    expect(SKILL_NAME).toBe("cad-drawing");
+    expect(candidates[0]!.description).toContain("Use when");
+    expect(candidates[0]!.description).toContain("Do not use cua");
     expect(candidates[0]!.invocation).toEqual({
       modelInvocable: true,
       userInvocable: true,
     });
     const skillDef = await skillProviders[0]!.get(candidates[0]!);
-    expect(skillDef.content).toContain("miaotu_inspect");
+    expect(skillDef.content).toContain("cad_inspect");
     expect(skillDef.content).toContain("NEVER upload drawings");
 
     const snap1 = await controller.init();
@@ -179,7 +182,7 @@ describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
 
     expect(effectCleanup).toBeDefined();
     await effectCleanup?.();
-    expect(disposedCount).toBe(MIAOTU_TOOL_NAMES.length + 3);
+    expect(disposedCount).toBe(CAD_TOOL_NAMES.length + 3);
   });
 
   it("skips manual typert registration when loader is present and degrades when services are missing", async () => {

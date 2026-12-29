@@ -3,7 +3,7 @@
   "type": "module",
   "version": "1.0.8",
   "private": false,
-  "description": "Offline CAD engineering plugin for DeepSeek Harness (DWG/DXF inspection, sheets, layers, text & block BOM, f64 diff, cropped PNG rendering, true-vector PDF/XLSX delivery, and Miaotu desktop deep links).",
+  "description": "View DWG/DXF drawings inside DeepSeek Harness without AutoCAD, and let AI inspect sheets, layers, text & block BOMs, revision diffs, and export true-vector PDF/XLSX locally.",
   "license": "MIT",
   "homepage": "https://miaotu.x3yun.com",
   "repository": {

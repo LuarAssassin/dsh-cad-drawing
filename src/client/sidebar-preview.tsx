@@ -17,6 +17,7 @@ import {
 import { PdfSummary, StatusBar } from "./sidebar-details.tsx";
 import { copyTextToClipboard, MiaotuMark, sharedStyles } from "./styles.ts";
 import { useVectorScene } from "./use-vector-scene.ts";
+import { useViewerSync } from "./use-viewer-sync.ts";
 import { useViewerTools } from "./use-viewer-tools.ts";
 import { ViewerPanels } from "./viewer-panels.tsx";
 import { viewerStyles } from "./viewer-styles.ts";
@@ -27,6 +28,8 @@ export interface MiaotuSidebarPreviewProps {
   artifact?: PreviewArtifact | null;
   initialDrawingPath?: string;
   locale?: string;
+  sessionId?: string;
+  visible?: boolean;
 }
 
 function messageOf(error: unknown) {
@@ -38,6 +41,8 @@ export function MiaotuSidebarPreview({
   artifact: explicit,
   initialDrawingPath,
   locale,
+  sessionId,
+  visible = true,
 }: MiaotuSidebarPreviewProps) {
   const t = getLocaleBundle(locale);
   const labels = t.sidebar;
@@ -50,10 +55,14 @@ export function MiaotuSidebarPreview({
           : explicit,
     );
   const [refining, setRefining] = React.useState(false);
+  const [liveBbox, setLiveBbox] = React.useState<
+    [number, number, number, number] | null
+  >(null);
   const requestKey = React.useId();
   const [path, setPath] = React.useState(initialDrawingPath ?? "");
   const [panel, setPanel] = React.useState<ViewerPanel | null>(null);
   const tools = useViewerTools(baseArtifact, api, panel, labels.general);
+  useViewerSync(api, sessionId, baseArtifact, liveBbox, visible);
   const { setFocus, pendingFocus } = tools;
   const published = React.useRef<PreviewArtifact | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -102,11 +111,12 @@ export function MiaotuSidebarPreview({
         staleRaster.current = false;
         if (combined.kind !== "render" || !combined.imageDataUrl)
           setRenderer("raster");
-        if (focus)
+        if (focus) {
           setFocus((prev) => ({
             bounds: focus.bounds,
             token: (prev?.token ?? 0) + 1,
           }));
+        }
         if (!initialDrawingPath && explicit === undefined) {
           published.current = combined;
           emitActivePreviewArtifact(combined);
@@ -130,6 +140,7 @@ export function MiaotuSidebarPreview({
       if (next && next === published.current) return;
       revision.current++;
       setBaseArtifact(next);
+      setLiveBbox(null);
       staleRaster.current = false;
       setRefining(false);
       if (next?.kind !== "render" || !next.imageDataUrl) setRenderer("raster");
@@ -320,7 +331,7 @@ export function MiaotuSidebarPreview({
             placeholder={labels.pathPlaceholder}
             value={path}
             data-testid="miaotu-drawing-path"
-            onChange={(event) => setPath(event.target.value)}
+            onChange={(e) => setPath(e.target.value)}
           />
           <button
             type="submit"
@@ -338,18 +349,13 @@ export function MiaotuSidebarPreview({
           <>
             {baseArtifact.imageDataUrl ? (
               <MiaotuInteractiveCanvas
-                key={JSON.stringify([
-                  baseArtifact.sourceDrawing ?? baseArtifact.filePath,
-                  baseArtifact.layout,
-                  baseArtifact.activeSheet,
-                  baseArtifact.bbox,
-                  baseArtifact.kind,
-                ])}
+                key={`${baseArtifact.sourceDrawing ?? baseArtifact.filePath}:${baseArtifact.layout ?? ""}:${baseArtifact.activeSheet ?? ""}:${baseArtifact.bbox?.join(",") ?? ""}:${baseArtifact.kind}`}
                 artifact={baseArtifact}
                 tools={canRender ? tools : undefined}
                 t={t}
                 onRequestDetail={canRender && !busy ? requestDetail : undefined}
                 onRefining={setRefining}
+                onViewportChange={setLiveBbox}
                 vector={canRender ? vector.scene : null}
                 onRendererChange={setRenderer}
                 onVectorFailed={(reason) => {
@@ -367,10 +373,7 @@ export function MiaotuSidebarPreview({
         ))}
       {baseArtifact && api && canRender && (
         <ViewerPanels
-          key={JSON.stringify([
-            baseArtifact.sourceDrawing,
-            baseArtifact.layout,
-          ])}
+          key={`${baseArtifact.sourceDrawing ?? ""}:${baseArtifact.layout ?? ""}`}
           api={api}
           artifact={baseArtifact}
           t={t}

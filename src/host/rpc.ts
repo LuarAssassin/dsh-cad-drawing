@@ -1,15 +1,22 @@
 import type {
+  ActiveViewerState,
   MiaotuRpcApi,
   OpenDesktopResult,
   PluginSettingsState,
   PluginStateSnapshot,
   PreviewArtifact,
+  SyncViewerStateInput,
 } from "../shared/types.ts";
 import type { BinaryManager } from "./binary-manager.ts";
 import type { CliRunner } from "./cli-runner.ts";
 import type { DesktopAppManager } from "./desktop-app.ts";
 import type { PluginSettingsStore } from "./settings.ts";
+import type { ViewerStateTracker } from "./viewer-state.ts";
 import { PreviewDrawingInputSchema } from "../typert/contract.ts";
+import {
+  SyncViewerStateInputSchema,
+  ViewerSessionQuerySchema,
+} from "../typert/schemas.ts";
 import {
   drawingPath,
   hydratePreview,
@@ -27,30 +34,44 @@ export interface CreateRpcOptions {
   settingsStore: PluginSettingsStore;
   binaryManager: BinaryManager;
   desktopAppManager: DesktopAppManager;
+  viewerState: ViewerStateTracker;
 }
 
 export interface MiaotuRpcController {
   readonly api: MiaotuRpcApi;
   readonly vector: VectorService;
+  readonly pool: RenderSessionPool;
   dispose: () => void;
   getSnapshot: () => PluginStateSnapshot;
-  recordPreview: (artifact: PreviewArtifact) => void;
+  recordPreview: (
+    artifact: PreviewArtifact | null,
+    sessionId?: string,
+  ) => PreviewArtifact | null;
 }
 
 export function createMiaotuRpc(
   options: CreateRpcOptions,
 ): MiaotuRpcController {
-  const { pluginVersion, settingsStore, binaryManager, desktopAppManager } =
-    options;
+  const {
+    pluginVersion,
+    settingsStore,
+    binaryManager,
+    desktopAppManager,
+    viewerState,
+  } = options;
   let lastPreview: PreviewArtifact | null = null;
 
   const jobs = new Map<string, AbortController>();
   const pool = new RenderSessionPool(options.cliRunner);
   const vector = new VectorService(options.cliRunner, pool);
   let revision = 0;
-  const recordPreview = (artifact: PreviewArtifact | null) => {
+  const recordPreview = (
+    artifact: PreviewArtifact | null,
+    sessionId?: string,
+  ) => {
     revision += 1;
     lastPreview = hydratePreview(artifact);
+    viewerState.recordFromArtifact(lastPreview, sessionId);
     return lastPreview;
   };
 
@@ -60,6 +81,7 @@ export function createMiaotuRpc(
     binary: binaryManager.getStatus(),
     desktopApp: desktopAppManager.detect(),
     lastPreview,
+    activeViewer: viewerState.get(),
   });
 
   const syncBinaryConfig = (settings: PluginSettingsState) => {
@@ -183,11 +205,26 @@ export function createMiaotuRpc(
     ): Promise<PreviewArtifact | null> {
       return recordPreview(artifact);
     },
+
+    async getViewerState(raw?: {
+      sessionId?: string;
+    }): Promise<ActiveViewerState | null> {
+      const query = parseToolInput(ViewerSessionQuerySchema, raw);
+      return viewerState.get(query?.sessionId);
+    },
+
+    async syncViewerState(
+      raw: SyncViewerStateInput,
+    ): Promise<ActiveViewerState | null> {
+      const input = parseToolInput(SyncViewerStateInputSchema, raw);
+      return viewerState.sync(input);
+    },
   };
 
   return {
     api,
     vector,
+    pool,
     getSnapshot,
     recordPreview,
     dispose() {

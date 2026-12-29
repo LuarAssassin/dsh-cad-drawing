@@ -144,9 +144,20 @@ export function MiaotuMark({
       rx: 5.5,
       fill: "#2563EB",
     }),
+    React.createElement("rect", {
+      x: 5.5,
+      y: 6,
+      width: 13,
+      height: 12,
+      rx: 1.5,
+      stroke: "#FFFFFF",
+      strokeWidth: 1.7,
+    }),
     React.createElement("path", {
-      d: "M6.2 17V7H8.4L12 12.6L15.6 7H17.8V17H15.7V10.3L12.7 15H11.3L8.3 10.3V17H6.2Z",
-      fill: "#FFFFFF",
+      d: "M5.5 14H13.5V18M12 6V11M9 9.5H15",
+      stroke: "#FFFFFF",
+      strokeWidth: 1.4,
+      strokeLinecap: "round",
     }),
   );
 }

@@ -1,13 +1,8 @@
-import type {
-  MiaotuRpcApi,
-  PreviewArtifact,
-  ToolPresentationMeta,
-} from "../shared/types.ts";
+import type { PreviewArtifact, ToolPresentationMeta } from "../shared/types.ts";
 import type {
   DshClientContext,
   DshSidebarRightServiceLike,
   DshSidebarRightTabsServiceLike,
-  RawRemoteNamespace,
   SlotViewProps,
 } from "./client-types.ts";
 import { IconShieldOutlineRegular } from "@deepseek-ai/dsh-client-ui-primitives/client";
@@ -17,16 +12,17 @@ import {
   parseDshFileResourceAddress,
 } from "../shared/file-resource.ts";
 import {
-  MIAOTU_TOOL_NAMES,
+  CAD_TOOL_NAMES,
+  LEGACY_MIAOTU_TOOL_NAMES,
   PLUGIN_ID,
-  TYPERT_NAMESPACE,
 } from "../shared/types.ts";
-import { TYPERT_REMOTE, unwrapRemoteResult } from "../typert/contract.ts";
+import { TYPERT_REMOTE } from "../typert/contract.ts";
 import { FLAT_LOCALE_BUNDLES, getLocaleBundle } from "./i18n.ts";
 import {
   emitActivePreviewArtifact,
   getActivePreviewArtifact,
 } from "./preview-bus.ts";
+import { readOptionalClientService, resolveRemoteApi } from "./remote-api.ts";
 import { MiaotuResultCard } from "./result-card.tsx";
 import { MiaotuSettingsPage } from "./settings-page.tsx";
 import { MiaotuSidebarPreview } from "./sidebar-preview.tsx";
@@ -46,106 +42,6 @@ function readActiveLocale(ctx: DshClientContext): string {
     return raw.active;
   }
   return typeof navigator !== "undefined" ? navigator.language : "en";
-}
-
-function readOptionalClientService<T>(
-  ctx: DshClientContext,
-  key: string,
-): T | undefined {
-  if (typeof ctx.get === "function") {
-    try {
-      const value = ctx.get(key);
-      if (value !== undefined) return value as T;
-    } catch {
-      return undefined;
-    }
-  }
-  try {
-    if (Object.hasOwn(ctx, key)) {
-      return Reflect.get(ctx, key) as T | undefined;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
-
-function wrapVectorNamespace(raw: RawRemoteNamespace): Partial<MiaotuRpcApi> {
-  const { openVector, readVectorTiles, closeVector } = raw;
-  if (!openVector || !readVectorTiles || !closeVector) return {};
-  return {
-    openVector: async (input) => unwrapRemoteResult(await openVector(input)),
-    readVectorTiles: async (input) =>
-      unwrapRemoteResult(await readVectorTiles(input)),
-    closeVector: async (input) => unwrapRemoteResult(await closeVector(input)),
-  };
-}
-
-function wrapRemoteNamespace(raw: RawRemoteNamespace): MiaotuRpcApi {
-  return {
-    ...wrapVectorNamespace(raw),
-    async getState() {
-      return unwrapRemoteResult(await raw.getState());
-    },
-    async updateSettings(patch) {
-      return unwrapRemoteResult(await raw.updateSettings(patch));
-    },
-    async addFontDir(dir) {
-      return unwrapRemoteResult(await raw.addFontDir(dir));
-    },
-    async removeFontDir(dir) {
-      return unwrapRemoteResult(await raw.removeFontDir(dir));
-    },
-    async checkBinary() {
-      return unwrapRemoteResult(await raw.checkBinary());
-    },
-    async downloadBinary() {
-      return unwrapRemoteResult(await raw.downloadBinary());
-    },
-    async detectDesktopApp() {
-      return unwrapRemoteResult(await raw.detectDesktopApp());
-    },
-    async openInDesktop(input) {
-      return unwrapRemoteResult(await raw.openInDesktop(input));
-    },
-    async previewDrawing(input) {
-      return unwrapRemoteResult(await raw.previewDrawing(input));
-    },
-    async searchDrawing(input) {
-      return unwrapRemoteResult(await raw.searchDrawing(input));
-    },
-    async snapDrawing(input) {
-      return unwrapRemoteResult(await raw.snapDrawing(input));
-    },
-    async exportDrawingPdf(input) {
-      return unwrapRemoteResult(await raw.exportDrawingPdf(input));
-    },
-    async exportMeasurements(input) {
-      return unwrapRemoteResult(await raw.exportMeasurements(input));
-    },
-    async getLastPreview() {
-      return unwrapRemoteResult(await raw.getLastPreview());
-    },
-    async setLastPreview(artifact) {
-      return unwrapRemoteResult(await raw.setLastPreview(artifact));
-    },
-  };
-}
-
-function resolveRemoteApi(ctx: DshClientContext): MiaotuRpcApi | null {
-  const raw =
-    readOptionalClientService<RawRemoteNamespace>(
-      ctx,
-      `remote:${TYPERT_NAMESPACE}`,
-    ) ??
-    readOptionalClientService<RawRemoteNamespace>(
-      ctx,
-      `remote.${TYPERT_NAMESPACE}`,
-    ) ??
-    (ctx.remote && Object.hasOwn(ctx.remote, TYPERT_NAMESPACE)
-      ? ctx.remote.miaotu
-      : undefined);
-  return raw ? wrapRemoteNamespace(raw) : null;
 }
 
 function useActiveLocale(ctx: DshClientContext, override?: string): string {
@@ -223,6 +119,8 @@ export async function apply(
       drawing && !drawing.isRemoteHost && isCadDrawingPath(drawing.path)
         ? drawing.path
         : undefined;
+    const sessionId = props.sessionId ?? drawing?.sessionId;
+    const visible = tab?.visible ?? props.tab?.visible ?? true;
     const activeLocale = useActiveLocale(ctx, props.locale);
     const api = React.useMemo(
       () => props.api ?? resolveRemoteApi(ctx),
@@ -234,6 +132,8 @@ export async function apply(
       initialDrawingPath,
       api,
       locale: activeLocale,
+      sessionId,
+      visible,
     });
   };
 
@@ -247,6 +147,25 @@ export async function apply(
     const handlePreview = (artifact: PreviewArtifact) => {
       emitActivePreviewArtifact(artifact);
       sidebarRight?.openTab?.(PREVIEW_SIDEBAR_TAB_KIND);
+      if (props.sessionId && artifact.kind !== "pdf") {
+        void api
+          ?.syncViewerState?.({
+            sessionId: props.sessionId,
+            open: true,
+            filePath: artifact.sourceDrawing ?? artifact.filePath,
+            title: artifact.title,
+            layout: artifact.layout,
+            activeSheet: artifact.activeSheet ?? null,
+            units: artifact.units,
+            theme: artifact.theme,
+            entityCount: artifact.entityCount,
+            layerCount: artifact.layerCount,
+            sheetCount: artifact.sheets?.length,
+            hiddenLayers: artifact.hiddenLayers,
+            dimmedLayers: artifact.dimmedLayers,
+          })
+          .catch(() => {});
+      }
       void api
         ?.setLastPreview(artifact)
         .then((hydrated) => {
@@ -356,7 +275,7 @@ export async function apply(
     );
     if (typeof offSidebar === "function") disposers.push(offSidebar);
 
-    for (const toolName of MIAOTU_TOOL_NAMES) {
+    for (const toolName of [...CAD_TOOL_NAMES, ...LEGACY_MIAOTU_TOOL_NAMES]) {
       const offTool = slots.inject("tool.call.toolview", () =>
         slots.register(
           { name: "tool.call.toolview", key: toolName },

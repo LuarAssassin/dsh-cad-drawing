@@ -15,8 +15,8 @@ import {
   SKILL_RANK,
 } from "../shared/types.ts";
 
-const SKILL_DESCRIPTION =
-  "Deterministic 100% offline DWG/DXF engineering workflow: inspect risk gate, sheets, layers, text/block BOM, geometry query, f64 diff, cropped PNG microscope, vector PDF/XLSX delivery, and Miaotu desktop deep link.";
+export const SKILL_DESCRIPTION =
+  "Use when the user works with CAD drawings, DWG/DXF blueprints, or the DSH sidebar CAD viewer (图纸、CAD、看图、施工图、图层、图框、算量、审图、图纸对比、导PDF/表格). Unlocks and guides all cad_* tools for structured CAD inspection, takeoff, diff, cropped rendering, and PDF/XLSX export. Do not use cua/screenshots for CAD drawings.";
 
 const SKILL_INVOCATION = {
   modelInvocable: true,
@@ -24,12 +24,12 @@ const SKILL_INVOCATION = {
 } as const;
 
 const FALLBACK_SKILL_CONTENT = [
-  "# Miaotu CAD Engineering SOP (`miaotu-cad`)",
+  "# CAD Drawing Engineering Workflow (`cad-drawing`)",
   "",
-  "1. Always run `miaotu_inspect` first to check units, missing Xrefs, missing fonts, and truncation.",
-  "2. Extract deterministic facts with `miaotu_sheets`, `miaotu_layers`, `miaotu_blocks`, `miaotu_search`, `miaotu_query`, and `miaotu_diff`.",
-  "3. Use `miaotu_render` cropped to a sheet, bbox, or handle with `read_image` only for local visual confirmation; never eyeball counts or dimensions.",
-  "4. Deliver verifiable artifacts via `miaotu_export_pdf`, `miaotu_export_table`, or `miaotu_open`. Never upload drawings externally.",
+  "1. Check the active CAD runtime context or call `cad_viewer` (`{}`) to see what drawing the user currently has open in the DSH right-sidebar viewer. Never use `cua` / desktop screenshots for CAD drawings.",
+  "2. Always run `cad_inspect` first (omit `file` to target the active sidebar drawing) to verify units, layouts, missing Xrefs, missing fonts, and truncation.",
+  "3. Extract exact engineering facts with `cad_sheets`, `cad_layers`, `cad_blocks`, `cad_search`, `cad_query`, and `cad_diff`. Never guess counts, lengths, or areas by eyeballing an image.",
+  "4. Use `cad_render` cropped to a sheet, bbox, or handle with `read_image` only for local visual confirmation, and deliver verifiable files via `cad_export_pdf`, `cad_export_table`, or `cad_open_desktop`.",
 ].join("\n");
 
 function resolveBuiltinSkillLocation(): {

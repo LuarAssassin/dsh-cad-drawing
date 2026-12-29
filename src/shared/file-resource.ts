@@ -3,6 +3,7 @@ import type { Bounds } from "./cli-types.ts";
 export function parseDshFileResourceAddress(address: string): {
   path: string;
   isRemoteHost: boolean;
+  sessionId?: string;
 } | null {
   const match =
     /^dsh-resource:\/\/file\/(absolute|session\/([^/?#]+))\/([^?#]+)(?:\?([^#]*))?(?:#.*)?$/.exec(
@@ -10,7 +11,7 @@ export function parseDshFileResourceAddress(address: string): {
     );
   if (!match?.[3]) return null;
   try {
-    if (match[2]) decodeURIComponent(match[2]);
+    const sessionId = match[2] ? decodeURIComponent(match[2]) : undefined;
     const raw = match[3];
     let path = decodeURIComponent(raw).replaceAll("\\", "/");
     if (!path || path.includes("\0") || /^\/+$/u.test(path)) return null;
@@ -30,7 +31,11 @@ export function parseDshFileResourceAddress(address: string): {
         decodeURIComponent(value.join("=")).length > 0
       );
     });
-    return { path, isRemoteHost };
+    return {
+      path,
+      isRemoteHost,
+      ...(sessionId ? { sessionId } : {}),
+    };
   } catch {
     return null;
   }

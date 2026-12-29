@@ -81,7 +81,7 @@ async function capture(page, name, keepPointer = false) {
 
 async function settings(page) {
   await page.getByRole("button", { name: "插件", exact: true }).click();
-  await page.getByRole("button", { name: "秒图 CAD", exact: true }).click();
+  await page.getByRole("button", { name: "CAD 图纸", exact: true }).click();
   await page.getByText("v1.0.8", { exact: true }).waitFor();
   await page
     .getByTestId("miaotu-binary-state")
@@ -93,12 +93,16 @@ async function settings(page) {
       (mode) => document.documentElement.style.colorScheme === mode,
       theme,
     );
+    await capture(page, `settings-${theme}`);
+    await page.getByTestId("miaotu-engine-info-btn").click();
     const metrics = await page
       .getByTestId("miaotu-engine-metrics")
       .evaluate((el) => {
         const css = getComputedStyle(el);
         return { background: css.backgroundColor, border: css.borderTopColor };
       });
+    await page.getByTestId("miaotu-engine-info-btn").click();
+    await page.getByTestId("miaotu-engine-advanced-btn").click();
     for (const [field, action] of [
       ["custom-path-input", "save-path-btn"],
       ["font-input", "add-font-btn"],
@@ -110,8 +114,8 @@ async function settings(page) {
           b.x > a.x + a.width,
       );
     }
+    await page.getByTestId("miaotu-engine-advanced-btn").click();
     report.settings[theme] = metrics;
-    await capture(page, `settings-${theme}`);
   }
   assert.notEqual(
     report.settings.light.background,

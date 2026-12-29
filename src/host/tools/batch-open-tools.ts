@@ -2,6 +2,7 @@ import type { CliBatchResult } from "../../shared/cli-types.ts";
 import type {
   DshPluginContext,
   DshToolDefinition,
+  DshToolExecuteContext,
   OpenDesktopResult,
   PluginSettingsState,
 } from "../../shared/types.ts";
@@ -9,24 +10,29 @@ import type { CliRunner } from "../cli-runner.ts";
 import type { DesktopAppManager } from "../desktop-app.ts";
 import { readCtxService } from "../../shared/types.ts";
 import {
+  BatchOutputSchema,
+  OpenDesktopOutputSchema,
+} from "./output-schemas-deliver.ts";
+import {
   buildPresentationMeta,
   makeTextBlock,
   shortFileName,
 } from "./presentation.ts";
+import { renderBatchOutput, renderOpenDesktopOutput } from "./render-output.ts";
 import {
   BatchInputZod,
   BatchParamsSchema,
-  CanonicalObjectOutputSchema,
   OpenInputZod,
   OpenParamsSchema,
 } from "./schemas-deliver.ts";
-import { parseToolInput } from "./schemas-read.ts";
+import { parseToolInput, resolveDrawingFileInput } from "./schemas-read.ts";
 
 export interface BatchOpenToolsDeps {
   ctx?: DshPluginContext;
   cliRunner: CliRunner;
   desktopAppManager: DesktopAppManager;
   getSettings: () => PluginSettingsState;
+  resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null;
 }
 
 interface BackgroundBatchResult {
@@ -69,30 +75,28 @@ function isBackgroundBatchResult(
 export function createBatchOpenTools(
   deps: BatchOpenToolsDeps,
 ): DshToolDefinition[] {
-  const { ctx, cliRunner, desktopAppManager, getSettings } = deps;
+  const { ctx, cliRunner, desktopAppManager, getSettings, resolveActiveFile } =
+    deps;
 
   const batchTool: DshToolDefinition = {
-    name: "miaotu_batch",
+    name: "cad_batch",
     description:
-      "Process directories or multiple CAD drawings read-only (inspect, search, sheets, or export-pdf) with per-file error isolation and optional DSH background job tracking.",
+      "Batch-process directories or multiple DWG/DXF CAD drawings read-only (inspect, search, sheets, or export-pdf) with per-file error isolation and optional DSH background job tracking.",
     parameters: BatchParamsSchema,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: BatchOutputSchema,
       render(_args, value) {
         if (isBackgroundBatchResult(value)) {
           return makeTextBlock(
-            `Started background miaotu batch job ${value.jobId} (${value.action} on ${value.targets.length} target(s)).`,
+            `Started background CAD batch job ${value.jobId} (${value.action} on ${value.targets.length} target(s)). Use job_output to read results.`,
           );
         }
-        const res = value as CliBatchResult;
-        return makeTextBlock(
-          `Batch ${res.action}: ${res.succeeded}/${res.total_files} succeeded, ${res.failed} failed (${res.elapsed_ms}ms)`,
-        );
+        return renderBatchOutput(value as CliBatchResult);
       },
       presentationMeta(_args, value) {
         if (isBackgroundBatchResult(value)) {
           return buildPresentationMeta({
-            tool: "miaotu_batch",
+            tool: "cad_batch",
             title: `Batch ${value.action}`,
             kpiLine: `Background job ${value.jobId} · ${value.targets.length} targets`,
             details: [
@@ -103,7 +107,7 @@ export function createBatchOpenTools(
         }
         const res = value as CliBatchResult;
         return buildPresentationMeta({
-          tool: "miaotu_batch",
+          tool: "cad_batch",
           title: `Batch ${res.action}`,
           kpiLine: `${res.succeeded}/${res.total_files} ok · ${res.failed} failed`,
           elapsedMs: res.elapsed_ms,
@@ -137,8 +141,8 @@ export function createBatchOpenTools(
       const jobsSvc = readCtxService(ctx, "jobs");
       if (input.runInBackground && typeof jobsSvc?.start === "function") {
         const started = jobsSvc.start({
-          kind: "miaotu-batch",
-          label: `miaotu batch ${input.action} (${input.targets.length})`,
+          kind: "cad-batch",
+          label: `cad batch ${input.action} (${input.targets.length})`,
           owner: exec?.agent,
           run(handle) {
             const jobController = new AbortController();
@@ -189,36 +193,32 @@ export function createBatchOpenTools(
   };
 
   const openTool: DshToolDefinition = {
-    name: "miaotu_open",
+    name: "cad_open_desktop",
     description:
-      "Open a local drawing directly in the native Miaotu desktop CAD viewer via validated miaotu://open deep link, optionally centering on a layout, sheet, or hex entity handle.",
+      "Launch a local DWG/DXF drawing in the external desktop CAD companion app (miaotu://open), optionally centered on a layout, sheet, or entity handle (omit 'file' to target the active sidebar drawing). To view or check drawings inside DSH's built-in right sidebar, use cad_viewer instead.",
     parameters: OpenParamsSchema,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: OpenDesktopOutputSchema,
       render(_args, value) {
-        const res = value as OpenDesktopResult;
-        if (!res.installed) {
-          return makeTextBlock(
-            `Miaotu desktop app is not installed. Install via ${res.installUrl} (deep link prepared: ${res.uri}).`,
-          );
-        }
-        return makeTextBlock(`${res.message} (${res.uri})`);
+        return renderOpenDesktopOutput(value as OpenDesktopResult);
       },
       presentationMeta(args, value) {
         const input = args as {
           path?: string;
+          file?: string;
           layout?: string;
           sheet?: number;
           handle?: string;
         };
-        const res = value as OpenDesktopResult;
+        const res = value as OpenDesktopResult & { source_path?: string };
+        const sourcePath = res.source_path ?? input.path ?? input.file;
         return buildPresentationMeta({
-          tool: "miaotu_open",
-          title: `Open ${shortFileName(input.path ?? "Drawing")}`,
+          tool: "cad_open_desktop",
+          title: `Open ${shortFileName(sourcePath ?? "Drawing")}`,
           kpiLine: res.installed
-            ? `Launched in Miaotu · ${input.handle ? `handle ${input.handle}` : "ready"}`
-            : `Desktop app not installed · see ${res.installUrl}`,
-          sourcePath: input.path,
+            ? `Launched in Desktop CAD · ${input.handle ? `handle ${input.handle}` : "ready"}`
+            : `Desktop CAD app not installed · see ${res.installUrl}`,
+          sourcePath,
           layout: input.layout,
           sheet: input.sheet,
           handle: input.handle,
@@ -232,9 +232,20 @@ export function createBatchOpenTools(
         });
       },
     },
-    async execute(rawInput) {
+    async execute(rawInput, exec) {
       const input = parseToolInput(OpenInputZod, rawInput);
-      return desktopAppManager.open(input);
+      const targetPath = resolveDrawingFileInput(
+        input.file ?? input.path,
+        resolveActiveFile,
+        exec,
+      );
+      const res = await desktopAppManager.open({
+        path: targetPath,
+        layout: input.layout,
+        sheet: input.sheet,
+        handle: input.handle,
+      });
+      return { ...res, source_path: targetPath };
     },
   };
 

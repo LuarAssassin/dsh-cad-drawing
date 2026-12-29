@@ -1,8 +1,8 @@
-# 秒图 Miaotu CAD (`dsh-miaotu`)
+# CAD 图纸 / CAD Drawings (`dsh-miaotu`)
 
-免 AutoCAD、免 ODA、免 Python 的 [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) 离线工程图纸插件。底层由纯本地 Rust 无头引擎 `miaotu-cli` 驱动，**图纸 0 字节离开本机**，MIT 开源。
+免 AutoCAD、免 ODA、免 Python 的 [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) CAD 工程图纸插件。在 DSH 右侧栏直接看图、算量、批注与导出矢量 PDF/Excel，同时让 AI **实时感知右侧栏打开的图纸**，并按需渐进加载 13 个 `cad_*` 确定性读图工具与 `cad-drawing` Skill；底层由本地 Rust 引擎 `miaotu-cli` 驱动，**图纸本机解析、不上传原图**，MIT 开源。
 
-![秒图 CAD 插件功能预览](docs/preview.zh.svg)
+![CAD 图纸插件功能预览](docs/preview.zh.svg)
 
 ## 安装
 
@@ -23,26 +23,26 @@ dsh plugin --profile web add dsh-miaotu
 
 完整安装说明与自动追踪清单托管在 `https://miaotu.x3yun.com/DSH.md` 与 `https://miaotu.x3yun.com/releases/dsh-latest.json`（国内主线直下 + GitHub Release 备援）。
 
-### 离线 / 手动安装包（GitHub Releases）
+### 内网 / 手动安装包（GitHub Releases）
 
-内网或离线环境可在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载对应版本 `dsh-miaotu-<version>.tgz`，在桌面端 **插件 → 添加插件** 选择压缩包，或执行：
+内网或手动安装环境可在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载对应版本 `dsh-miaotu-<version>.tgz`，在桌面端 **插件 → 添加插件** 选择压缩包，或执行：
 
 ```bash
 dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.8/dsh-miaotu-1.0.8.tgz
 ```
 
-安装完成后自动注册 **12 个 `miaotu_*` 离线工具**、内置 **`miaotu-cad` Skill** 及原生设置页。首次调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 强校验**；缓存就绪后所有读图、比对、算量与出图 **100% 本地离线执行**。
+安装完成后自动注册 **`cad_*` 确定性工具集（渐进式披露：默认常驻 `cad_viewer` + `cad_inspect`，打开图纸或调用后自动解锁全部 13 个工具）**、内置 **`cad-drawing` Skill**、系统提示词路由与会话级右侧栏图纸实时状态感知（`plugin:cad-drawing` + `cad:active-drawing`）、右侧栏看图器及原生设置页。首次打开图纸或调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 校验**；缓存就绪后所有读图、比对、算量与出图全部在本机执行，不上传原图。
 
 - 当前预编译二进制覆盖：**macOS Apple Silicon (`darwin-arm64`)**、**macOS Intel (`darwin-x64`)**、**Windows x64 (`win32-x64`)**、**Linux x64 (`linux-x64`)**、**Linux ARM64 (`linux-arm64`)**（Linux 要求 `glibc >= 2.28`）。
-- 其他架构或离线内网环境：在插件设置页填写自定义 `miaotu-cli` 路径，或设置环境变量 `MIAOTU_CLI_BIN`。
+- 其他架构或内网环境：在插件设置页 **解析引擎 → 高级** 中填写自定义 `miaotu-cli` 路径，或设置环境变量 `MIAOTU_CLI_BIN`。
 
-默认下载的 `1.0.5` 离线引擎内置常驻 `serve` 会话、二进制矢量瓦片流（支持侧栏 WebGL2 60 fps 零缓冲看图）与 BVH 对象捕捉；若自定义指向旧版 `1.0.1` 引擎，自动无缝回退至单次渲染与自由取点模式。
+默认下载的 `1.0.5` 本地引擎内置常驻 `serve` 会话、二进制矢量瓦片流（支持侧栏 WebGL2 60 fps 零缓冲看图）与 BVH 对象捕捉；若自定义指向旧版 `1.0.1` 引擎，自动无缝回退至单次渲染与自由取点模式。
 
 ## 在 DSH 右侧栏直接看图
 
-点击 DSH 文件树里的本机 `.dwg` 或 `.dxf`，即可在右侧栏打开交互式看图器。也可以从右侧栏新标签页选择 **秒图 CAD 看图**，粘贴本机图纸路径。支持 `.ncad` 和微信的 `.dwg..octet-stream` 后缀，不接管远程主机文件。
+点击 DSH 文件树里的本机 `.dwg` 或 `.dxf`，即可在右侧栏打开交互式看图器。也可以从右侧栏新标签页选择 **CAD 看图**，粘贴本机图纸路径。支持 `.ncad` 和微信的 `.dwg..octet-stream` 后缀，不接管远程主机文件。右侧栏打开的图纸路径、布局、图框、隐藏图层与当前可见视口坐标会实时同步到会话上下文，AI 可直接围绕当前打开的图纸回答与计算，不会误调桌面截屏。
 
-- 滚轮以光标为中心缩放，按住左键拖动平移，双击适应窗口。**1:1** 按原始像素显示。
+- 滚轮以光标为中心缩放，按住左键拖动平移，双击适应窗口。
 - 配合支持矢量瓦片的 `miaotu-cli`，看图器在浏览器内用 WebGL2 直接绘制矢量线段，先显示粗略层级、再按需加载细节，缩放、平移、切换主题和图层都不再请求宿主渲染。旧版 CLI、不支持 WebGL2 的环境与差异图自动使用 PNG 看图器。
 - 切换 **暗蓝图 / 素纸面**，按编号或图名选择图框。用 **找字** 输入房间名或设备编号，在结果列表点选或按上一处、下一处，视图会切换到对应图框并高亮文字。
 - **图层** 按实体数排列全部图层。筛选后将原图中可见的图层设为显、灰或隐，再点 **应用**。选择 **恢复全部** 可撤销所有图层覆盖。
@@ -68,35 +68,36 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases
 | **机械 / 钣金 / 模具**     | 批量提零件包络尺寸、材质与公差；找 0.5 mm 孔位微调；出黑白工艺卡 PDF      | 批量提取外轮廓尺寸与属性成表；零容差 `f64` Diff 揪出微调；隐藏无关层出 0 位图黑白 PDF      | `inspect` + `query` + `blocks` + `diff` + `export_pdf` + `batch`       |
 | **甲方 / 监理 / 项目经理** | 直开微信 `.dwg..octet-stream` 新版合图；会前 10 分钟出变更纪要并投屏精看  | 魔数嗅探直开畸形后缀，自动出红蓝差异图与批注 PDF，一键 `miaotu_open` 拉起秒图桌面端高亮    | `inspect` + `diff` + `render` + `export_pdf` + `open`                  |
 
-## 12 个确定性工具（支持 PTC 模式，禁止看图口算）
+## 13 个 `cad_*` 确定性工具（渐进式披露 + 完整结构化输出，禁止看图口算）
 
-所有数量、尺寸、坐标、图层、块属性与双图 Diff 全部由 Rust 引擎确定性输出规范 JSON，渲染 PNG 仅作视觉模型局部复核（`read_image`）：
+所有数量、尺寸、坐标、图层、块属性与双图 Diff 全部由 Rust 引擎确定性输出结构化明细（无论 `standard` 原生工具模式还是 `ptc` 代码模式均完整可读），渲染 PNG 仅作视觉局部复核（`read_image`）：
 
-| 工具                  | 职责                                                                                     | 关键产出                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `miaotu_inspect`      | 魔数嗅探（含微信异常后缀）、版本/单位/布局/实体体检与诊断                                | 体检 JSON + 缺失 Xref / 缺字体 / 截断预警                  |
-| `miaotu_sheets`       | 自动识别多图框目录、标题栏候选图名与宽高比                                               | 图框列表 JSON                                              |
-| `miaotu_layers`       | 按图层导出可见性、颜色、实体数与精确线段总长 / 闭合面积                                  | 图层与管线长度 JSON                                        |
-| `miaotu_search`       | 全文子串/正则搜索（含中文 SHX 与 GB/T 50105 钢筋符号）                                   | 句柄、图层、世界坐标与分页命中 JSON                        |
-| `miaotu_blocks`       | 块定义、频次与 `INSERT` / `ATTRIB` 图签、门窗与设备属性提取                              | 块统计与实例明细 JSON                                      |
-| `miaotu_query`        | 按句柄 / 世界 bbox / 图层 / 实体类型执行精确 `f64` 空间查询                              | 精确长度、闭合面积、包络尺寸与邻近文字                     |
-| `miaotu_diff`         | 双版图纸 `f64` 几何比对、图框对齐、变更热点聚类与红蓝图                                  | 新增/删除统计、热点 bbox 与红蓝差异 PNG                    |
-| `miaotu_render`       | 按整图 / 图框 / bbox / 句柄裁剪离屏高清 PNG，支持图层开关灰显                            | 本地 PNG 路径与视口世界坐标                                |
-| `miaotu_export_pdf`   | 导出真矢量 PDF（整图 / 图框分页 / 视口、纸面 / 黑白 / 原色、支持红云线批注）             | 本地矢量 PDF（`raster_images: 0`）                         |
-| `miaotu_export_table` | 导出明细 + 分类汇总双表 `.xlsx` 或防公式注入 UTF-8 BOM `.csv`                            | 本地表格路径与汇总统计                                     |
-| `miaotu_batch`        | 多图目录并发只读批处理（`inspect/search/sheets/export-pdf`），支持 `ctx.jobs` 后台与取消 | 后台 Job ID 或单文件隔离汇总 JSON                          |
-| `miaotu_open`         | 经 `miaotu://open?...` 单实例唤起本机秒图桌面端居中高亮目标句柄/图框                     | 拉起状态（未装返回 `https://miaotu.x3yun.com/INSTALL.md`） |
+| 工具               | 职责                                                                                     | 关键产出                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `cad_viewer`       | 读取或在 DSH 右侧栏内置看图器中打开/聚焦图纸（常驻入口，自动解锁完整工具集）             | 当前打开图纸状态、布局/图框/视口与侧栏预览                 |
+| `cad_inspect`      | 格式嗅探（含微信异常后缀）、版本/单位/布局/实体体检与诊断（常驻入口，可省略 `file`）     | 体检明细 + 缺失 Xref / 缺字体 / 截断预警                   |
+| `cad_sheets`       | 自动识别多图框目录、标题栏候选图名与边界坐标                                             | 图框明细列表                                               |
+| `cad_layers`       | 按图层导出可见性、实体数与精确线段总长 / 闭合面积                                        | 全量图层与管线长度统计                                     |
+| `cad_search`       | 全文子串/正则搜索（含中文 SHX 与 GB/T 50105 钢筋符号）                                   | 句柄、图层、世界坐标与分页命中明细                         |
+| `cad_blocks`       | 块定义、频次与图签、门窗与设备属性提取                                                   | 块统计与实例属性明细                                       |
+| `cad_query`        | 按句柄 / 世界 bbox / 图层 / 实体类型执行精确空间几何查询                                 | 精确长度、闭合面积、包络尺寸与邻近文字                     |
+| `cad_diff`         | 双版图纸几何比对、图框对齐、变更热点聚类与红蓝差异图                                     | 新增/删除统计、热点 bbox 与红蓝差异 PNG                    |
+| `cad_render`       | 按整图 / 图框 / bbox / 句柄裁剪高清 PNG（`out` 可省自动缓存），支持图层开关灰显          | 本地 PNG 完整路径与视口世界坐标                            |
+| `cad_export_pdf`   | 导出真矢量 PDF（整图 / 图框分页 / 视口、纸面 / 黑白 / 原色、支持红云线批注）             | 本地矢量 PDF（`raster_images: 0`）                         |
+| `cad_export_table` | 导出明细 + 分类汇总双表 `.xlsx` 或 `.csv`                                                | 本地表格完整路径与分类汇总统计                             |
+| `cad_batch`        | 多图目录并发只读批处理（`inspect/search/sheets/export-pdf`），支持 `ctx.jobs` 后台与取消 | 后台 Job ID 或逐文件隔离汇总结果                           |
+| `cad_open_desktop` | 经 `miaotu://open?...` 唤起外部桌面看图器居中高亮目标句柄/图框                           | 拉起状态（未装返回 `https://miaotu.x3yun.com/INSTALL.md`） |
 
 ## 实测基线与坦诚边界
 
 2026-12-28 实测（所有数据均在本地真实工程 DWG 语料上跑出，不附第三方原图）：
 
-- **插件安装体积与速度**：`dsh-miaotu-1.0.8.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册全部 12 个 `miaotu_*` 工具、`miaotu-cad` Skill 与 Typert Host RPC。
+- **插件安装体积与速度**：`dsh-miaotu-1.0.8.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册 `cad_*` 渐进式工具集、`cad-drawing` Skill、`systemPrompt` 路由与状态上下文及 Typert Host RPC。
 - **真实图纸性能**：Apple M4 上 `78,528` 实体 / `1,129,869` 线段电气图 `inspect` **226.6 ms**（自动报出 3 个缺失 Xref、提取 303 处块参照与图签属性）；10 张机械图 `batch inspect` **176.6 ms**；机械双图 `diff` + 红蓝渲染 **174.5 ms**；Windows x64 `inspect` **135.4 ms**；导出 PDF 实测 `0` 个整页光栅位图。
 - **人机边界与限制**：
   - **原图只读**：不提供 DWG 二进制回写（避免破坏甲方原图与天正对象），交付走真矢量 PDF 与 Excel。
   - **天正与外参**：依赖可用代理图形（ProxyGraphics）；无代理图形的天正自定义实体可能不完整显示；缺失 Xref 会在工具摘要与结果卡顶部显式预警。
-  - **桌面深链联动**：`miaotu_open` 需本机已装秒图桌面端（见 `https://miaotu.x3yun.com`），未安装不影响其他 11 个离线工具正常使用。
+  - **桌面深链联动**：`cad_open_desktop` 需本机已装外部桌面看图器（见 `https://miaotu.x3yun.com`），未安装不影响右侧栏看图器与其他 12 个工具正常使用。
 
 ## 为什么升级不易崩
 
@@ -119,13 +120,13 @@ bun run check:pack  # npm pack 解包校验全部入口、白名单与 640x360 �
 
 ## English
 
-**`dsh-miaotu`** is an MIT-licensed, 100% offline DWG/DXF engineering plugin for [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness), backed by the standalone Rust engine `miaotu-cli` (no AutoCAD, no ODA, no Python, zero drawing uploads).
+**`dsh-miaotu` (CAD Drawings)** is an MIT-licensed DWG/DXF CAD plugin for [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) powered locally by the Rust engine `miaotu-cli` — view drawings directly in DSH's right sidebar without AutoCAD, sync your open drawing live to the session context, and give AI 13 deterministic `cad_*` tools while keeping source drawings strictly local.
 
-- **Install (Recommended)**: `dsh plugin --profile web add dsh-miaotu` (or enter `dsh-miaotu` in DeepSeek Harness **Plugins → Add Plugin** for built-in update checks and one-click upgrades; offline `.tgz` tarballs remain on [GitHub Releases](https://github.com/LuarAssassin/dsh-miaotu/releases)).
+- **Install (Recommended)**: `dsh plugin --profile web add dsh-miaotu` (or enter `dsh-miaotu` in DeepSeek Harness **Plugins → Add Plugin** for built-in update checks and one-click upgrades; manual `.tgz` tarballs remain on [GitHub Releases](https://github.com/LuarAssassin/dsh-miaotu/releases)).
 - **Interactive sidebar viewer** — Click a local `.dwg` or `.dxf` in the DSH file tree, or paste a local path into the Miaotu CAD Viewer tab. Zoom around the pointer, drag to pan, double-click to fit, switch sheets and themes, or filter layers. With a vector-capable CLI the sidebar draws the drawing natively with WebGL2 from uncompressed binary tiles, so zoom, pan, theme and layer changes need no host render; otherwise the viewport sharpens automatically after zooming or panning. Theme and layer changes preserve the camera. Fit restores the base instantly.
 - **Find and measure** — Search drawing text and step between highlighted matches across sheets. Show, dim or hide individual layers. Click to measure distance, polyline length or area and save categorized records as XLSX or CSV. The default `1.0.5` resident CLI supports WebGL2 vector tiles plus endpoint, midpoint, intersection and nearest-point snaps (older `1.0.1` binaries gracefully fall back to raster refinement and free placement).
 - **Markup and delivery** — Drag clouds and arrows or type a note and click to place it. Shift-drag pans while drawing. Esc exits the tool. Export the current view, sheets or the entire drawing as a vector PDF with the selected layers and marks. The host saves exports under `<dshHome>/exports/miaotu/` and offers a path to copy. Files up to 12 MiB also download in the browser. Export before closing the drawing to keep your work.
-- **12 deterministic tools**: `miaotu_inspect`, `miaotu_sheets`, `miaotu_layers`, `miaotu_search`, `miaotu_blocks` (`INSERT`/`ATTRIB`), `miaotu_query` (f64 spatial geometry), `miaotu_diff` (f64 geometry diff + red/blue hotspots), `miaotu_render` (cropped PNG for `read_image`), `miaotu_export_pdf` (true vector, 0 raster images, optional redline markups), `miaotu_export_table` (`.xlsx`/`.csv`), `miaotu_batch`, and `miaotu_open` (`miaotu://` native desktop handoff).
+- **13 deterministic `cad_*` tools (progressive disclosure)**: always-on `cad_viewer` and `cad_inspect` unlock `cad_sheets`, `cad_layers`, `cad_search`, `cad_blocks`, `cad_query`, `cad_diff`, `cad_render`, `cad_export_pdf`, `cad_export_table`, `cad_batch`, and `cad_open_desktop` automatically when a drawing opens or `cad-drawing` loads.
 - **Prebuilt binaries**: macOS Apple Silicon (`darwin-arm64`), macOS Intel (`darwin-x64`), Windows x64 (`win32-x64`), Linux x64 (`linux-x64`), and Linux ARM64 (`linux-arm64`, `glibc >= 2.28`), SHA-256 verified on bootstrap; zero `@deepseek-ai/*` runtime or peer dependencies.
 
 ## License

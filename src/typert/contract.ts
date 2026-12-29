@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PLUGIN_ID, TYPERT_NAMESPACE } from "../shared/types.ts";
 
 import {
+  ActiveViewerStateSchema,
   BboxSchema,
   BoundsSchema,
   PdfColorModeSchema,
@@ -11,8 +12,10 @@ import {
   SearchResult,
   SnapInput,
   SnapResult,
+  SyncViewerStateInputSchema,
   TableInput,
   TableResult,
+  ViewerSessionQuerySchema,
   viewFields,
 } from "./schemas.ts";
 import {
@@ -148,6 +151,7 @@ export const PluginStateSnapshotSchema = z.strictObject({
   binary: BinaryStatusSchema,
   desktopApp: DesktopAppStatusSchema,
   lastPreview: PreviewArtifactSchema.nullable(),
+  activeViewer: ActiveViewerStateSchema.nullable().optional(),
 });
 
 export const OpenDesktopInputSchema = z.strictObject({
@@ -317,6 +321,22 @@ export const TYPERT_INVOCATIONS: readonly TypertInvocationDescriptor[] =
       "setLastPreview",
       [{ name: "artifact", schema: PreviewArtifactSchema.nullable() }],
       PreviewArtifactSchema.nullable(),
+    ),
+    defineDirectInvocation(
+      "getViewerState",
+      [
+        {
+          name: "input",
+          schema: ViewerSessionQuerySchema,
+          acceptsUndefined: true,
+        },
+      ],
+      ActiveViewerStateSchema.nullable(),
+    ),
+    defineDirectInvocation(
+      "syncViewerState",
+      [{ name: "input", schema: SyncViewerStateInputSchema }],
+      ActiveViewerStateSchema.nullable(),
     ),
   ]);
 

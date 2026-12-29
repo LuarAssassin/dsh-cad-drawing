@@ -17,7 +17,11 @@ export function SidebarMarkup({
       title={l.markup}
       t={t}
       onClose={onClose}
-      extra={<span data-testid="miaotu-mark-count">{marks.length}</span>}
+      extra={
+        marks.length > 0 ? (
+          <span data-testid="miaotu-mark-count">{marks.length}</span>
+        ) : undefined
+      }
     >
       <Segments
         label={l.markup}
@@ -39,27 +43,29 @@ export function SidebarMarkup({
       ) : (
         <span className="mt-secondary">{l.dragHint}</span>
       )}
-      <div className="mt-line">
-        <button
-          type="button"
-          className="mt-grow"
-          disabled={!marks.length}
-          onClick={() => setMarks(marks.slice(0, -1))}
-        >
-          {l.undo}
-        </button>
-        <button
-          type="button"
-          className="mt-grow"
-          disabled={!marks.length}
-          onClick={() => setMarks([])}
-        >
-          {l.clear}
-        </button>
-      </div>
-      <button type="button" className="mt-primary" onClick={onExport}>
-        {l.markedPdf}
-      </button>
+      {marks.length > 0 ? (
+        <>
+          <div className="mt-line">
+            <button
+              type="button"
+              className="mt-grow"
+              onClick={() => setMarks(marks.slice(0, -1))}
+            >
+              {l.undo}
+            </button>
+            <button
+              type="button"
+              className="mt-grow"
+              onClick={() => setMarks([])}
+            >
+              {l.clear}
+            </button>
+          </div>
+          <button type="button" className="mt-primary" onClick={onExport}>
+            {l.markedPdf}
+          </button>
+        </>
+      ) : null}
     </Drawer>
   );
 }

@@ -134,3 +134,38 @@ export const TableResult = z.strictObject({
   ),
   fileBase64: z.string().optional(),
 });
+
+const viewerSharedFields = {
+  sessionId: z.string().min(1).optional(),
+  open: z.boolean(),
+  title: z.string().optional(),
+  layout: z.string().optional(),
+  activeSheet: z.int().nonnegative().nullable().optional(),
+  sheetTitle: z.string().nullable().optional(),
+  units: z.string().optional(),
+  theme: z.enum(["dark", "light"]).optional(),
+  entityCount: z.number().optional(),
+  layerCount: z.number().optional(),
+  sheetCount: z.number().optional(),
+  hiddenLayers: names,
+  dimmedLayers: names,
+  visibleBbox: BboxSchema.nullable().optional(),
+  marksCount: z.int().nonnegative().optional(),
+};
+
+export const ActiveViewerStateSchema = z.strictObject({
+  ...viewerSharedFields,
+  filePath: z.string().nullable(),
+  updatedAt: z.string(),
+});
+
+export const SyncViewerStateInputSchema = z.strictObject({
+  ...viewerSharedFields,
+  filePath: z.string().nullable().optional(),
+});
+
+export const ViewerSessionQuerySchema = z
+  .strictObject({
+    sessionId: z.string().min(1).optional(),
+  })
+  .optional();

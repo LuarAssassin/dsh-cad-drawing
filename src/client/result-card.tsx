@@ -2,7 +2,6 @@ import type { PreviewArtifact, ToolPresentationMeta } from "../shared/types.ts";
 import {
   Button,
   IconLinkOutlineRegular,
-  Tag,
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import { getLocaleBundle } from "./i18n.ts";
@@ -92,20 +91,6 @@ export function MiaotuResultCard({
           >
             {meta.title}
           </span>
-          <span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
-            <Tag tone="info">{t.card.offlineTag}</Tag>
-          </span>
-          {meta.elapsedMs !== undefined ? (
-            <span
-              style={{
-                ...sharedStyles.monoValue,
-                opacity: 0.72,
-                flexShrink: 0,
-              }}
-            >
-              {meta.elapsedMs}ms
-            </span>
-          ) : null}
         </div>
         {meta.details.length > 0 ? (
           <Button

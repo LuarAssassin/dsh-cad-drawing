@@ -1,43 +1,45 @@
-![Miaotu CAD plugin preview](preview.svg)
+![CAD Drawings plugin preview](preview.svg)
 
-MIT-licensed, 100% offline DWG/DXF engineering plugin for DeepSeek Harness (`dsh`), powered by the standalone local Rust engine `miaotu-cli` — **no AutoCAD, no ODA, no Python, and zero drawing bytes uploaded**.
+View DWG/DXF engineering drawings right inside DeepSeek Harness's right sidebar without AutoCAD, and let AI automatically detect your open drawing to inspect sheets, search text, count quantities, compare revisions, and export vector PDF and Excel files. Drawings are parsed locally on your machine and kept strictly read-only.
 
-## Key Capabilities
+## What You Can Do
 
-### 1. Interactive Right-Sidebar WebGL2 CAD Viewer
+### 1. View, Measure & Export in the Right Sidebar — Live AI Awareness
 
-Click any local `.dwg`, `.dxf`, `.ncad`, or WeChat `.dwg..octet-stream` drawing in the DSH file tree to inspect it directly in the right sidebar, or open the standalone **CAD Preview** tab and enter a local path.
+Click any local `.dwg`, `.dxf`, `.ncad`, or `.dwg..octet-stream` file in the file tree to open it directly in the right sidebar, or open the **CAD Viewer** tab and enter a local path.
 
-- **60 fps Binary Vector Tiles**: Paired with the default `miaotu-cli` `v1.0.5` resident session, the viewer renders uncompressed binary vector tiles directly in WebGL2. Pointer-anchored wheel zoom (up to `10,000×`), drag panning, **Blueprint / Paper** theme switching, and Show/Dim/Hide layer overrides update on the GPU without re-rendering on the host. Environments without WebGL2 and two-drawing diff views automatically use on-demand raster refinement (up to `2,048×`).
-- **Sheet Navigation, Text Search & Layer Filtering**: Jump across detected sheets by number or title, search text strings across sheets with animated camera focus, and filter or override individual layer visibility by entity count.
-- **BVH Snapping Measurement & Redline Vector PDF Delivery**: Measure point-to-point distance, polyline length, and polygon area with endpoint, midpoint, intersection, and nearest-point BVH snaps, then export categorized takeoffs to `.xlsx` or `.csv`. Draw redline clouds, arrows, and text notes on the canvas and export the current view, individual sheets, or the entire drawing to a `0`-raster true-vector PDF under `<dshHome>/exports/miaotu/` without modifying the source drawing.
+- **Live Open-Drawing Awareness**: Whenever a drawing is open in the right sidebar, its path, active layout, sheet, hidden layers, and visible viewport bounds sync automatically to the session runtime context—so you can ask _"Can you see the drawing I opened?"_ or _"Sum pipe lengths on this drawing"_ without pasting file paths.
+- **Smooth Drawing Navigation**: Pointer-anchored wheel zoom (up to `10,000×`), drag panning, double-click to fit, instant **Blueprint / Paper** theme switching, and multi-sheet navigation.
+- **Cross-Sheet Search & Layer Controls**: Search text across sheets with animated focus highlighting; filter layers by name and set any layer to Show, Dim, or Hide.
+- **Snapping Measurements & Marked Vector PDF**: Measure point-to-point distance, polyline length, and polygon area with endpoint, midpoint, intersection, and nearest-point snaps, then export categorized totals to `.xlsx` or `.csv`. Add redline clouds, arrows, and text notes and export the current view, sheets, or entire drawing to vector PDF under `<dshHome>/exports/miaotu/` without modifying the source file.
 
-### 2. 12 Deterministic Offline Tools + Built-in `miaotu-cad` Skill
+### 2. Example Prompts for AI
 
-Every count, coordinate, length, area, block attribute, and two-revision `f64` geometry diff is computed deterministically by the Rust engine as structured JSON, reserving PNG renders strictly for targeted visual verification (`read_image`):
+- **Ask About Your Open Drawing**: _"Check the drawing I currently have open for missing Xrefs or fonts, then sum sprinkler pipe lengths by layer into an Excel file."_
+- **Audit & Sheet Index**: _"Inspect every drawing in `drawings/`, report any missing Xrefs and units first, extract title-block attributes into a sheet-index Excel file, and cross-check fire-door block counts against the schedule."_
+- **Revision Comparison**: _"Compare `part-v1.dwg` and `part-v2.dwg`, generate a red/blue diff view, hide construction layers, and export a monochrome vector PDF."_
 
-| Tool                  | Engineering Responsibility                                               |
-| --------------------- | ------------------------------------------------------------------------ |
-| `miaotu_inspect`      | Magic-byte sniffing, DWG/DXF version/units/layout audit & Xref warnings  |
-| `miaotu_sheets`       | Automatic multi-sheet frame detection, title candidates & aspect ratios  |
-| `miaotu_layers`       | Per-layer visibility, color, entity count, exact total length & area     |
-| `miaotu_search`       | Substring/regex text search with local SHX/TTF CJK & steel-symbol fonts  |
-| `miaotu_blocks`       | Block frequencies plus `INSERT` / `ATTRIB` title-block & BOM extraction  |
-| `miaotu_query`        | Exact `f64` spatial query by handle, world bbox, layer, or entity type   |
-| `miaotu_diff`         | Two-revision `f64` geometry diff, sheet alignment & red/blue hotspot PNG |
-| `miaotu_render`       | Cropped offscreen high-DPI PNG by drawing, sheet, world bbox, or handle  |
-| `miaotu_export_pdf`   | True-vector PDF (`raster_images: 0`) in Paper/Mono/Original with markups |
-| `miaotu_export_table` | Detail + category-summary `.xlsx` or formula-safe UTF-8 BOM `.csv`       |
-| `miaotu_batch`        | Concurrent read-only directory batching with `ctx.jobs` cancellation     |
-| `miaotu_open`         | `miaotu://open` deep link handoff to center & highlight in Miaotu app    |
+## 13 Deterministic `cad_*` Tools + `cad-drawing` Skill (Progressive Disclosure)
 
-## Example Prompts
+To keep non-CAD conversations lean, only `cad_viewer` and `cad_inspect` are exposed initially; opening a drawing in the sidebar, calling either entry tool, or loading `cad-drawing` automatically unlocks the full specialist toolkit. Counts, lengths, areas, block attributes, and geometry diffs are computed deterministically by the local engine rather than visual guesswork or desktop screenshots:
 
-- **Drawing Audit & Sheet Index**: _"Inspect every drawing in `drawings/`, report any missing Xrefs and units first, extract all title-block attributes into a sheet-index Excel file, and cross-check fire-door block counts against the schedule."_
-- **Revision Geometry Diff**: _"Compare `part-v1.dwg` and `part-v2.dwg`, show me the red/blue diff hotspots, then hide construction layers and export a monochrome vector PDF."_
-- **MEP Takeoff & Redline**: _"Open `plan.dwg..octet-stream`, sum sprinkler pipe lengths by layer into an `.xlsx` table, and export a vector PDF with red revision clouds around every `FM-A` tag."_
+| Tool               | Capability                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| `cad_viewer`       | Read or open/focus a drawing in DSH's right-sidebar CAD viewer and unlock all tools   |
+| `cad_inspect`      | Inspect file format, DWG/DXF version, units, layouts, bounds, and Xref/font warnings  |
+| `cad_sheets`       | Detect multi-sheet frames, title-block names, dimensions, and world bounds            |
+| `cad_layers`       | List per-layer visibility, entity count, exact total segment length, and closed area  |
+| `cad_search`       | Substring/regex text search with local SHX/TTF CJK and steel-symbol decoding          |
+| `cad_blocks`       | Count block placements and extract title-block, door/window, and equipment attributes |
+| `cad_query`        | Query exact geometry lengths, areas, bounds, and nearby text by handle, box, or layer |
+| `cad_diff`         | Compare two revisions, align sheets, cluster diff hotspots, and render red/blue PNGs  |
+| `cad_render`       | Render targeted high-DPI PNG crops by sheet, world box, or handle for visual checks   |
+| `cad_export_pdf`   | Export true-vector PDF (`0` raster images) in Paper, Mono, or Original with markups   |
+| `cad_export_table` | Export detail + category-summary `.xlsx` workbooks or `.csv` takeoff tables           |
+| `cad_batch`        | Process directories read-only in parallel with background job tracking and cancel     |
+| `cad_open_desktop` | Hand off a drawing to an external desktop CAD viewer focused on a sheet or handle     |
 
-## Offline Architecture & Boundaries
+## Local Engine & Boundaries
 
-- **SHA-256 Verified CLI Bootstrap**: On first tool execution or viewer open, the plugin downloads the prebuilt `miaotu-cli` `v1.0.5` binary for **macOS Apple Silicon (`darwin-arm64`)**, **macOS Intel (`darwin-x64`)**, **Windows x64 (`win32-x64`)**, **Linux x64 (`linux-x64`)**, or **Linux ARM64 (`linux-arm64`, `glibc >= 2.28`)** from `https://miaotu.x3yun.com/releases/cli/v1.0.5/` (with GitHub Releases fallback) and enforces fail-closed **SHA-256** verification before caching under `<dshHome>/cache/miaotu-cli/`. Air-gapped environments can set a custom binary path in Settings or `MIAOTU_CLI_BIN`.
-- **Read-Only Guarantee & Honest Limits**: Source DWG/DXF files are strictly read-only. Custom third-party CAD objects (such as Tangent/TArch entities) rely on stored `ProxyGraphics`; missing Xrefs and missing fonts surface explicit warnings on tool outputs and result cards; `miaotu_open` requires the optional Miaotu desktop app while all other 11 tools and the sidebar viewer run standalone.
+- **Automatic Engine Setup**: On first use, the plugin downloads and SHA-256 verifies the prebuilt `miaotu-cli` engine for macOS (Apple Silicon/Intel), Windows x64, or Linux (x64/ARM64) and caches it locally. Advanced users can specify a custom binary path in Settings or via `MIAOTU_CLI_BIN`.
+- **Read-Only & Compatibility Notes**: Source DWG/DXF files are never modified or uploaded. Third-party custom entities (such as Tangent/TArch objects) rely on saved `ProxyGraphics`; missing Xrefs and fonts are surfaced directly in tool outputs and the viewer status bar; an external desktop CAD viewer is optional and does not affect the built-in sidebar viewer or the other 12 tools.

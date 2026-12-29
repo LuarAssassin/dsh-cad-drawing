@@ -47,6 +47,13 @@ export function SidebarMeasure({
   const { run, status, busy } = useExport(t);
   const amount = (value: number, area: boolean) =>
     `${value.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${units}${area ? "²" : ""}`;
+  const segmentCount =
+    kind === "area"
+      ? reading
+        ? tools.livePoints.length
+        : 0
+      : (reading?.segments.length ?? 0);
+
   return (
     <Drawer
       name="measure"
@@ -85,70 +92,56 @@ export function SidebarMeasure({
         >
           {amount(reading?.value ?? 0, kind === "area")}
         </output>
-        {kind === "area"
-          ? reading
-            ? tools.livePoints.length
-            : 0
-          : (reading?.segments.length ?? 0)}{" "}
-        {l.segments}
+        {kind !== "distance" && segmentCount > 0 ? (
+          <span className="mt-secondary">
+            {segmentCount} {l.segments}
+          </span>
+        ) : null}
       </div>
-      <div className="mt-line">
-        <button
-          type="button"
-          className="mt-grow"
-          disabled={!points.length}
-          onClick={undo}
-        >
-          {l.undoPoint}
-        </button>
-        <button
-          type="button"
-          className="mt-grow"
-          disabled={!measured || done}
-          onClick={finish}
-        >
-          {l.finish}
-        </button>
-        <button
-          type="button"
-          className="mt-grow"
-          disabled={!points.length}
-          onClick={clear}
-        >
-          {l.clearCurrent}
-        </button>
-      </div>
-      <div className="mt-line">
-        <input
-          type="text"
-          aria-label={l.category}
-          placeholder={l.category}
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        />
-        <button
-          type="button"
-          className="mt-primary"
-          data-testid="miaotu-measure-record"
-          disabled={!measured || !category.trim()}
-          onClick={record}
-        >
-          {l.record}
-        </button>
-      </div>
-      <div className="mt-line mt-notebook">
-        <strong>{l.records}</strong>
-        <span className="mt-number mt-grow">{records.length}</span>
-        <button
-          type="button"
-          disabled={!records.length}
-          onClick={() => setRecords([])}
-        >
-          {l.clear}
-        </button>
-      </div>
+      {points.length > 0 && (
+        <div className="mt-line">
+          <button type="button" className="mt-grow" onClick={undo}>
+            {l.undoPoint}
+          </button>
+          {kind !== "distance" && !done && measured ? (
+            <button type="button" className="mt-grow" onClick={finish}>
+              {l.finish}
+            </button>
+          ) : null}
+          <button type="button" className="mt-grow" onClick={clear}>
+            {l.clearCurrent}
+          </button>
+        </div>
+      )}
+      {measured && (
+        <div className="mt-line">
+          <input
+            type="text"
+            aria-label={l.category}
+            placeholder={l.category}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          />
+          <button
+            type="button"
+            className="mt-primary"
+            data-testid="miaotu-measure-record"
+            disabled={!category.trim()}
+            onClick={record}
+          >
+            {l.record}
+          </button>
+        </div>
+      )}
       {records.length > 0 && (
         <>
+          <div className="mt-line mt-notebook">
+            <strong>{l.records}</strong>
+            <span className="mt-number mt-grow">{records.length}</span>
+            <button type="button" onClick={() => setRecords([])}>
+              {l.clear}
+            </button>
+          </div>
           <div className="mt-layer-list">
             {records.map((r, i) => (
               <div className="mt-line" key={i}>
@@ -184,24 +177,26 @@ export function SidebarMeasure({
                 .join(" · ")}
             </div>
           ))}
+          <div className="mt-line">
+            {(["xlsx", "csv"] as const).map((format) => (
+              <button
+                key={format}
+                type="button"
+                className="mt-apply mt-grow"
+                data-testid={`miaotu-export-${format}`}
+                disabled={busy}
+                onClick={() =>
+                  void run(() =>
+                    api.exportMeasurements({ path, format, records }),
+                  )
+                }
+              >
+                {l[format]}
+              </button>
+            ))}
+          </div>
         </>
       )}
-      <div className="mt-line">
-        {(["xlsx", "csv"] as const).map((format) => (
-          <button
-            key={format}
-            type="button"
-            className="mt-apply mt-grow"
-            data-testid={`miaotu-export-${format}`}
-            disabled={busy || !records.length}
-            onClick={() =>
-              void run(() => api.exportMeasurements({ path, format, records }))
-            }
-          >
-            {l[format]}
-          </button>
-        ))}
-      </div>
       {status}
     </Drawer>
   );

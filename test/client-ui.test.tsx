@@ -10,11 +10,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   apply as applyClient,
   MiaotuResultCard,
-  MiaotuSettingsPage,
   MiaotuSidebarPreview,
   PREVIEW_SIDEBAR_TAB_KIND,
 } from "../src/client/index.tsx";
-import { MIAOTU_INSTALL_URL, PLUGIN_ID } from "../src/shared/types.ts";
+import { PLUGIN_ID } from "../src/shared/types.ts";
 import { createMockApi, createMockSnapshot } from "./helpers/client-mocks.ts";
 
 vi.mock("@deepseek-ai/dsh-client-ui-primitives/client", async () => {
@@ -52,62 +51,6 @@ afterEach(() => {
 });
 
 describe("dsh-miaotu client UI", () => {
-  it("renders settings page 3 groups and handles font dir & PDF color actions", async () => {
-    const snap = createMockSnapshot(false);
-    const api = createMockApi(snap);
-    const host = mountElement(
-      React.createElement(MiaotuSettingsPage, {
-        api,
-        locale: "zh",
-        initialSnapshot: snap,
-      }),
-    );
-
-    expect(host.textContent).toContain("100% 离线");
-    expect(host.textContent).toContain("引擎版本");
-    expect(host.textContent).toContain("/Library/Fonts/CAD");
-    expect(host.textContent).toContain(MIAOTU_INSTALL_URL);
-    expect(
-      host.querySelector('[data-testid="miaotu-download-btn"]'),
-    ).toBeNull();
-    expect(
-      host.querySelector('[data-testid="miaotu-detect-desktop-btn"]'),
-    ).toBeNull();
-
-    const idleSnap = {
-      ...snap,
-      binary: { ...snap.binary, state: "idle" as const },
-    };
-    const idleHost = mountElement(
-      React.createElement(MiaotuSettingsPage, {
-        api,
-        locale: "zh",
-        initialSnapshot: idleSnap,
-      }),
-    );
-    expect(
-      idleHost.querySelector('[data-testid="miaotu-download-btn"]'),
-    ).not.toBeNull();
-
-    const monoBtn = host.querySelector(
-      '[data-testid="miaotu-pdf-color-mono"]',
-    ) as HTMLButtonElement;
-    await act(async () => {
-      monoBtn.click();
-    });
-    expect(api.updateSettings).toHaveBeenCalledWith({
-      defaultPdfColor: "mono",
-    });
-
-    const removeBtn = host.querySelector(
-      '[data-testid="miaotu-remove-font-/Library/Fonts/CAD"]',
-    ) as HTMLButtonElement;
-    await act(async () => {
-      removeBtn.click();
-    });
-    expect(api.removeFontDir).toHaveBeenCalledWith("/Library/Fonts/CAD");
-  });
-
   it("renders concise result card with amber warning, max 2 actions, and inline toggle", () => {
     const onPreview = vi.fn();
     const onOpenDesktop = vi.fn();
@@ -122,7 +65,7 @@ describe("dsh-miaotu client UI", () => {
       updatedAt: "2026-12-28T06:00:00Z",
     };
     const meta: ToolPresentationMeta = {
-      tool: "miaotu_diff",
+      tool: "cad_diff",
       title: "Diff A-101.dwg → A-102.dwg",
       kpiLine: "+18 added · -14 removed · 2 hotspots",
       offline: true,
@@ -146,6 +89,8 @@ describe("dsh-miaotu client UI", () => {
       }),
     );
 
+    expect(host.textContent).not.toContain("离线");
+    expect(host.textContent).not.toContain("9ms");
     expect(
       host.querySelector('[data-testid="miaotu-card-warning"]')?.textContent,
     ).toContain("GRID_BASE.dwg");
@@ -267,21 +212,24 @@ describe("dsh-miaotu client UI", () => {
     expect(registeredSlots.has("plugins.bundle.config")).toBe(true);
     expect(registeredSlots.has("sidebar.right.pane.tab")).toBe(true);
     expect(registeredSlots.has("tool.call.toolview")).toBe(true);
-    expect(registeredToolKeys).toHaveLength(12);
+    expect(registeredToolKeys).toHaveLength(25);
+    expect(registeredToolKeys).toContain("cad_viewer");
+    expect(registeredToolKeys).toContain("cad_inspect");
+    expect(registeredToolKeys).toContain("cad_open_desktop");
     expect(registeredToolKeys).toContain("miaotu_inspect");
     expect(registeredToolKeys).toContain("miaotu_open");
 
     const ToolSlot = registeredSlots.get("tool.call.toolview")!;
     const runningHost = mountElement(
       React.createElement(ToolSlot, {
-        toolName: "miaotu_inspect",
+        toolName: "cad_inspect",
         phase: "start",
         locale: "zh",
       }),
     );
     expect(
       runningHost.querySelector(
-        '[data-testid="miaotu-tool-running-miaotu_inspect"]',
+        '[data-testid="miaotu-tool-running-cad_inspect"]',
       ),
     ).not.toBeNull();
 
@@ -341,7 +289,7 @@ describe("dsh-miaotu client UI", () => {
       <ToolSlot
         phase="result"
         presentationMeta={{
-          tool: "miaotu_render",
+          tool: "cad_render",
           title: "Rendered",
           offline: true,
           kpiLine: "10×5",

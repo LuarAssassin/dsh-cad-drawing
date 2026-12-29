@@ -164,6 +164,8 @@ async function main(): Promise<void> {
   > = {};
   const interactiveChecks = {
     addedFontDir: false,
+    openedEngineInfo: false,
+    openedDrawingInfo: false,
     toggledDetails: false,
     switchedSidebarToPdf: false,
   };
@@ -208,18 +210,36 @@ async function main(): Promise<void> {
           listText?.includes("/opt/gb-fonts"),
         );
 
+        await page.click('[data-testid="miaotu-engine-info-btn"]');
+        const engineInfo = await page.textContent(
+          '[data-testid="miaotu-engine-metrics"]',
+        );
+        interactiveChecks.openedEngineInfo = Boolean(
+          engineInfo?.includes("SHA-256"),
+        );
+        await page.click('[data-testid="miaotu-engine-info-btn"]');
+
+        await page.click('[data-testid="miaotu-drawing-info-btn"]');
+        const drawingInfo = await page.textContent(
+          '[data-testid="miaotu-drawing-info-panel"]',
+        );
+        interactiveChecks.openedDrawingInfo = Boolean(
+          drawingInfo?.includes("A-102-v2.dwg"),
+        );
+        await page.click('[data-testid="miaotu-drawing-info-btn"]');
+
         await page.click(
-          '[data-testid="miaotu-result-card-miaotu_inspect"] [data-testid="miaotu-card-toggle-details"]',
+          '[data-testid="miaotu-result-card-cad_inspect"] [data-testid="miaotu-card-toggle-details"]',
         );
         const detailText = await page.textContent(
-          '[data-testid="miaotu-result-card-miaotu_inspect"] [data-testid="miaotu-card-details"]',
+          '[data-testid="miaotu-result-card-cad_inspect"] [data-testid="miaotu-card-details"]',
         );
         interactiveChecks.toggledDetails = Boolean(
           detailText?.includes("AC1032"),
         );
 
         await page.click(
-          '[data-testid="miaotu-result-card-miaotu_export_pdf"] [data-testid="miaotu-card-preview-btn"]',
+          '[data-testid="miaotu-result-card-cad_export_pdf"] [data-testid="miaotu-card-preview-btn"]',
         );
         await page.waitForSelector('[data-testid="miaotu-sidebar-pdf-card"]');
         const sidebarPath = await page.textContent(
@@ -280,6 +300,8 @@ async function main(): Promise<void> {
   }
   if (
     !interactiveChecks.addedFontDir ||
+    !interactiveChecks.openedEngineInfo ||
+    !interactiveChecks.openedDrawingInfo ||
     !interactiveChecks.toggledDetails ||
     !interactiveChecks.switchedSidebarToPdf
   ) {

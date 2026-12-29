@@ -17,7 +17,29 @@ export interface DshClientLocaleService {
 }
 
 export type RawRemoteNamespace = {
-  [K in keyof MiaotuRpcApi]: (
+  [K in keyof Required<MiaotuRpcApi>]?: (
+    ...args: Parameters<NonNullable<MiaotuRpcApi[K]>>
+  ) => Promise<
+    | Awaited<ReturnType<NonNullable<MiaotuRpcApi[K]>>>
+    | RemoteResult<Awaited<ReturnType<NonNullable<MiaotuRpcApi[K]>>>>
+  >;
+} & {
+  [K in
+    | "getState"
+    | "updateSettings"
+    | "addFontDir"
+    | "removeFontDir"
+    | "checkBinary"
+    | "downloadBinary"
+    | "detectDesktopApp"
+    | "openInDesktop"
+    | "previewDrawing"
+    | "searchDrawing"
+    | "snapDrawing"
+    | "exportDrawingPdf"
+    | "exportMeasurements"
+    | "getLastPreview"
+    | "setLastPreview"]: (
     ...args: Parameters<NonNullable<MiaotuRpcApi[K]>>
   ) => Promise<
     | Awaited<ReturnType<NonNullable<MiaotuRpcApi[K]>>>
@@ -99,13 +121,20 @@ export interface ToolCallBlockLike {
 }
 
 export interface SlotViewProps {
+  sessionId?: string;
   view?: "summary" | "page";
   locale?: string;
   api?: MiaotuRpcApi;
   useTabInfo?: () =>
-    | { tab?: { kind?: string; navigation?: { address?: string } } }
+    | {
+        tab?: {
+          kind?: string;
+          visible?: boolean;
+          navigation?: { address?: string };
+        };
+      }
     | undefined;
-  tab?: { kind?: string };
+  tab?: { kind?: string; visible?: boolean };
   kind?: string;
   toolName?: string;
   phase?: "preparing" | "start" | "result";

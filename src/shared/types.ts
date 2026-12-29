@@ -6,10 +6,29 @@ export * from "./dsh-services.ts";
 export const PLUGIN_ID = "dsh-miaotu";
 export const PLUGIN_VERSION = "1.0.8";
 export const TYPERT_NAMESPACE = "miaotu";
-export const SKILL_NAME = "miaotu-cad";
+export const SKILL_NAME = "cad-drawing";
+export const LEGACY_SKILL_NAME = "miaotu-cad";
 export const SKILL_RANK = 600;
 export const DEFAULT_CLI_VERSION = "1.0.5";
-export const MIAOTU_TOOL_NAMES = [
+export const CAD_ENTRY_TOOL_NAMES = ["cad_viewer", "cad_inspect"] as const;
+export const CAD_SPECIALIST_TOOL_NAMES = [
+  "cad_sheets",
+  "cad_layers",
+  "cad_search",
+  "cad_blocks",
+  "cad_query",
+  "cad_diff",
+  "cad_render",
+  "cad_export_pdf",
+  "cad_export_table",
+  "cad_batch",
+  "cad_open_desktop",
+] as const;
+export const CAD_TOOL_NAMES = [
+  ...CAD_ENTRY_TOOL_NAMES,
+  ...CAD_SPECIALIST_TOOL_NAMES,
+] as const;
+export const LEGACY_MIAOTU_TOOL_NAMES = [
   "miaotu_inspect",
   "miaotu_sheets",
   "miaotu_layers",
@@ -221,12 +240,52 @@ export interface PreviewArtifact {
   updatedAt: string;
 }
 
+export interface ActiveViewerState {
+  sessionId?: string;
+  open: boolean;
+  filePath: string | null;
+  title?: string;
+  layout?: string;
+  activeSheet?: number | null;
+  sheetTitle?: string | null;
+  units?: string;
+  theme?: RenderThemeMode;
+  entityCount?: number;
+  layerCount?: number;
+  sheetCount?: number;
+  hiddenLayers?: string[];
+  dimmedLayers?: string[];
+  visibleBbox?: [number, number, number, number] | null;
+  marksCount?: number;
+  updatedAt: string;
+}
+
+export interface SyncViewerStateInput {
+  sessionId?: string;
+  open: boolean;
+  filePath?: string | null;
+  title?: string;
+  layout?: string;
+  activeSheet?: number | null;
+  sheetTitle?: string | null;
+  units?: string;
+  theme?: RenderThemeMode;
+  entityCount?: number;
+  layerCount?: number;
+  sheetCount?: number;
+  hiddenLayers?: string[];
+  dimmedLayers?: string[];
+  visibleBbox?: [number, number, number, number] | null;
+  marksCount?: number;
+}
+
 export interface PluginStateSnapshot {
   pluginVersion: string;
   settings: PluginSettingsState;
   binary: BinaryStatus;
   desktopApp: DesktopAppStatus;
   lastPreview: PreviewArtifact | null;
+  activeViewer?: ActiveViewerState | null;
 }
 
 export interface OpenDesktopResult {
@@ -313,6 +372,12 @@ export interface MiaotuRpcApi extends ViewerActions, Partial<VectorRpcApi> {
   setLastPreview: (
     artifact: PreviewArtifact | null,
   ) => Promise<PreviewArtifact | null>;
+  getViewerState?: (input?: {
+    sessionId?: string;
+  }) => Promise<ActiveViewerState | null>;
+  syncViewerState?: (
+    input: SyncViewerStateInput,
+  ) => Promise<ActiveViewerState | null>;
 }
 
 export function hasDiagnosticsWarning(

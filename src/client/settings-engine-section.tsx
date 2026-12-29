@@ -1,15 +1,16 @@
 import type { StateDotState } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import type { BinaryStatus } from "../shared/types.ts";
 import type { LocaleBundle } from "./i18n.ts";
+import type { InfoRow } from "./info-popover.tsx";
 import {
   Button,
   Input,
   StateDot,
-  Tag,
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import { DEFAULT_CLI_VERSION } from "../shared/types.ts";
-import { MiaotuMark, sharedStyles } from "./styles.ts";
+import { InfoPopover } from "./info-popover.tsx";
+import { sharedStyles } from "./styles.ts";
 
 export interface EngineSectionProps {
   t: LocaleBundle;
@@ -74,6 +75,9 @@ export function SettingsEngineSection({
   busy,
   errorText,
 }: EngineSectionProps): React.ReactElement {
+  const [showAdvanced, setShowAdvanced] = React.useState(
+    () => customPath.trim().length > 0,
+  );
   const showProgress =
     binary &&
     (binary.state === "downloading" ||
@@ -81,45 +85,51 @@ export function SettingsEngineSection({
       binary.state === "checking");
   const progressPercent = binary?.percent ?? 0;
 
-  return (
-    <div style={{ ...sharedStyles.section, paddingTop: "4px" }}>
-      <div style={sharedStyles.rowBetween}>
-        <div style={sharedStyles.rowInline}>
-          <MiaotuMark size={20} />
-          <span style={{ fontWeight: 600, fontSize: "14px" }}>
-            {t.settings.title}
-          </span>
-        </div>
-        <Tag tone="info" className="miaotu-offline-tag">
-          {t.settings.offlineBadge}
-        </Tag>
-      </div>
+  const infoRows: InfoRow[] = [
+    {
+      label: t.settings.versionLabel,
+      value: binary?.version ?? DEFAULT_CLI_VERSION,
+      mono: true,
+    },
+    {
+      label: t.settings.sourceLabel,
+      value: binary?.source ?? "—",
+      mono: true,
+    },
+    {
+      label: t.settings.sha256Label,
+      value: formatShortSha(binary?.sha256 ?? null),
+      mono: true,
+    },
+    ...(binary?.binaryPath
+      ? [{ label: t.settings.pathLabel, value: binary.binaryPath, mono: true }]
+      : []),
+  ];
 
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
       <div style={sharedStyles.rowBetween}>
-        <div style={sharedStyles.rowInline}>
+        <div style={{ ...sharedStyles.rowInline, gap: "6px" }}>
           <StateDot
             state={binary ? mapBinaryStateToDot(binary.state) : "idle"}
             size={10}
           />
-          <span style={{ fontWeight: 500 }}>
-            {t.settings.engineStatusLabel}
-          </span>
+          <span>{t.settings.engineStatusLabel}</span>
           <span style={sharedStyles.muted} data-testid="miaotu-binary-state">
             {binary
               ? getBinaryStateLabel(binary.state, t)
               : t.settings.statusIdle}
           </span>
+          <InfoPopover
+            label={t.settings.engineInfoLabel}
+            rows={infoRows}
+            placement="top"
+            align="center"
+            buttonTestId="miaotu-engine-info-btn"
+            panelTestId="miaotu-engine-metrics"
+          />
         </div>
         <div style={sharedStyles.rowInline}>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={onRecheck}
-            data-testid="miaotu-recheck-btn"
-          >
-            {t.settings.recheckButton}
-          </Button>
           {binary?.state !== "ready" ? (
             <Button
               variant="primary"
@@ -131,6 +141,15 @@ export function SettingsEngineSection({
               {t.settings.downloadButton}
             </Button>
           ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={showAdvanced}
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            data-testid="miaotu-engine-advanced-btn"
+          >
+            {t.settings.advancedButton}
+          </Button>
         </div>
       </div>
 
@@ -148,69 +167,56 @@ export function SettingsEngineSection({
             />
           </div>
           <span style={sharedStyles.monoValue}>
-            {binary.percent !== null ? `${binary.percent}%` : "..."} ·{" "}
+            {binary.percent !== null ? `${binary.percent}%` : "…"} ·{" "}
             {binary.downloadedBytes.toLocaleString("en-US")} B
           </span>
         </div>
       ) : null}
 
-      <div
-        data-testid="miaotu-engine-metrics"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-          gap: "8px",
-          padding: "8px 10px",
-          borderRadius: "8px",
-          ...sharedStyles.modulePanel,
-        }}
-      >
-        <div>
-          <div style={sharedStyles.muted}>{t.settings.versionLabel}</div>
-          <div style={sharedStyles.monoValue}>
-            {binary?.version ?? DEFAULT_CLI_VERSION}
+      {showAdvanced ? (
+        <div
+          data-testid="miaotu-engine-advanced"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "8px",
+            padding: "10px",
+            borderRadius: "8px",
+            ...sharedStyles.modulePanel,
+          }}
+        >
+          <div style={sharedStyles.rowInline}>
+            <div style={sharedStyles.inputColumn}>
+              <Input
+                value={customPath}
+                onChange={(event) => onCustomPathChange(event.target.value)}
+                placeholder={t.settings.customPathPlaceholder}
+                aria-label={t.settings.customPathPlaceholder}
+                data-testid="miaotu-custom-path-input"
+                style={{ width: "100%", boxSizing: "border-box" }}
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onSaveCustomPath}
+              data-testid="miaotu-save-path-btn"
+            >
+              {t.settings.saveCustomPath}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={onRecheck}
+              data-testid="miaotu-recheck-btn"
+            >
+              {t.settings.recheckButton}
+            </Button>
           </div>
-        </div>
-        <div>
-          <div style={sharedStyles.muted}>{t.settings.sourceLabel}</div>
-          <div style={sharedStyles.monoValue}>{binary?.source ?? "—"}</div>
-        </div>
-        <div>
-          <div style={sharedStyles.muted}>{t.settings.sha256Label}</div>
-          <div style={sharedStyles.monoValue}>
-            {formatShortSha(binary?.sha256 ?? null)}
-          </div>
-        </div>
-      </div>
-
-      {binary?.binaryPath ? (
-        <div style={sharedStyles.rowInline}>
-          <span style={sharedStyles.muted}>{t.settings.pathLabel}:</span>
-          <code style={sharedStyles.codePill}>{binary.binaryPath}</code>
         </div>
       ) : null}
-
-      <div style={sharedStyles.rowInline}>
-        <div style={sharedStyles.inputColumn}>
-          <Input
-            value={customPath}
-            onChange={(event) => onCustomPathChange(event.target.value)}
-            placeholder={t.settings.customPathPlaceholder}
-            aria-label={t.settings.customPathPlaceholder}
-            data-testid="miaotu-custom-path-input"
-            style={{ width: "100%", boxSizing: "border-box" }}
-          />
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={onSaveCustomPath}
-          data-testid="miaotu-save-path-btn"
-        >
-          {t.settings.saveCustomPath}
-        </Button>
-      </div>
 
       {binary?.error || errorText ? (
         <div style={sharedStyles.warningBar} role="alert">

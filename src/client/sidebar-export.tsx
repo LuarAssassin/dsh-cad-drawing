@@ -39,6 +39,12 @@ export function SidebarExport({
     mono: t.settings.pdfColorMono,
     color: t.settings.pdfColorColor,
   };
+  const overrides = [
+    hiddenLayers?.length ? `${l.hideCount} ${hiddenLayers.length}` : "",
+    dimmedLayers?.length ? `${l.dimCount} ${dimmedLayers.length}` : "",
+    marks.length ? `${l.markup} ${marks.length}` : "",
+  ].filter(Boolean);
+
   return (
     <Drawer name="export" title={l.export} t={t} onClose={onClose}>
       <span className="mt-secondary">{l.range}</span>
@@ -64,10 +70,9 @@ export function SidebarExport({
         labels={colors}
         onSelect={setColor}
       />
-      <div className="mt-number mt-secondary">
-        {l.hideCount} {hiddenLayers?.length ?? 0} · {l.dimCount}{" "}
-        {dimmedLayers?.length ?? 0} · {l.markup} {marks.length}
-      </div>
+      {overrides.length > 0 ? (
+        <div className="mt-number mt-secondary">{overrides.join(" · ")}</div>
+      ) : null}
       <button
         type="button"
         className="mt-primary"

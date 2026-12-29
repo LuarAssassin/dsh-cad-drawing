@@ -10,19 +10,31 @@ import type {
 import { BinaryManager, resolveDshHome } from "./host/binary-manager.ts";
 import { CliRunner } from "./host/cli-runner.ts";
 import { DesktopAppManager } from "./host/desktop-app.ts";
+import {
+  CAD_PROMPT_CONTEXT_NAME,
+  CAD_PROMPT_SECTION_NAME,
+  CAD_SYSTEM_PROMPT_TEXT,
+  formatActiveViewerContext,
+  registerCadSystemPrompt,
+} from "./host/prompt-context.ts";
 import { createMiaotuRpc } from "./host/rpc.ts";
 import { PluginSettingsStore } from "./host/settings.ts";
 import {
   createMiaotuSkillProvider,
   loadBuiltinSkillMarkdown,
   registerMiaotuSkill,
+  SKILL_DESCRIPTION,
 } from "./host/skill.ts";
 import {
+  CAD_ENTRY_TOOL_NAMES,
+  CAD_SPECIALIST_TOOL_NAMES,
+  CAD_TOOL_NAMES,
+  CadToolActivation,
   createMiaotuTools,
-  MIAOTU_TOOL_NAMES,
   registerMiaotuTools,
 } from "./host/tools/index.ts";
 import { mountVectorRoute } from "./host/vector-service.ts";
+import { ViewerStateTracker } from "./host/viewer-state.ts";
 import {
   DEFAULT_CLI_VERSION,
   PLUGIN_ID,
@@ -43,19 +55,29 @@ export * from "./shared/schema-whitelist.ts";
 export * from "./shared/types.ts";
 export {
   BinaryManager,
+  CAD_ENTRY_TOOL_NAMES,
+  CAD_PROMPT_CONTEXT_NAME,
+  CAD_PROMPT_SECTION_NAME,
+  CAD_SPECIALIST_TOOL_NAMES,
+  CAD_SYSTEM_PROMPT_TEXT,
+  CAD_TOOL_NAMES,
+  CadToolActivation,
   CliRunner,
   createMiaotuSkillProvider,
   createMiaotuTools,
   DesktopAppManager,
+  formatActiveViewerContext,
   loadBuiltinSkillMarkdown,
-  MIAOTU_TOOL_NAMES,
   PluginSettingsStore,
+  registerCadSystemPrompt,
   registerMiaotuSkill,
   registerMiaotuTools,
   resolveDshHome,
+  SKILL_DESCRIPTION,
   TYPERT,
   TYPERT_INVOCATIONS,
   TYPERT_REMOTE,
+  ViewerStateTracker,
 };
 
 export const name = PLUGIN_ID;
@@ -83,6 +105,8 @@ export interface MiaotuPluginController {
   readonly cliRunner: CliRunner;
   readonly desktopAppManager: DesktopAppManager;
   readonly settingsStore: PluginSettingsStore;
+  readonly viewerState: ViewerStateTracker;
+  readonly activation: CadToolActivation;
   readonly tools: readonly DshToolDefinition[];
   init: () => Promise<PluginStateSnapshot>;
   dispose: () => Promise<void>;
@@ -118,7 +142,7 @@ function pushInjectDisposer(
 
 function attachOptionalService(
   ctx: DshPluginContext,
-  serviceName: "tools" | "skills" | "connection",
+  serviceName: "tools" | "skills" | "connection" | "systemPrompt",
   disposers: Array<() => void>,
   bind: (targetCtx: DshPluginContext) => () => void,
 ): void {
@@ -179,6 +203,15 @@ export function createMiaotuPlugin(
     env: options.env,
   });
 
+  let activationRef: CadToolActivation | null = null;
+  const viewerState = new ViewerStateTracker({
+    onOpenSession(sessionId) {
+      activationRef?.unlockSession(sessionId);
+    },
+  });
+  const activation = new CadToolActivation(viewerState);
+  activationRef = activation;
+
   const rpcController = createMiaotuRpc({
     dshHome,
     cliRunner,
@@ -186,23 +219,36 @@ export function createMiaotuPlugin(
     settingsStore,
     binaryManager,
     desktopAppManager,
+    viewerState,
   });
 
   const tools = createMiaotuTools({
     ctx,
+    dshHome,
+    pool: rpcController.pool,
+    viewerState,
+    activation,
     cliRunner,
     desktopAppManager,
     getSettings: () => settingsStore.get(),
-    onPreviewArtifact: (artifact) => rpcController.recordPreview(artifact),
+    onPreviewArtifact: (artifact, sessionId) => {
+      rpcController.recordPreview(artifact, sessionId);
+    },
   });
 
-  const disposers: Array<() => void> = [rpcController.dispose];
+  const disposers: Array<() => void> = [
+    rpcController.dispose,
+    () => viewerState.clear(),
+  ];
 
   attachOptionalService(ctx, "tools", disposers, (targetCtx) =>
-    registerMiaotuTools(targetCtx, tools),
+    registerMiaotuTools(targetCtx, tools, activation),
   );
   attachOptionalService(ctx, "skills", disposers, (targetCtx) =>
     registerMiaotuSkill(targetCtx),
+  );
+  attachOptionalService(ctx, "systemPrompt", disposers, (targetCtx) =>
+    registerCadSystemPrompt(targetCtx, viewerState),
   );
   attachOptionalService(ctx, "connection", disposers, (targetCtx) =>
     mountVectorRoute(targetCtx, rpcController.vector),
@@ -265,7 +311,7 @@ export function createMiaotuPlugin(
   if (typeof ctx.effect === "function") {
     ctx.effect(() => () => dispose());
   } else if (typeof ctx.on === "function") {
-    ctx.on("dispose", dispose);
+    ctx.on("dispose", () => dispose());
   }
 
   const init = async (): Promise<PluginStateSnapshot> => {
@@ -291,6 +337,8 @@ export function createMiaotuPlugin(
     cliRunner,
     desktopAppManager,
     settingsStore,
+    viewerState,
+    activation,
     tools,
     init,
     dispose,

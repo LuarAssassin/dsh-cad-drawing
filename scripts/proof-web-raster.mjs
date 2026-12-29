@@ -55,13 +55,15 @@ export async function rasterViewer({
   await page.mouse.down();
   await page.mouse.move(590, 388, { steps: 20 });
   await page.mouse.up();
-  const sheets = root.getByRole("group", { name: "图框" });
   const sheet = process.env.MIAOTU_TEST_SHEET ?? "21";
-  await sheets.getByText(`#${sheet}`, { exact: true }).click();
-  await sheets
-    .locator("[aria-pressed=true]")
-    .filter({ hasText: `#${sheet}` })
-    .waitFor();
+  const select = root.getByTestId("miaotu-sheet-select");
+  await select.selectOption(sheet);
+  await page.waitForFunction(
+    (value) =>
+      document.querySelector('[data-testid="miaotu-sheet-select"]')?.value ===
+      value,
+    sheet,
+  );
   await ready();
   const area = await canvas.boundingBox();
   const frame = await root.boundingBox();

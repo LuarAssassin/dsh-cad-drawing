@@ -76,7 +76,7 @@ describe("bounded PNG hydration", () => {
       expected,
     );
     await plugin.tools
-      .find((tool) => tool.name === "miaotu_render")!
+      .find((tool) => tool.name === "cad_render")!
       .execute({ file: "/tmp/a.dwg", out: filePath }, {});
     expect((await plugin.rpc.getState()).lastPreview).toMatchObject({
       kind: "render",

@@ -28,8 +28,54 @@ export interface DshToolDefinition<TInput = unknown, TOutput = unknown> {
   isConcurrencySafe?: (args: unknown) => boolean;
 }
 
+export interface DshToolIncludeSource {
+  get: (name: string, scope?: unknown) => DshToolDefinition | undefined;
+  getAll: (scope?: unknown) => DshToolDefinition[];
+}
+
 export interface DshToolsService {
   register: (definition: DshToolDefinition) => (() => void) | void;
+  include?: (source: DshToolIncludeSource) => (() => void) | void;
+}
+
+export interface DshSystemPromptAssembleContext {
+  session?: { readonly id?: string };
+  scope?: unknown;
+  agent?: unknown;
+  signal?: AbortSignal;
+}
+
+export interface DshPromptSection {
+  readonly name: string;
+  readonly order: number;
+  readonly text: string | ((context: DshSystemPromptAssembleContext) => string);
+  readonly interpolate?: boolean;
+  readonly replacement?: string;
+  readonly retirement?: string;
+}
+
+export interface DshPromptContext {
+  readonly name: string;
+  readonly order: number;
+  readonly text: string | ((context: DshSystemPromptAssembleContext) => string);
+  readonly interpolate?: boolean;
+  readonly required?: boolean;
+}
+
+export interface DshSystemPromptService {
+  section?: (section: DshPromptSection) => (() => void) | void;
+  context?: (context: DshPromptContext) => (() => void) | void;
+  getSectionOrder?: (name: string) => number;
+  getContextOrder?: (name: string) => number;
+}
+
+export interface DshSubagentsService {
+  rootOf?: (agent: unknown) => unknown;
+}
+
+export interface DshAgentsService {
+  get?: (sessionId: string) => unknown;
+  list?: () => unknown[];
 }
 
 export interface DshSkillResourceBase {
@@ -150,6 +196,9 @@ export interface DshHostServiceMap {
   dshHomePath: DshHomePathService;
   tools: DshToolsService;
   skills: DshSkillsService;
+  systemPrompt: DshSystemPromptService;
+  subagents: DshSubagentsService;
+  agents: DshAgentsService;
   settings: DshSettingsService;
   jobs: DshJobsService;
   typert: DshTypertService;
@@ -163,6 +212,9 @@ export interface DshPluginContext {
   dshHomePath?: DshHomePathService;
   tools?: DshToolsService;
   skills?: DshSkillsService;
+  systemPrompt?: DshSystemPromptService;
+  subagents?: DshSubagentsService;
+  agents?: DshAgentsService;
   settings?: DshSettingsService;
   jobs?: DshJobsService;
   typert?: DshTypertService;
@@ -179,7 +231,7 @@ export interface DshPluginContext {
   effect?: (setup: () => (() => void | Promise<void>) | void) => void;
   on?: (
     event: string,
-    listener: () => void | Promise<void>,
+    listener: (...args: unknown[]) => void | Promise<void>,
   ) => (() => void) | void;
 }
 

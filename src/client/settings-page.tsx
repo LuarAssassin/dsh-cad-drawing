@@ -11,12 +11,12 @@ import {
   Input,
   SegmentedControl,
   StateDot,
-  Tag,
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import { getLocaleBundle } from "./i18n.ts";
+import { InfoPopover } from "./info-popover.tsx";
 import { SettingsEngineSection } from "./settings-engine-section.tsx";
-import { copyTextToClipboard, sharedStyles } from "./styles.ts";
+import { copyTextToClipboard, MiaotuMark, sharedStyles } from "./styles.ts";
 
 export interface MiaotuSettingsPageProps {
   api: MiaotuRpcApi;
@@ -101,6 +101,17 @@ export function MiaotuSettingsPage({
 
   const settings = snapshot?.settings;
   const desktop = snapshot?.desktopApp;
+  const desktopRows = desktop
+    ? desktop.installed && desktop.appPath
+      ? [{ label: t.settings.pathLabel, value: desktop.appPath, mono: true }]
+      : [
+          {
+            label: t.settings.installUrlLabel,
+            value: desktop.installUrl,
+            mono: true,
+          },
+        ]
+    : [];
 
   return (
     <div
@@ -109,23 +120,56 @@ export function MiaotuSettingsPage({
       className="miaotu-settings"
     >
       <style>{`.miaotu-settings button,.miaotu-settings [role=tablist],.miaotu-settings input{min-height:36px}`}</style>
-      <SettingsEngineSection
-        t={t}
-        binary={snapshot?.binary}
-        customPath={customPath}
-        onCustomPathChange={setCustomPath}
-        onSaveCustomPath={() =>
-          void runAction("save-path", () =>
-            api.updateSettings({ customBinaryPath: customPath.trim() }),
-          )
-        }
-        onRecheck={() => void runAction("check", () => api.checkBinary())}
-        onDownload={() =>
-          void runAction("download", () => api.downloadBinary())
-        }
-        busy={busyAction !== null || snapshot === null}
-        errorText={errorText}
-      />
+
+      <div style={{ ...sharedStyles.section, paddingTop: "4px" }}>
+        <div style={{ ...sharedStyles.rowInline, marginBottom: "4px" }}>
+          <MiaotuMark size={20} />
+          <span style={{ fontWeight: 600, fontSize: "14px" }}>
+            {t.settings.title}
+          </span>
+        </div>
+
+        <h4 style={sharedStyles.sectionHeading}>
+          {t.settings.preferencesGroup}
+        </h4>
+
+        <div style={sharedStyles.rowBetween}>
+          <span>{t.settings.renderThemeLabel}</span>
+          <SegmentedControl<RenderThemeMode>
+            id="miaotu-render-theme"
+            label={t.settings.renderThemeLabel}
+            value={settings?.defaultRenderTheme ?? "dark"}
+            onChange={(next) =>
+              void runAction("render-theme", () =>
+                api.updateSettings({ defaultRenderTheme: next }),
+              )
+            }
+            options={[
+              { value: "dark", label: t.settings.renderThemeDark },
+              { value: "light", label: t.settings.renderThemeLight },
+            ]}
+          />
+        </div>
+
+        <div style={sharedStyles.rowBetween}>
+          <span>{t.settings.pdfColorLabel}</span>
+          <SegmentedControl<PdfColorMode>
+            id="miaotu-pdf-color"
+            label={t.settings.pdfColorLabel}
+            value={settings?.defaultPdfColor ?? "paper"}
+            onChange={(next) =>
+              void runAction("pdf-color", () =>
+                api.updateSettings({ defaultPdfColor: next }),
+              )
+            }
+            options={[
+              { value: "paper", label: t.settings.pdfColorPaper },
+              { value: "mono", label: t.settings.pdfColorMono },
+              { value: "color", label: t.settings.pdfColorColor },
+            ]}
+          />
+        </div>
+      </div>
 
       <div style={{ ...sharedStyles.section, ...sharedStyles.sectionDivider }}>
         <h4 style={sharedStyles.sectionHeading}>{t.settings.fontsGroup}</h4>
@@ -181,95 +225,65 @@ export function MiaotuSettingsPage({
       </div>
 
       <div style={{ ...sharedStyles.section, ...sharedStyles.sectionDivider }}>
-        <h4 style={sharedStyles.sectionHeading}>{t.settings.deliveryGroup}</h4>
+        <h4 style={sharedStyles.sectionHeading}>{t.settings.runtimeGroup}</h4>
 
-        <div style={sharedStyles.rowBetween}>
-          <span>{t.settings.pdfColorLabel}</span>
-          <SegmentedControl<PdfColorMode>
-            id="miaotu-pdf-color"
-            label={t.settings.pdfColorLabel}
-            value={settings?.defaultPdfColor ?? "paper"}
-            onChange={(next) =>
-              void runAction("pdf-color", () =>
-                api.updateSettings({ defaultPdfColor: next }),
-              )
-            }
-            options={[
-              { value: "paper", label: t.settings.pdfColorPaper },
-              { value: "mono", label: t.settings.pdfColorMono },
-              { value: "color", label: t.settings.pdfColorColor },
-            ]}
-          />
-        </div>
+        <SettingsEngineSection
+          t={t}
+          binary={snapshot?.binary}
+          customPath={customPath}
+          onCustomPathChange={setCustomPath}
+          onSaveCustomPath={() =>
+            void runAction("save-path", () =>
+              api.updateSettings({ customBinaryPath: customPath.trim() }),
+            )
+          }
+          onRecheck={() => void runAction("check", () => api.checkBinary())}
+          onDownload={() =>
+            void runAction("download", () => api.downloadBinary())
+          }
+          busy={busyAction !== null || snapshot === null}
+          errorText={errorText}
+        />
 
-        <div style={sharedStyles.rowBetween}>
-          <span>{t.settings.renderThemeLabel}</span>
-          <SegmentedControl<RenderThemeMode>
-            id="miaotu-render-theme"
-            label={t.settings.renderThemeLabel}
-            value={settings?.defaultRenderTheme ?? "dark"}
-            onChange={(next) =>
-              void runAction("render-theme", () =>
-                api.updateSettings({ defaultRenderTheme: next }),
-              )
-            }
-            options={[
-              { value: "dark", label: t.settings.renderThemeDark },
-              { value: "light", label: t.settings.renderThemeLight },
-            ]}
-          />
-        </div>
-
-        <div style={sharedStyles.rowInline}>
-          <StateDot state={desktop?.installed ? "done" : "idle"} size={10} />
-          <span>{t.settings.desktopAppLabel}</span>
-          <Tag tone={desktop?.installed ? "success" : "neutral"}>
-            {desktop?.installed
-              ? t.settings.desktopInstalled
-              : t.settings.desktopMissing}
-          </Tag>
-        </div>
-
-        {desktop && !desktop.installed ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "6px",
-              padding: "8px 10px",
-              borderRadius: "8px",
-              background:
-                "var(--dsw-alias-bg-module-platform, rgba(148, 163, 184, 0.12))",
-            }}
-            data-testid="miaotu-install-guide"
-          >
-            <div style={sharedStyles.rowBetween}>
-              <span style={sharedStyles.muted}>
-                {t.settings.installPromptHint}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={
-                  copiedInstall ? (
-                    <IconCheckOutlineRegular size={14} />
-                  ) : (
-                    <IconCopyOutlineRegular size={14} />
-                  )
-                }
-                onClick={handleCopyInstall}
-                data-testid="miaotu-copy-install-btn"
-              >
-                {copiedInstall
-                  ? t.settings.copied
-                  : t.settings.copyInstallButton}
-              </Button>
-            </div>
-            <code style={sharedStyles.codePill}>{desktop.installUrl}</code>
+        <div style={sharedStyles.rowBetween} data-testid="miaotu-desktop-row">
+          <div style={{ ...sharedStyles.rowInline, gap: "6px" }}>
+            <StateDot state={desktop?.installed ? "done" : "idle"} size={10} />
+            <span>{t.settings.desktopAppLabel}</span>
+            <span style={sharedStyles.muted}>
+              {desktop?.installed
+                ? t.settings.desktopInstalled
+                : t.settings.desktopMissing}
+            </span>
+            {desktopRows.length > 0 ? (
+              <InfoPopover
+                label={t.settings.desktopInfoLabel}
+                rows={desktopRows}
+                placement="top"
+                align="center"
+                buttonTestId="miaotu-desktop-info-btn"
+                panelTestId="miaotu-desktop-info-panel"
+              />
+            ) : null}
           </div>
-        ) : desktop?.appPath ? (
-          <code style={sharedStyles.codePill}>{desktop.appPath}</code>
-        ) : null}
+          {desktop && !desktop.installed ? (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={
+                copiedInstall ? (
+                  <IconCheckOutlineRegular size={14} />
+                ) : (
+                  <IconCopyOutlineRegular size={14} />
+                )
+              }
+              title={desktop.installUrl}
+              onClick={handleCopyInstall}
+              data-testid="miaotu-copy-install-btn"
+            >
+              {copiedInstall ? t.settings.copied : t.settings.copyInstallButton}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

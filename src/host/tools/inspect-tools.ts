@@ -4,49 +4,71 @@ import type {
   CliSearchResult,
   CliSheetsResult,
 } from "../../shared/cli-types.ts";
-import type { DshToolDefinition } from "../../shared/types.ts";
+import type {
+  DshToolDefinition,
+  DshToolExecuteContext,
+} from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
 import {
-  buildPresentationMeta,
-  extractWarning,
-  formatWarningText,
-  makeTextBlock,
-  shortFileName,
-} from "./presentation.ts";
-import { CanonicalObjectOutputSchema } from "./schemas-deliver.ts";
+  InspectOutputSchema,
+  LayersOutputSchema,
+  SearchOutputSchema,
+  SheetsOutputSchema,
+} from "./output-schemas.ts";
+import { buildPresentationMeta, shortFileName } from "./presentation.ts";
+import {
+  renderInspectOutput,
+  renderLayersOutput,
+  renderSearchOutput,
+  renderSheetsOutput,
+} from "./render-output.ts";
 import {
   InspectInputZod,
   InspectParamsSchema,
   LayersInputZod,
   LayersParamsSchema,
   parseToolInput,
+  resolveDrawingFileInput,
   SearchInputZod,
   SearchParamsSchema,
   SheetsInputZod,
   SheetsParamsSchema,
 } from "./schemas-read.ts";
 
-export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
+export interface InspectToolsDeps {
+  cliRunner: CliRunner;
+  resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null;
+  onUnlock?: (exec?: DshToolExecuteContext) => void;
+}
+
+function normalizeDeps(
+  depsOrRunner: InspectToolsDeps | CliRunner,
+): InspectToolsDeps {
+  return "runJson" in depsOrRunner ? { cliRunner: depsOrRunner } : depsOrRunner;
+}
+
+export function createInspectTools(
+  depsOrRunner: InspectToolsDeps | CliRunner,
+): DshToolDefinition[] {
+  const { cliRunner, resolveActiveFile, onUnlock } =
+    normalizeDeps(depsOrRunner);
+
   const inspectTool: DshToolDefinition = {
-    name: "miaotu_inspect",
+    name: "cad_inspect",
     description:
-      "Inspect a local DWG/DXF drawing (including malformed WeChat .dwg..octet-stream files) offline. Returns format, DWG version, units, layouts, entity/layer/sheet/block counts, bounds, and engineering diagnostics.",
+      "Inspect a local DWG or DXF CAD drawing (图纸) — or omit 'file' to inspect the drawing currently open in the DSH right-sidebar viewer. Always run cad_inspect first before takeoff or review: returns format, DWG version, units, layouts, bounds, entity/layer/sheet/block counts, and missing-xref or missing-font diagnostics.",
     parameters: InspectParamsSchema,
     isConcurrencySafe: () => true,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: InspectOutputSchema,
       render(_args, value) {
-        const res = value as CliInspectResult;
-        const warn = formatWarningText(extractWarning(res.diagnostics));
-        return makeTextBlock(
-          `${shortFileName(res.file)} (${res.format.toUpperCase()} ${res.dwg_version}, ${res.units}): ${res.entity_count} entities, ${res.layer_count} layers, ${res.sheet_count} sheets, ${res.block_ref_count} block refs (${res.elapsed_ms}ms)${warn}`,
-        );
+        return renderInspectOutput(value as CliInspectResult);
       },
       presentationMeta(args, value) {
         const input = args as { file?: string };
         const res = value as CliInspectResult;
         return buildPresentationMeta({
-          tool: "miaotu_inspect",
+          tool: "cad_inspect",
           title: shortFileName(res.file),
           kpiLine: `${res.entity_count.toLocaleString("en-US")} entities · ${res.layer_count} layers · ${res.sheet_count} sheets · ${res.units}`,
           elapsedMs: res.elapsed_ms,
@@ -71,14 +93,15 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
               label: "Block Refs",
               value: res.block_ref_count.toLocaleString("en-US"),
             },
-            { label: "SHA-256", value: res.sha256.slice(0, 16) },
           ],
         });
       },
     },
     async execute(rawInput, exec) {
+      onUnlock?.(exec);
       const input = parseToolInput(InspectInputZod, rawInput);
-      const args = ["inspect", input.file];
+      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const args = ["inspect", file];
       if (input.layout) args.push("--layout", input.layout);
       return cliRunner.runJson<CliInspectResult>(args, {
         signal: exec?.signal,
@@ -87,31 +110,32 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
   };
 
   const sheetsTool: DshToolDefinition = {
-    name: "miaotu_sheets",
+    name: "cad_sheets",
     description:
-      "Detect and list candidate drawing sheet frames inside a multi-sheet DWG/DXF drawing, including frame bounds, aspect ratios, and candidate title-block names.",
+      "Detect and list drawing sheet frames inside a multi-sheet DWG/DXF drawing, returning frame bounds, dimensions, entity counts, and title-block names (omit 'file' to target the active sidebar drawing).",
     parameters: SheetsParamsSchema,
     isConcurrencySafe: () => true,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: SheetsOutputSchema,
       render(args, value) {
         const input = args as { file?: string };
-        const res = value as CliSheetsResult;
-        const warn = formatWarningText(extractWarning(res.diagnostics));
-        return makeTextBlock(
-          `${shortFileName(input.file ?? "")}: detected ${res.sheets.length} sheet(s) in layout ${res.active_layout} (${res.elapsed_ms}ms)${warn}`,
+        const res = value as CliSheetsResult & { source_file?: string };
+        return renderSheetsOutput(
+          res.source_file ?? input.file ?? "drawing",
+          res,
         );
       },
       presentationMeta(args, value) {
         const input = args as { file?: string };
-        const res = value as CliSheetsResult;
+        const res = value as CliSheetsResult & { source_file?: string };
+        const sourcePath = res.source_file ?? input.file;
         return buildPresentationMeta({
-          tool: "miaotu_sheets",
-          title: shortFileName(input.file ?? "Sheets"),
+          tool: "cad_sheets",
+          title: shortFileName(sourcePath ?? "Sheets"),
           kpiLine: `${res.sheets.length} sheets · layout ${res.active_layout}`,
           elapsedMs: res.elapsed_ms,
           diagnostics: res.diagnostics,
-          sourcePath: input.file,
+          sourcePath,
           layout: res.active_layout,
           details: res.sheets.slice(0, 6).map((sheet) => ({
             label: `#${sheet.index} ${sheet.title ?? "Untitled"}`,
@@ -122,47 +146,48 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(SheetsInputZod, rawInput);
-      const args = ["sheets", input.file];
+      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const args = ["sheets", file];
       if (input.layout) args.push("--layout", input.layout);
-      return cliRunner.runJson<CliSheetsResult>(args, { signal: exec?.signal });
+      const res = await cliRunner.runJson<CliSheetsResult>(args, {
+        signal: exec?.signal,
+      });
+      return { ...res, source_file: file };
     },
   };
 
   const layersTool: DshToolDefinition = {
-    name: "miaotu_layers",
+    name: "cad_layers",
     description:
-      "Export all layers with visibility, color, entity count, exact total segment length, and closed area per layer for deterministic MEP/quantity takeoff.",
+      "List all CAD layers with visibility, entity count, exact total segment length, and closed area per layer for MEP and quantity takeoff (omit 'file' to target the active sidebar drawing).",
     parameters: LayersParamsSchema,
     isConcurrencySafe: () => true,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: LayersOutputSchema,
       render(args, value) {
         const input = args as { file?: string };
-        const res = value as CliLayersResult;
-        const totalLength = res.layers.reduce(
-          (acc, item) => acc + item.total_length,
-          0,
-        );
-        const warn = formatWarningText(extractWarning(res.diagnostics));
-        return makeTextBlock(
-          `${shortFileName(input.file ?? "")}: ${res.layers.length} layers, total length ${totalLength.toFixed(2)} ${res.units} (${res.elapsed_ms}ms)${warn}`,
+        const res = value as CliLayersResult & { source_file?: string };
+        return renderLayersOutput(
+          res.source_file ?? input.file ?? "drawing",
+          res,
         );
       },
       presentationMeta(args, value) {
         const input = args as { file?: string };
-        const res = value as CliLayersResult;
+        const res = value as CliLayersResult & { source_file?: string };
+        const sourcePath = res.source_file ?? input.file;
         const visibleCount = res.layers.filter((l) => l.visible).length;
         const totalLength = res.layers.reduce(
           (acc, item) => acc + item.total_length,
           0,
         );
         return buildPresentationMeta({
-          tool: "miaotu_layers",
-          title: shortFileName(input.file ?? "Layers"),
+          tool: "cad_layers",
+          title: shortFileName(sourcePath ?? "Layers"),
           kpiLine: `${res.layers.length} layers (${visibleCount} visible) · ${totalLength.toFixed(1)} ${res.units}`,
           elapsedMs: res.elapsed_ms,
           diagnostics: res.diagnostics,
-          sourcePath: input.file,
+          sourcePath,
           layout: res.active_layout,
           details: res.layers.slice(0, 6).map((layer) => ({
             label: layer.name,
@@ -173,40 +198,45 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(LayersInputZod, rawInput);
-      const args = ["layers", input.file];
+      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const args = ["layers", file];
       if (input.layout) args.push("--layout", input.layout);
       if (input.onlyVisible) args.push("--only-visible");
-      return cliRunner.runJson<CliLayersResult>(args, { signal: exec?.signal });
+      const res = await cliRunner.runJson<CliLayersResult>(args, {
+        signal: exec?.signal,
+      });
+      return { ...res, source_file: file };
     },
   };
 
   const searchTool: DshToolDefinition = {
-    name: "miaotu_search",
+    name: "cad_search",
     description:
-      "Search TEXT and MTEXT entities offline by substring or regex (with Chinese SHX and GB/T 50105 %%130-135 steel symbol decoding), returning handles, layers, world bounds, and sheet indices.",
+      "Search text annotations across a DWG/DXF CAD drawing by substring or regex (decoding Chinese SHX and steel symbols), returning entity handles, layers, world bounds, and sheet indices (omit 'file' to target the active sidebar drawing).",
     parameters: SearchParamsSchema,
     isConcurrencySafe: () => true,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: SearchOutputSchema,
       render(args, value) {
         const input = args as { file?: string };
-        const res = value as CliSearchResult;
-        const warn = formatWarningText(extractWarning(res.diagnostics));
-        return makeTextBlock(
-          `${shortFileName(input.file ?? "")}: ${res.total_matches} match(es) for "${res.query}" (showing ${res.matches.length}) (${res.elapsed_ms}ms)${warn}`,
+        const res = value as CliSearchResult & { source_file?: string };
+        return renderSearchOutput(
+          res.source_file ?? input.file ?? "drawing",
+          res,
         );
       },
       presentationMeta(args, value) {
         const input = args as { file?: string; layout?: string };
-        const res = value as CliSearchResult;
+        const res = value as CliSearchResult & { source_file?: string };
+        const sourcePath = res.source_file ?? input.file;
         const first = res.matches[0];
         return buildPresentationMeta({
-          tool: "miaotu_search",
+          tool: "cad_search",
           title: `Search "${res.query}"`,
           kpiLine: `${res.total_matches} matches · showing ${res.matches.length}`,
           elapsedMs: res.elapsed_ms,
           diagnostics: res.diagnostics,
-          sourcePath: input.file,
+          sourcePath,
           layout: input.layout,
           handle: first?.handle,
           sheet: first?.sheet_index ?? undefined,
@@ -219,7 +249,8 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(SearchInputZod, rawInput);
-      const args = ["search", input.file, "--query", input.query];
+      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const args = ["search", file, "--query", input.query];
       if (input.regex) args.push("--regex");
       for (const layer of input.layers ?? []) args.push("--layer", layer);
       if (input.sheet !== undefined) args.push("--sheet", String(input.sheet));
@@ -227,7 +258,10 @@ export function createInspectTools(cliRunner: CliRunner): DshToolDefinition[] {
         args.push("--offset", String(input.offset));
       if (input.limit !== undefined) args.push("--limit", String(input.limit));
       if (input.layout) args.push("--layout", input.layout);
-      return cliRunner.runJson<CliSearchResult>(args, { signal: exec?.signal });
+      const res = await cliRunner.runJson<CliSearchResult>(args, {
+        signal: exec?.signal,
+      });
+      return { ...res, source_file: file };
     },
   };
 

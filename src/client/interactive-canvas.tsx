@@ -34,6 +34,7 @@ interface CanvasProps {
   vector?: VectorScene | null;
   onRendererChange?: (mode: "webgl2" | "raster") => void;
   onVectorFailed?: (reason: string) => void;
+  onViewportChange?: (bbox: [number, number, number, number] | null) => void;
 }
 
 interface View {
@@ -51,6 +52,7 @@ export function MiaotuInteractiveCanvas({
   vector,
   onRendererChange,
   onVectorFailed,
+  onViewportChange,
 }: CanvasProps) {
   const area = React.useRef<HTMLDivElement>(null);
   const labels = t.sidebar;
@@ -116,13 +118,17 @@ export function MiaotuInteractiveCanvas({
     maxScale,
   );
   const gesture = useCanvasTools(tools, camera, base.viewportBounds, size);
+  const currentBbox =
+    validBounds && size.width && size.height
+      ? visibleBbox(camera ?? home, size)
+      : null;
+  const bboxKey = currentBbox ? currentBbox.join(",") : "";
   React.useLayoutEffect(() => {
-    if (tools)
-      tools.bbox.current =
-        validBounds && size.width && size.height
-          ? visibleBbox(camera ?? home, size)
-          : null;
+    if (tools) tools.bbox.current = currentBbox;
   });
+  React.useEffect(() => {
+    onViewportChange?.(currentBbox);
+  }, [bboxKey, onViewportChange]);
   const scale =
     camera && home.pxPerWorld ? camera.pxPerWorld / home.pxPerWorld : 1;
   const detail = useViewportRefine({
@@ -197,21 +203,6 @@ export function MiaotuInteractiveCanvas({
 
   function reset() {
     move(() => null);
-  }
-
-  function actualPixels() {
-    move((cam, initial) => {
-      const ppw =
-        base.width / (base.viewportBounds.max_x - base.viewportBounds.min_x);
-      return zoomCameraAt(
-        cam,
-        ppw / cam.pxPerWorld,
-        0,
-        0,
-        initial.pxPerWorld,
-        zoomMode,
-      );
-    });
   }
 
   function endDrag(event: React.PointerEvent<HTMLDivElement>) {
@@ -367,14 +358,6 @@ export function MiaotuInteractiveCanvas({
         <span className="mt-divider" />
         <button type="button" onClick={reset}>
           {labels.fitView}
-        </button>
-        <button
-          type="button"
-          className="mt-number"
-          title={labels.actualSize}
-          onClick={actualPixels}
-        >
-          1:1
         </button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import type { DshToolExecuteContext } from "../../shared/types.ts";
 import { z } from "zod";
 import { MiaotuPluginError } from "../../shared/types.ts";
 
@@ -28,7 +29,7 @@ export function formatBboxFlag(
 }
 
 export function parseToolInput<T>(schema: z.ZodType<T>, raw: unknown): T {
-  const result = schema.safeParse(raw);
+  const result = schema.safeParse(raw ?? {});
   if (!result.success) {
     const issue = result.error.issues[0];
     const loc = issue?.path.length ? `${issue.path.join(".")}: ` : "";
@@ -40,24 +41,50 @@ export function parseToolInput<T>(schema: z.ZodType<T>, raw: unknown): T {
   return result.data;
 }
 
+export function resolveDrawingFileInput(
+  explicitFile: string | undefined,
+  resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null,
+  exec?: DshToolExecuteContext,
+): string {
+  const trimmed = explicitFile?.trim();
+  if (trimmed) return trimmed;
+  const active = resolveActiveFile?.(exec)?.trim();
+  if (active) return active;
+  throw new MiaotuPluginError(
+    "INVALID_ARGS",
+    "Invalid tool arguments: file: No CAD drawing is currently open in the DSH sidebar viewer; pass 'file' explicitly or open a drawing first.",
+  );
+}
+
+export const ViewerInputZod = z.strictObject({
+  file: nonEmptyString.optional(),
+  layout: nonEmptyString.optional(),
+  sheet: nonNegativeInt.optional(),
+  bbox: bboxTupleSchema.optional(),
+  handle: hexHandleSchema.optional(),
+  theme: z.enum(["dark", "light"]).optional(),
+  hideLayers: z.array(nonEmptyString).optional(),
+  dimLayers: z.array(nonEmptyString).optional(),
+});
+
 export const InspectInputZod = z.strictObject({
-  file: nonEmptyString,
+  file: nonEmptyString.optional(),
   layout: nonEmptyString.optional(),
 });
 
 export const SheetsInputZod = z.strictObject({
-  file: nonEmptyString,
+  file: nonEmptyString.optional(),
   layout: nonEmptyString.optional(),
 });
 
 export const LayersInputZod = z.strictObject({
-  file: nonEmptyString,
+  file: nonEmptyString.optional(),
   layout: nonEmptyString.optional(),
   onlyVisible: z.boolean().optional(),
 });
 
 export const SearchInputZod = z.strictObject({
-  file: nonEmptyString,
+  file: nonEmptyString.optional(),
   query: nonEmptyString,
   regex: z.boolean().optional(),
   layers: z.array(nonEmptyString).optional(),
@@ -68,7 +95,7 @@ export const SearchInputZod = z.strictObject({
 });
 
 export const BlocksInputZod = z.strictObject({
-  file: nonEmptyString,
+  file: nonEmptyString.optional(),
   name: nonEmptyString.optional(),
   layers: z.array(nonEmptyString).optional(),
   sheet: nonNegativeInt.optional(),
@@ -79,7 +106,7 @@ export const BlocksInputZod = z.strictObject({
 });
 
 export const QueryInputZod = z.strictObject({
-  file: nonEmptyString,
+  file: nonEmptyString.optional(),
   handles: z.array(hexHandleSchema).optional(),
   bbox: bboxTupleSchema.optional(),
   layers: z.array(nonEmptyString).optional(),
@@ -102,15 +129,61 @@ export const DiffInputZod = z.strictObject({
   focusDiff: z.boolean().optional(),
 });
 
-export const InspectParamsSchema: Record<string, unknown> = {
+const ACTIVE_FILE_DESC =
+  "Path to a local DWG or DXF CAD drawing. Omit to target the drawing currently open in the DSH right-sidebar viewer.";
+
+export const ViewerParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["file"],
   properties: {
     file: {
       type: "string",
       description:
-        "Absolute or workspace path to a DWG, DXF, or malformed WeChat .dwg..octet-stream file.",
+        "Optional path to a local DWG or DXF drawing to open or focus in the DSH right-sidebar viewer. Omit to read what drawing is currently open.",
+    },
+    layout: {
+      type: "string",
+      description: "Optional layout name to display.",
+    },
+    sheet: {
+      type: "integer",
+      description: "Optional 0-based sheet index to focus.",
+    },
+    bbox: {
+      type: "array",
+      items: { type: "number" },
+      description:
+        "Optional world coordinate box [min_x, min_y, max_x, max_y] to frame.",
+    },
+    handle: {
+      type: "string",
+      description: "Optional hex entity handle to highlight.",
+    },
+    theme: {
+      type: "string",
+      enum: ["dark", "light"],
+      description: "Optional viewer rendering theme.",
+    },
+    hideLayers: {
+      type: "array",
+      items: { type: "string" },
+      description: "Optional layer names to hide in the viewer.",
+    },
+    dimLayers: {
+      type: "array",
+      items: { type: "string" },
+      description: "Optional layer names to dim in the viewer.",
+    },
+  },
+};
+
+export const InspectParamsSchema: Record<string, unknown> = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    file: {
+      type: "string",
+      description: ACTIVE_FILE_DESC,
     },
     layout: {
       type: "string",
@@ -123,9 +196,8 @@ export const InspectParamsSchema: Record<string, unknown> = {
 export const SheetsParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["file"],
   properties: {
-    file: { type: "string", description: "Path to the CAD drawing file." },
+    file: { type: "string", description: ACTIVE_FILE_DESC },
     layout: { type: "string", description: "Optional layout name." },
   },
 };
@@ -133,9 +205,8 @@ export const SheetsParamsSchema: Record<string, unknown> = {
 export const LayersParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["file"],
   properties: {
-    file: { type: "string", description: "Path to the CAD drawing file." },
+    file: { type: "string", description: ACTIVE_FILE_DESC },
     layout: { type: "string", description: "Optional layout name." },
     onlyVisible: {
       type: "boolean",
@@ -148,13 +219,13 @@ export const LayersParamsSchema: Record<string, unknown> = {
 export const SearchParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["file", "query"],
+  required: ["query"],
   properties: {
-    file: { type: "string", description: "Path to the CAD drawing file." },
+    file: { type: "string", description: ACTIVE_FILE_DESC },
     query: {
       type: "string",
       description:
-        "Text substring or regular expression to search across TEXT/MTEXT entities.",
+        "Substring or regular expression to search across drawing text annotations.",
     },
     regex: {
       type: "boolean",
@@ -187,9 +258,8 @@ export const SearchParamsSchema: Record<string, unknown> = {
 export const BlocksParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["file"],
   properties: {
-    file: { type: "string", description: "Path to the CAD drawing file." },
+    file: { type: "string", description: ACTIVE_FILE_DESC },
     name: {
       type: "string",
       description: "Optional block name filter pattern.",
@@ -205,7 +275,7 @@ export const BlocksParamsSchema: Record<string, unknown> = {
     },
     includeInstances: {
       type: "boolean",
-      description: "Include paginated INSERT instances and ATTRIB values.",
+      description: "Include paginated block instances and attribute values.",
       default: false,
     },
     offset: { type: "integer", description: "Pagination offset.", default: 0 },
@@ -221,9 +291,8 @@ export const BlocksParamsSchema: Record<string, unknown> = {
 export const QueryParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["file"],
   properties: {
-    file: { type: "string", description: "Path to the CAD drawing file." },
+    file: { type: "string", description: ACTIVE_FILE_DESC },
     handles: {
       type: "array",
       items: { type: "string" },

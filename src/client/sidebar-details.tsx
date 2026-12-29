@@ -1,6 +1,8 @@
 import type { PreviewArtifact } from "../shared/types.ts";
 import type { LocaleBundle } from "./i18n.ts";
+import type { InfoRow } from "./info-popover.tsx";
 import * as React from "react";
+import { InfoPopover } from "./info-popover.tsx";
 import { MiaotuMark, sharedStyles } from "./styles.ts";
 
 function formatSize(bytes?: number): string {
@@ -25,12 +27,14 @@ export function PdfSummary({
         margin: 12,
         padding: 14,
         borderRadius: 10,
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
       }}
     >
       <strong>{artifact.title}</strong>
       {[
         [t.sidebar.pagesLabel, artifact.pages ?? 1],
-        [t.sidebar.rasterLabel, artifact.rasterImages ?? 0],
         [t.sidebar.sizeLabel, formatSize(artifact.bytes)],
       ].map(([name, value]) => (
         <div key={name} style={sharedStyles.rowBetween}>
@@ -59,7 +63,7 @@ export function StatusBar({
   );
   const bounds = artifact.viewportBounds;
   const coordinates = bounds
-    ? `${t.sidebar.viewportLabel} [${bounds.min_x.toFixed(1)}, ${bounds.min_y.toFixed(1)}] → [${bounds.max_x.toFixed(1)}, ${bounds.max_y.toFixed(1)}]`
+    ? `[${bounds.min_x.toFixed(1)}, ${bounds.min_y.toFixed(1)}] → [${bounds.max_x.toFixed(1)}, ${bounds.max_y.toFixed(1)}]`
     : undefined;
   const warning = artifact.warning;
   const diagnostics = [
@@ -71,13 +75,55 @@ export function StatusBar({
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const infoRows: InfoRow[] = [
+    {
+      label: t.sidebar.filePathLabel,
+      value: artifact.sourceDrawing ?? artifact.filePath,
+      mono: true,
+    },
+    ...(artifact.units
+      ? [{ label: t.sidebar.unitsLabel, value: artifact.units, mono: true }]
+      : []),
+    ...(artifact.entityCount !== undefined
+      ? [
+          {
+            label: t.sidebar.entities,
+            value: artifact.entityCount.toLocaleString(),
+            mono: true,
+          },
+        ]
+      : []),
+    ...(artifact.layerCount !== undefined
+      ? [
+          {
+            label: t.sidebar.layers,
+            value: artifact.layerCount.toLocaleString(),
+            mono: true,
+          },
+        ]
+      : []),
+    ...(artifact.sheets && artifact.sheets.length > 0
+      ? [
+          {
+            label: t.sidebar.sheets,
+            value: String(artifact.sheets.length),
+            mono: true,
+          },
+        ]
+      : []),
+    ...(coordinates
+      ? [{ label: t.sidebar.viewportLabel, value: coordinates, mono: true }]
+      : []),
+  ];
+
   return (
     <div className="mt-line mt-status">
       <MiaotuMark size={16} />
       <span
         className="mt-truncate"
         style={{ flex: 1 }}
-        title={artifact.filePath}
+        title={artifact.sourceDrawing ?? artifact.filePath}
         data-testid="miaotu-sidebar-path"
       >
         {artifact.title}
@@ -92,32 +138,24 @@ export function StatusBar({
           ⚠ {diagnostics}
         </span>
       )}
-      <span className="mt-readout">
-        <span role="status" className="mt-sharpening">
-          {refining ? t.sidebar.sharpening : ""}
+      {refining ? (
+        <span role="status" className="mt-sharpening-inline">
+          {t.sidebar.sharpening}
         </span>
-        <span
-          className="mt-number mt-secondary"
-          style={{ visibility: refining ? "hidden" : "visible" }}
-          title={coordinates}
-        >
-          {artifact.kind === "diff" ? (
-            `+${artifact.addedSegments ?? 0} / −${artifact.removedSegments ?? 0} · ${t.sidebar.hotspotsLabel} ${artifact.hotspotsCount ?? 0}`
-          ) : (
-            <>
-              {artifact.entityCount !== undefined && (
-                <span className="mt-details">
-                  {artifact.entityCount.toLocaleString()} {t.sidebar.entities} ·{" "}
-                </span>
-              )}
-              {artifact.width}×{artifact.height}
-              {artifact.elapsedMs !== undefined && (
-                <> · {Math.round(artifact.elapsedMs)} ms</>
-              )}
-            </>
-          )}
+      ) : artifact.kind === "diff" ? (
+        <span className="mt-number mt-secondary" style={{ flexShrink: 0 }}>
+          +{artifact.addedSegments ?? 0} / −{artifact.removedSegments ?? 0} ·{" "}
+          {t.sidebar.hotspotsLabel} {artifact.hotspotsCount ?? 0}
         </span>
-      </span>
+      ) : null}
+      <InfoPopover
+        label={t.sidebar.drawingInfo}
+        rows={infoRows}
+        placement="top"
+        align="end"
+        buttonTestId="miaotu-drawing-info-btn"
+        panelTestId="miaotu-drawing-info-panel"
+      />
     </div>
   );
 }

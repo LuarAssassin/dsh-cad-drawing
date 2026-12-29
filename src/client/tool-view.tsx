@@ -3,7 +3,6 @@ import type { ToolCallBlockLike } from "./client-types.ts";
 import { StateDot, Tag } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import { PreviewArtifactSchema } from "../typert/contract.ts";
-import { getLocaleBundle } from "./i18n.ts";
 import { MiaotuResultCard } from "./result-card.tsx";
 import { MiaotuMark, sharedStyles } from "./styles.ts";
 
@@ -27,7 +26,7 @@ function parsePresentationMeta(raw: unknown): ToolPresentationMeta | null {
   }
   if (
     typeof raw.tool !== "string" ||
-    !raw.tool.startsWith("miaotu_") ||
+    !(raw.tool.startsWith("cad_") || raw.tool.startsWith("miaotu_")) ||
     typeof raw.title !== "string" ||
     typeof raw.kpiLine !== "string" ||
     !Array.isArray(raw.details)
@@ -102,7 +101,6 @@ export function MiaotuToolView({
   onPreview,
   onOpenDesktop,
 }: MiaotuToolViewProps): React.ReactElement | null {
-  const t = React.useMemo(() => getLocaleBundle(locale), [locale]);
   const parsed = parsePresentationMeta(meta ?? block?.meta);
   if (parsed) {
     return (
@@ -116,7 +114,7 @@ export function MiaotuToolView({
   }
 
   const effectivePhase = phase ?? block?.phase;
-  const label = toolName ?? "miaotu";
+  const label = toolName ?? "cad";
 
   if (effectivePhase === "preparing" || effectivePhase === "start") {
     return (
@@ -136,7 +134,6 @@ export function MiaotuToolView({
             {label}
           </span>
           <StateDot state="ongoing" />
-          <Tag tone="info">{t.card.offlineTag}</Tag>
         </div>
       </div>
     );
@@ -163,11 +160,7 @@ export function MiaotuToolView({
         <span style={{ ...sharedStyles.monoValue, fontWeight: 600 }}>
           {label}
         </span>
-        {block?.isError ? (
-          <Tag tone="danger">Error</Tag>
-        ) : (
-          <Tag tone="info">{t.card.offlineTag}</Tag>
-        )}
+        {block?.isError ? <Tag tone="danger">Error</Tag> : null}
       </div>
       {fallbackText ? (
         <div style={sharedStyles.muted}>{fallbackText}</div>

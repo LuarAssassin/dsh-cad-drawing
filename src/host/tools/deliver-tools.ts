@@ -5,24 +5,36 @@ import type {
 } from "../../shared/cli-types.ts";
 import type {
   DshToolDefinition,
+  DshToolExecuteContext,
   PluginSettingsState,
   PreviewArtifact,
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
 import type { RenderTarget } from "./presentation.ts";
+import { randomUUID } from "node:crypto";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { withJsonFile } from "../viewer-options.ts";
+import { extractExecSessionId } from "../viewer-state.ts";
+import {
+  ExportPdfOutputSchema,
+  ExportTableOutputSchema,
+  RenderOutputSchema,
+} from "./output-schemas-deliver.ts";
 import {
   buildPresentationMeta,
-  extractWarning,
   formatBytes,
-  formatWarningText,
-  makeTextBlock,
   renderArtifact,
   shortFileName,
   tryBuildDeepLink,
 } from "./presentation.ts";
 import {
-  CanonicalObjectOutputSchema,
+  renderExportPdfOutput,
+  renderExportTableOutput,
+  renderPngOutput,
+} from "./render-output.ts";
+import {
   ExportPdfInputZod,
   ExportPdfParamsSchema,
   ExportTableInputZod,
@@ -30,44 +42,73 @@ import {
   RenderInputZod,
   RenderParamsSchema,
 } from "./schemas-deliver.ts";
-import { formatBboxFlag, parseToolInput } from "./schemas-read.ts";
+import {
+  formatBboxFlag,
+  parseToolInput,
+  resolveDrawingFileInput,
+} from "./schemas-read.ts";
 
 export interface DeliverToolsDeps {
   cliRunner: CliRunner;
+  dshHome?: string;
   getSettings: () => PluginSettingsState;
-  onPreviewArtifact?: (artifact: PreviewArtifact) => void;
+  resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null;
+  onPreviewArtifact?: (artifact: PreviewArtifact, sessionId?: string) => void;
+}
+
+function defaultRenderOutputPath(sourceFile: string, dshHome?: string): string {
+  const baseDir = path.join(
+    dshHome ?? path.join(os.tmpdir(), "dsh-cad"),
+    "cache",
+    "renders",
+  );
+  fs.mkdirSync(baseDir, { recursive: true });
+  const stem = path
+    .basename(sourceFile)
+    .replace(/\.[^.]+$/u, "")
+    .replace(/[^\w.-]+/g, "_");
+  return path.join(
+    baseDir,
+    `${stem || "drawing"}-${randomUUID().slice(0, 8)}.png`,
+  );
 }
 
 export function createDeliverTools(
   deps: DeliverToolsDeps,
 ): DshToolDefinition[] {
-  const { cliRunner, getSettings, onPreviewArtifact } = deps;
+  const {
+    cliRunner,
+    dshHome,
+    getSettings,
+    resolveActiveFile,
+    onPreviewArtifact,
+  } = deps;
 
   const renderTool: DshToolDefinition = {
-    name: "miaotu_render",
+    name: "cad_render",
     description:
-      "Render an offline high-resolution PNG of a full drawing, sheet frame, world bbox, or entity handle crop with layer controls and optional markup overlays for visual verification via read_image.",
+      "Render a high-resolution PNG of a CAD drawing, sheet frame, world bbox, or entity handle crop with layer controls and redline markups for visual verification via read_image (omit 'file' for active sidebar drawing; omit 'out' to auto-save).",
     parameters: RenderParamsSchema,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: RenderOutputSchema,
       render(_args, value) {
-        const res = value as CliRenderResult;
-        const warn = formatWarningText(extractWarning(res.diagnostics));
-        return makeTextBlock(
-          `Rendered ${shortFileName(res.out_path)} (${res.width}×${res.height}, ${formatBytes(res.bytes)}, ${res.theme}) (${res.elapsed_ms}ms)${warn}`,
-        );
+        return renderPngOutput(value as CliRenderResult);
       },
       presentationMeta(args, value) {
         const input = args as RenderTarget;
-        const res = value as CliRenderResult;
-        const previewArtifact = renderArtifact(input, res);
+        const res = value as CliRenderResult & { source_file?: string };
+        const sourcePath = res.source_file ?? input.file;
+        const previewArtifact = renderArtifact(
+          { ...input, file: sourcePath },
+          res,
+        );
         return buildPresentationMeta({
-          tool: "miaotu_render",
-          title: `Render ${shortFileName(input.file ?? res.out_path)}`,
+          tool: "cad_render",
+          title: `Render ${shortFileName(sourcePath ?? res.out_path)}`,
           kpiLine: `${res.width}×${res.height} PNG · ${formatBytes(res.bytes)} · ${res.theme}`,
           elapsedMs: res.elapsed_ms,
           diagnostics: res.diagnostics,
-          sourcePath: input.file,
+          sourcePath,
           layout: input.layout,
           sheet: input.sheet,
           handle: input.handle,
@@ -88,12 +129,14 @@ export function createDeliverTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(RenderInputZod, rawInput);
+      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const outPath = input.out ?? defaultRenderOutputPath(file, dshHome);
       const settings = getSettings();
       const args = [
         "render",
-        input.file,
+        file,
         "--out",
-        input.out,
+        outPath,
         "--theme",
         input.theme ?? settings.defaultRenderTheme,
       ];
@@ -102,7 +145,7 @@ export function createDeliverTools(
         args.push("--height", String(input.height));
       if (input.sheet !== undefined) args.push("--sheet", String(input.sheet));
       if (input.bbox) args.push("--bbox", formatBboxFlag(input.bbox));
-      if (input.handle) args.push("--handle", input.handle);
+      if (input.handle) args.push("--handle", handleArg(input.handle));
       if (input.padRatio !== undefined) {
         args.push("--pad-ratio", String(input.padRatio));
       }
@@ -118,37 +161,37 @@ export function createDeliverTools(
       const result = await cliRunner.runJson<CliRenderResult>(args, {
         signal: exec?.signal,
       });
-      onPreviewArtifact?.(renderArtifact(input, result));
-      return result;
+      onPreviewArtifact?.(
+        renderArtifact({ ...input, file }, result),
+        extractExecSessionId(exec),
+      );
+      return { ...result, source_file: file };
     },
   };
 
   const exportPdfTool: DshToolDefinition = {
-    name: "miaotu_export_pdf",
+    name: "cad_export_pdf",
     description:
-      "Export a 100% true-vector PDF (0 raster images) offline with full/sheets/view pagination, paper/mono/color styles, layer filters, and optional world-coordinate redline markups.",
+      "Export a true-vector PDF (0 raster images) from a DWG/DXF CAD drawing with all/sheets/view pagination, paper/mono/color styles, layer filters, and world-coordinate redline markups (omit 'file' to target the active sidebar drawing).",
     parameters: ExportPdfParamsSchema,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: ExportPdfOutputSchema,
       render(_args, value) {
-        const res = value as CliExportPdfResult;
-        const warn = formatWarningText(extractWarning(res.diagnostics));
-        return makeTextBlock(
-          `Exported vector PDF ${shortFileName(res.out_path)}: ${res.pages} page(s), ${formatBytes(res.bytes)}, ${res.color}, raster_images=${res.raster_images} (${res.elapsed_ms}ms)${warn}`,
-        );
+        return renderExportPdfOutput(value as CliExportPdfResult);
       },
       presentationMeta(args, value) {
         const input = args as { file?: string; layout?: string };
-        const res = value as CliExportPdfResult;
+        const res = value as CliExportPdfResult & { source_file?: string };
+        const sourcePath = res.source_file ?? input.file;
         const deepLinkUri = tryBuildDeepLink({
-          path: input.file,
+          path: sourcePath,
           layout: input.layout,
         });
         const previewArtifact: PreviewArtifact = {
           kind: "pdf",
           title: shortFileName(res.out_path),
           filePath: res.out_path,
-          sourceDrawing: input.file,
+          sourceDrawing: sourcePath,
           bytes: res.bytes,
           pages: res.pages,
           rasterImages: res.raster_images,
@@ -156,12 +199,12 @@ export function createDeliverTools(
           updatedAt: new Date().toISOString(),
         };
         return buildPresentationMeta({
-          tool: "miaotu_export_pdf",
+          tool: "cad_export_pdf",
           title: `PDF · ${shortFileName(res.out_path)}`,
           kpiLine: `${res.pages} pages · ${formatBytes(res.bytes)} · ${res.raster_images} raster · ${res.color}`,
           elapsedMs: res.elapsed_ms,
           diagnostics: res.diagnostics,
-          sourcePath: input.file,
+          sourcePath,
           layout: input.layout,
           previewArtifact,
           details: [
@@ -175,10 +218,11 @@ export function createDeliverTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(ExportPdfInputZod, rawInput);
+      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
       const settings = getSettings();
       const args = [
         "export-pdf",
-        input.file,
+        file,
         "--out",
         input.out,
         "--mode",
@@ -199,41 +243,41 @@ export function createDeliverTools(
       const result = await cliRunner.runJson<CliExportPdfResult>(args, {
         signal: exec?.signal,
       });
-      onPreviewArtifact?.({
-        kind: "pdf",
-        title: shortFileName(result.out_path),
-        filePath: result.out_path,
-        sourceDrawing: input.file,
-        bytes: result.bytes,
-        pages: result.pages,
-        rasterImages: result.raster_images,
-        deepLinkUri: tryBuildDeepLink({
-          path: input.file,
-          layout: input.layout,
-        }),
-        updatedAt: new Date().toISOString(),
-      });
-      return result;
+      onPreviewArtifact?.(
+        {
+          kind: "pdf",
+          title: shortFileName(result.out_path),
+          filePath: result.out_path,
+          sourceDrawing: file,
+          bytes: result.bytes,
+          pages: result.pages,
+          rasterImages: result.raster_images,
+          deepLinkUri: tryBuildDeepLink({
+            path: file,
+            layout: input.layout,
+          }),
+          updatedAt: new Date().toISOString(),
+        },
+        extractExecSessionId(exec),
+      );
+      return { ...result, source_file: file };
     },
   };
 
   const exportTableTool: DshToolDefinition = {
-    name: "miaotu_export_table",
+    name: "cad_export_table",
     description:
-      "Export measurement or engineering takeoff records to a dual-sheet Excel workbook (.xlsx) or formula-injection-safe UTF-8 BOM CSV.",
+      "Export CAD measurement or engineering takeoff records to an Excel workbook (.xlsx) or UTF-8 CSV file.",
     parameters: ExportTableParamsSchema,
     output: {
-      schema: CanonicalObjectOutputSchema,
+      schema: ExportTableOutputSchema,
       render(_args, value) {
-        const res = value as CliExportTableResult;
-        return makeTextBlock(
-          `Exported ${res.format.toUpperCase()} ${shortFileName(res.out_path)}: ${res.record_count} records, ${formatBytes(res.bytes)} (${res.elapsed_ms}ms)`,
-        );
+        return renderExportTableOutput(value as CliExportTableResult);
       },
       presentationMeta(_args, value) {
         const res = value as CliExportTableResult;
         return buildPresentationMeta({
-          tool: "miaotu_export_table",
+          tool: "cad_export_table",
           title: `Table · ${shortFileName(res.out_path)}`,
           kpiLine: `${res.record_count} records · ${res.format.toUpperCase()} · ${formatBytes(res.bytes)}`,
           elapsedMs: res.elapsed_ms,
@@ -272,4 +316,8 @@ export function createDeliverTools(
   };
 
   return [renderTool, exportPdfTool, exportTableTool];
+}
+
+function handleArg(handle: string): string {
+  return handle.trim();
 }

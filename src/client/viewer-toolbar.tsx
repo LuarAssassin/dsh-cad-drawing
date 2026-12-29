@@ -69,10 +69,11 @@ export function ViewerToolbar({
     viewportBounds.max_x > viewportBounds.min_x &&
     viewportBounds.max_y > viewportBounds.min_y;
   const copyLabel = copied ? labels.copied : labels.copyPath;
-  const selected = React.useRef<HTMLButtonElement>(null);
-  React.useEffect(() => {
-    selected.current?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [activeSheet, artifact.bbox]);
+  const currentSheet = sheets?.find((item) => item.index === activeSheet);
+  const sheetCaption = currentSheet
+    ? `#${currentSheet.index}${currentSheet.title ? ` ${currentSheet.title}` : ""}`
+    : `${labels.sheets} (${sheets?.length ?? 0})`;
+
   return (
     <div className="mt-line mt-bar">
       <button
@@ -86,6 +87,93 @@ export function ViewerToolbar({
       </button>
       {onChange && (
         <>
+          <span className="mt-divider" />
+          {(["search", "layers", "measure", "markup", "export"] as const).map(
+            (name) => (
+              <button
+                key={name}
+                type="button"
+                data-testid={`miaotu-btn-${name}`}
+                title={labels[name]}
+                aria-label={labels[name]}
+                disabled={
+                  busy ||
+                  (name === "layers" && !artifact.layers?.length) ||
+                  ((name === "measure" || name === "markup") && !georeferenced)
+                }
+                aria-expanded={panel === name}
+                onClick={() => onPanel(name)}
+              >
+                <Icon name={name} />
+                <span className="mt-wide">{labels[name]}</span>
+              </button>
+            ),
+          )}
+          {sheets && sheets.length > 1 && (
+            <>
+              <span className="mt-divider" />
+              {sheets.length <= 3 ? (
+                <div
+                  className="mt-line mt-sheets"
+                  role="group"
+                  aria-label={labels.sheets}
+                >
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={activeSheet == null}
+                    onClick={() =>
+                      onChange({ sheet: undefined, bbox: undefined })
+                    }
+                  >
+                    {labels.allSheets}
+                  </button>
+                  {sheets.map(({ index, title }) => (
+                    <button
+                      type="button"
+                      className="mt-number"
+                      key={index}
+                      disabled={busy}
+                      aria-pressed={activeSheet === index}
+                      title={title ?? `#${index}`}
+                      onClick={() =>
+                        onChange({ sheet: index, bbox: undefined })
+                      }
+                    >
+                      #{index}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <label className="mt-sheet-picker" title={sheetCaption}>
+                  <span className="mt-truncate mt-number">{sheetCaption}</span>
+                  <Icon name="choose" />
+                  <select
+                    aria-label={labels.sheets}
+                    data-testid="miaotu-sheet-select"
+                    value={activeSheet ?? ""}
+                    disabled={busy}
+                    onChange={(event) =>
+                      onChange({
+                        sheet:
+                          event.target.value === ""
+                            ? undefined
+                            : Number(event.target.value),
+                        bbox: undefined,
+                      })
+                    }
+                  >
+                    <option value="">{labels.allSheets}</option>
+                    {sheets.map(({ index, title }) => (
+                      <option key={index} value={index}>
+                        #{index} {title ?? ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
+          )}
           <span className="mt-divider" />
           <fieldset disabled={busy} aria-label={t.settings.renderThemeLabel}>
             {(["dark", "light"] as const).map((theme) => {
@@ -108,89 +196,6 @@ export function ViewerToolbar({
               );
             })}
           </fieldset>
-          {sheets && sheets.length > 1 && (
-            <>
-              <span className="mt-divider" />
-              <div
-                className="mt-line mt-sheets"
-                role="group"
-                aria-label={labels.sheets}
-              >
-                <button
-                  type="button"
-                  ref={activeSheet == null ? selected : null}
-                  disabled={busy}
-                  aria-pressed={activeSheet == null}
-                  onClick={() =>
-                    onChange({ sheet: undefined, bbox: undefined })
-                  }
-                >
-                  {labels.allSheets}
-                </button>
-                {sheets.map(({ index, title }) => (
-                  <button
-                    type="button"
-                    className="mt-number"
-                    key={index}
-                    disabled={busy}
-                    aria-pressed={activeSheet === index}
-                    ref={activeSheet === index ? selected : null}
-                    title={title ?? `#${index}`}
-                    onClick={() => onChange({ sheet: index, bbox: undefined })}
-                  >
-                    #{index}
-                  </button>
-                ))}
-              </div>
-              {sheets.length > 3 && (
-                <label className="mt-choose" title={labels.sheets}>
-                  <Icon name="choose" />
-                  <select
-                    aria-label={labels.sheets}
-                    value={activeSheet ?? ""}
-                    disabled={busy}
-                    onChange={(event) =>
-                      onChange({
-                        sheet:
-                          event.target.value === ""
-                            ? undefined
-                            : Number(event.target.value),
-                        bbox: undefined,
-                      })
-                    }
-                  >
-                    <option value="">{labels.allSheets}</option>
-                    {sheets.map(({ index, title }) => (
-                      <option key={index} value={index}>
-                        #{index} {title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </>
-          )}
-          {(["search", "layers", "measure", "markup", "export"] as const).map(
-            (name) => (
-              <button
-                key={name}
-                type="button"
-                data-testid={`miaotu-btn-${name}`}
-                title={labels[name]}
-                aria-label={labels[name]}
-                disabled={
-                  busy ||
-                  (name === "layers" && !artifact.layers?.length) ||
-                  ((name === "measure" || name === "markup") && !georeferenced)
-                }
-                aria-expanded={panel === name}
-                onClick={() => onPanel(name)}
-              >
-                <Icon name={name} />
-                <span className="mt-wide">{labels[name]}</span>
-              </button>
-            ),
-          )}
         </>
       )}
       <span className="mt-divider" style={{ marginLeft: "auto" }} />

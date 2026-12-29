@@ -46,13 +46,15 @@ export async function vectorViewer({
   await page.mouse.down();
   await page.mouse.move(590, 388, { steps: 20 });
   await page.mouse.up();
-  const sheets = root.getByRole("group", { name: "图框" });
   const sheet = process.env.MIAOTU_TEST_SHEET ?? "21";
-  await sheets.getByText(`#${sheet}`, { exact: true }).click();
-  await sheets
-    .locator("[aria-pressed=true]")
-    .filter({ hasText: `#${sheet}` })
-    .waitFor();
+  const select = root.getByTestId("miaotu-sheet-select");
+  await select.selectOption(sheet);
+  await page.waitForFunction(
+    (value) =>
+      document.querySelector('[data-testid="miaotu-sheet-select"]')?.value ===
+      value,
+    sheet,
+  );
   await ready();
   await settle(page);
   const area = await canvas.boundingBox();
@@ -124,10 +126,6 @@ export async function vectorViewer({
   await button("适应").click();
   await settle(page);
   assert.equal(await zoomLabel.textContent(), "100%");
-  await button("1:1").click();
-  await settle(page);
-  await button("适应").click();
-  await settle(page);
   const navRpc = transport.typert - beforeNav.typert;
   assert.equal(navRpc, 0);
   const metrics = await root.evaluate((el) => ({

@@ -7,8 +7,8 @@ import {
 } from "./schemas-read.ts";
 
 export const RenderInputZod = z.strictObject({
-  file: nonEmptyString,
-  out: nonEmptyString,
+  file: nonEmptyString.optional(),
+  out: nonEmptyString.optional(),
   theme: z.enum(["dark", "light"]).optional(),
   width: z.number().int().min(64).max(16384).optional(),
   height: z.number().int().min(64).max(16384).optional(),
@@ -24,7 +24,7 @@ export const RenderInputZod = z.strictObject({
 });
 
 export const ExportPdfInputZod = z.strictObject({
-  file: nonEmptyString,
+  file: nonEmptyString.optional(),
   out: nonEmptyString,
   mode: z.enum(["all", "sheets", "view"]).optional(),
   color: z.enum(["paper", "mono", "color"]).optional(),
@@ -70,19 +70,26 @@ export const BatchInputZod = z
   );
 
 export const OpenInputZod = z.strictObject({
-  path: nonEmptyString,
+  path: nonEmptyString.optional(),
+  file: nonEmptyString.optional(),
   layout: nonEmptyString.optional(),
   sheet: nonNegativeInt.optional(),
   handle: hexHandleSchema.optional(),
 });
 
+const ACTIVE_DRAWING_DESC =
+  "Path to a local DWG or DXF CAD drawing. Omit to target the drawing currently open in the DSH right-sidebar viewer.";
+
 export const RenderParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["file", "out"],
   properties: {
-    file: { type: "string", description: "Path to the CAD drawing file." },
-    out: { type: "string", description: "Local output PNG path." },
+    file: { type: "string", description: ACTIVE_DRAWING_DESC },
+    out: {
+      type: "string",
+      description:
+        "Optional local output PNG path. Omit to save automatically to the session render cache.",
+    },
     theme: {
       type: "string",
       enum: ["dark", "light"],
@@ -134,9 +141,9 @@ export const RenderParamsSchema: Record<string, unknown> = {
 export const ExportPdfParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["file", "out"],
+  required: ["out"],
   properties: {
-    file: { type: "string", description: "Path to the CAD drawing file." },
+    file: { type: "string", description: ACTIVE_DRAWING_DESC },
     out: { type: "string", description: "Local output PDF path." },
     mode: {
       type: "string",
@@ -260,11 +267,10 @@ export const BatchParamsSchema: Record<string, unknown> = {
 export const OpenParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
-  required: ["path"],
   properties: {
-    path: {
+    file: {
       type: "string",
-      description: "Absolute local filesystem path to the CAD drawing.",
+      description: ACTIVE_DRAWING_DESC,
     },
     layout: { type: "string", description: "Optional layout name to focus." },
     sheet: {
@@ -276,9 +282,4 @@ export const OpenParamsSchema: Record<string, unknown> = {
       description: "Optional hex entity handle to center and highlight.",
     },
   },
-};
-
-export const CanonicalObjectOutputSchema: Record<string, unknown> = {
-  type: "object",
-  additionalProperties: true,
 };

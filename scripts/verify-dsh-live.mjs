@@ -39,19 +39,20 @@ function verifyPng(artifact) {
   };
 }
 
+const EXPECTED_ENTRY_TOOLS = ["cad_viewer", "cad_inspect"];
 const EXPECTED_TOOLS = [
-  "miaotu_inspect",
-  "miaotu_sheets",
-  "miaotu_layers",
-  "miaotu_search",
-  "miaotu_blocks",
-  "miaotu_query",
-  "miaotu_diff",
-  "miaotu_render",
-  "miaotu_export_pdf",
-  "miaotu_export_table",
-  "miaotu_batch",
-  "miaotu_open",
+  ...EXPECTED_ENTRY_TOOLS,
+  "cad_sheets",
+  "cad_layers",
+  "cad_search",
+  "cad_blocks",
+  "cad_query",
+  "cad_diff",
+  "cad_render",
+  "cad_export_pdf",
+  "cad_export_table",
+  "cad_batch",
+  "cad_open_desktop",
 ];
 
 function findLoaderEntry(ctx, targetName) {
@@ -106,7 +107,7 @@ async function main() {
     );
     assert.equal(validated.package, "dsh-miaotu");
     assert.equal(validated.face, "host");
-    assert.equal(validated.invocations.length, 18);
+    assert.equal(validated.invocations.length, 20);
 
     const profileBootPath = path.join(dshRoot, "lib", "profile-boot.js");
     const { runProfile } = await import(pathToFileURL(profileBootPath).href);
@@ -143,13 +144,24 @@ async function main() {
     assert.ok(skillsSvc, "Expected live ctx.skills service");
     const skills = await skillsSvc.list();
     assert.ok(
-      skills.some((item) => item.name === "miaotu-cad"),
-      "Missing miaotu-cad in live ctx.skills.list()",
+      skills.some((item) => item.name === "cad-drawing"),
+      "Missing cad-drawing in live ctx.skills.list()",
     );
-    const skillDef = await skillsSvc.get("miaotu-cad");
+    const skillDef = await skillsSvc.get("cad-drawing");
     assert.ok(
-      skillDef && skillDef.content.includes("miaotu_inspect"),
-      "Failed to load miaotu-cad skill body",
+      skillDef && skillDef.content.includes("cad_inspect"),
+      "Failed to load cad-drawing skill body",
+    );
+
+    const sysPromptSvc = bootedCtx.get("systemPrompt");
+    assert.ok(sysPromptSvc, "Expected live ctx.systemPrompt service");
+    const unscopedAssembly = await sysPromptSvc.assemble({});
+    assert.ok(
+      unscopedAssembly.sections.some(
+        (sec) =>
+          sec.name === "plugin:cad-drawing" && sec.text.includes("cad_viewer"),
+      ),
+      "Missing plugin:cad-drawing section in live systemPrompt",
     );
 
     const typertSvc = bootedCtx.get("typert");
@@ -167,6 +179,42 @@ async function main() {
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
     assert.equal(state.pluginVersion, "1.0.8");
+    const verifyScope = { sessionId: "live-verify-session" };
+    const coldCadTools = toolsSvc
+      .getAll(verifyScope)
+      .map((t) => t.name)
+      .filter((n) => n.startsWith("cad_"));
+    assert.deepEqual(coldCadTools, EXPECTED_ENTRY_TOOLS);
+    const syncedViewer = await miaotuSvc.syncViewerState({
+      sessionId: "live-verify-session",
+      open: true,
+      filePath: "/tmp/live-verify.dwg",
+      layout: "Model",
+      activeSheet: 0,
+      units: "mm",
+    });
+    assert.equal(syncedViewer?.open, true);
+    const unlockedCadTools = toolsSvc
+      .getAll(verifyScope)
+      .map((t) => t.name)
+      .filter((n) => n.startsWith("cad_"));
+    assert.equal(unlockedCadTools.length, EXPECTED_TOOLS.length);
+    const activeAssembly = await sysPromptSvc.assemble({
+      scope: verifyScope,
+    });
+    assert.ok(
+      activeAssembly.contexts.some(
+        (c) =>
+          c.name === "cad:active-drawing" &&
+          c.text.includes("/tmp/live-verify.dwg"),
+      ),
+      "Expected cad:active-drawing context when sidebar drawing is open",
+    );
+    await miaotuSvc.syncViewerState({
+      sessionId: "live-verify-session",
+      open: false,
+      filePath: null,
+    });
 
     const detailPkgPath = dshRequire.resolve("@deepseek-ai/dsh-plugin-detail");
     const detailMod = await import(pathToFileURL(detailPkgPath).href);
@@ -203,21 +251,21 @@ async function main() {
     if (testDwg) {
       assert.ok(fs.existsSync(testDwg));
       if (cliBin) assert.ok(fs.existsSync(cliBin));
-      const inspectTool = toolsSvc.get("miaotu_inspect");
-      assert.ok(inspectTool, "Expected miaotu_inspect in live ctx.tools");
+      const inspectTool = toolsSvc.get("cad_inspect");
+      assert.ok(inspectTool, "Expected cad_inspect in live ctx.tools");
       const output = await inspectTool.execute({ file: testDwg }, {});
       const { validateJsonSchemaValue } = await import(
         pathToFileURL(toolsPkgPath).href
       );
       const errors = validateJsonSchemaValue(inspectTool.output.schema, output);
-      assert.deepEqual(errors, [], "Invalid miaotu_inspect output");
+      assert.deepEqual(errors, [], "Invalid cad_inspect output");
       const rendered = inspectTool.output.render({ file: testDwg }, output);
       assert.ok(Array.isArray(rendered) && rendered.length > 0);
       const meta = inspectTool.output.presentationMeta?.(
         { file: testDwg },
         output,
       );
-      assert.equal(meta?.tool, "miaotu_inspect");
+      assert.equal(meta?.tool, "cad_inspect");
       inspectedSummary = rendered[0]?.text ?? null;
       const artifact = await miaotuSvc.previewDrawing({ path: testDwg });
       validated.invocations

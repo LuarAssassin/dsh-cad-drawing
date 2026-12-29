@@ -8,19 +8,24 @@ import {
 describe("local DSH resources", () => {
   const prefix = "dsh-resource://file/";
   it.each([
-    ["absolute/Users/me/A%20%231.dwg", "/Users/me/A #1.dwg"],
-    ["session/id//work/%E7%A7%92%E5%9B%BE.dxf?view=1#layer", "/work/秒图.dxf"],
-    ["session/id/%2Ftmp%2Ffile%2520.dwg", "/tmp/file%20.dwg"],
-    ["absolute/%2Ftmp%2Fa.dwg", "/tmp/a.dwg"],
-    ["session/id/C%3A%5CPlan.dxf", "C:/Plan.dxf"],
-    ["absolute/C:/Plan.dxf", "C:/Plan.dxf"],
-    ["absolute//server/share/a.ncad", "//server/share/a.ncad"],
-    ["session/id///nas/a.dwg", "//nas/a.dwg"],
-    ["absolute/%2F%2Fnas%2Fa.dwg", "//nas/a.dwg"],
-  ])("decodes %s once", (address, path) => {
+    ["absolute/Users/me/A%20%231.dwg", "/Users/me/A #1.dwg", undefined],
+    [
+      "session/id//work/%E7%A7%92%E5%9B%BE.dxf?view=1#layer",
+      "/work/秒图.dxf",
+      "id",
+    ],
+    ["session/id/%2Ftmp%2Ffile%2520.dwg", "/tmp/file%20.dwg", "id"],
+    ["absolute/%2Ftmp%2Fa.dwg", "/tmp/a.dwg", undefined],
+    ["session/id/C%3A%5CPlan.dxf", "C:/Plan.dxf", "id"],
+    ["absolute/C:/Plan.dxf", "C:/Plan.dxf", undefined],
+    ["absolute//server/share/a.ncad", "//server/share/a.ncad", undefined],
+    ["session/id///nas/a.dwg", "//nas/a.dwg", "id"],
+    ["absolute/%2F%2Fnas%2Fa.dwg", "//nas/a.dwg", undefined],
+  ])("decodes %s once", (address, path, sessionId) => {
     expect(parseDshFileResourceAddress(prefix + address)).toEqual({
       path,
       isRemoteHost: false,
+      ...(sessionId ? { sessionId } : {}),
     });
   });
   it("flags remote hosts and excludes malformed addresses", () => {

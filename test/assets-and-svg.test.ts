@@ -80,15 +80,17 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
     const detailEn = readRel("docs/DETAIL.md").trim();
     const detailZh = readRel("docs/DETAIL.zh.md").trim();
     expect(
-      detailEn.startsWith("![Miaotu CAD plugin preview](preview.svg)"),
+      detailEn.startsWith("![CAD Drawings plugin preview](preview.svg)"),
     ).toBe(true);
-    expect(
-      detailZh.startsWith("![秒图 CAD 插件功能预览](preview.zh.svg)"),
-    ).toBe(true);
-    expect(detailEn).toContain("miaotu_inspect");
+    expect(detailZh.startsWith("![CAD 图纸插件功能预览](preview.zh.svg)")).toBe(
+      true,
+    );
+    expect(detailEn).toContain("cad_viewer");
+    expect(detailEn).toContain("cad_inspect");
     expect(detailEn).toContain("10,000×");
     expect(detailEn).not.toContain("核心能力");
-    expect(detailZh).toContain("miaotu_inspect");
+    expect(detailZh).toContain("cad_viewer");
+    expect(detailZh).toContain("cad_inspect");
     expect(detailZh).toContain("10,000×");
     expect(detailZh).not.toContain("## English");
 
@@ -106,8 +108,8 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
       string,
       Record<string, string>
     >;
-    expect(en.meta?.title).toBe("Miaotu CAD");
-    expect(zh.meta?.title).toBe("秒图 CAD");
+    expect(en.meta?.title).toBe("CAD Drawings");
+    expect(zh.meta?.title).toBe("CAD 图纸");
     expect(en.meta?.detail).toBe("docs/DETAIL.md");
     expect(zh.meta?.detail).toBe("docs/DETAIL.zh.md");
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
@@ -118,9 +120,11 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
     }
 
     const skill = readRel("docs/SKILL.md");
-    expect(skill).toContain("miaotu_inspect");
-    expect(skill).toContain("miaotu_render");
-    expect(skill).toContain("miaotu_export_pdf");
-    expect(skill).toContain("miaotu_open");
+    expect(skill).toContain("cad_viewer");
+    expect(skill).toContain("cad_inspect");
+    expect(skill).toContain("cad_render");
+    expect(skill).toContain("cad_export_pdf");
+    expect(skill).toContain("cad_open_desktop");
+    expect(skill.toLowerCase()).not.toContain("100% offline");
   });
 });

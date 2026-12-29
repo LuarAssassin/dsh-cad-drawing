@@ -184,14 +184,65 @@ describe("interactive CAD viewport", () => {
       expect(api.previewDrawing).not.toHaveBeenCalled();
       wheel(5000);
       expect(zoom()).toBe("25%");
-      act(() => button("1:1").click());
-      expect(zoom()).toBe("200%");
       act(() => button("Fit").click());
       act(() => button("Zoom in").click());
       expect(zoom()).toBe("125%");
       act(() => button("Zoom out").click());
       expect(zoom()).toBe("100%");
     }
+  });
+
+  it("shows drawing technical info in a popover and uses a compact sheet dropdown for 4+ sheets", async () => {
+    const api = createMockApi(createMockSnapshot(false));
+    const manySheets = Array.from({ length: 5 }, (_, index) => ({
+      index,
+      title: `Plan ${index}`,
+      width: 200,
+      height: 100,
+      entityCount: 50,
+    }));
+    const { container } = mount(
+      <MiaotuSidebarPreview
+        api={api}
+        artifact={{
+          ...artifact,
+          entityCount: 168110,
+          elapsedMs: 37,
+          units: "mm",
+          sheets: manySheets,
+        }}
+      />,
+    );
+    const status = container.querySelector(".mt-status");
+    expect(status?.textContent).not.toContain("37 ms");
+    expect(status?.textContent).not.toContain("400×200");
+    expect(
+      container.querySelector('[data-testid="miaotu-drawing-info-panel"]'),
+    ).toBeNull();
+    act(() => {
+      container
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="miaotu-drawing-info-btn"]',
+        )!
+        .click();
+    });
+    const info = container.querySelector(
+      '[data-testid="miaotu-drawing-info-panel"]',
+    );
+    expect(info?.textContent).toContain("168,110");
+    expect(info?.textContent).toContain("mm");
+
+    const select = container.querySelector<HTMLSelectElement>(
+      '[data-testid="miaotu-sheet-select"]',
+    )!;
+    expect(select).toBeTruthy();
+    await act(async () => {
+      select.value = "3";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(api.previewDrawing).toHaveBeenCalledWith(
+      expect.objectContaining({ sheet: 3 }),
+    );
   });
 
   it("preserves the camera on theme and layer changes, but resets on a sheet switch", async () => {

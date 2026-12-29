@@ -74,7 +74,7 @@ for (const entry of [".", "./remote", "./typert"]) {
     assert.equal(mod.TYPERT?.face, "host");
     assert.equal(Array.isArray(mod.TYPERT?.schemas), true);
     assert.equal(Array.isArray(mod.TYPERT?.invocations), true);
-    assert.equal(mod.TYPERT.invocations.length, 18);
+    assert.equal(mod.TYPERT.invocations.length, 20);
     assert.equal(Array.isArray(mod.TYPERT?.model?.services), true);
     assert.equal(Array.isArray(mod.TYPERT?.model?.events), true);
     assert.equal(Array.isArray(mod.TYPERT?.model?.objects), true);
@@ -97,7 +97,7 @@ for (const lang of ["en", "zh"]) {
     read(pkg.exports["./locale/*.json"].replace("*", lang)),
   );
   assert.ok(locale.meta?.name);
-  assert.equal(locale.meta.title, lang === "zh" ? "秒图 CAD" : "Miaotu CAD");
+  assert.equal(locale.meta.title, lang === "zh" ? "CAD 图纸" : "CAD Drawings");
   assert.equal(
     locale.meta.detail,
     lang === "zh" ? "docs/DETAIL.zh.md" : "docs/DETAIL.md",
@@ -113,7 +113,8 @@ assert.match(iconSvg, /<svg\b/);
 assert.doesNotMatch(iconSvg, /<(script|style|text|foreignObject)\b/i);
 
 const skillMd = read("docs/SKILL.md");
-assert.match(skillMd, /miaotu_inspect/);
+assert.match(skillMd, /cad_viewer/);
+assert.match(skillMd, /cad_inspect/);
 const detailEn = read("docs/DETAIL.md");
 const detailZh = read("docs/DETAIL.zh.md");
 assert.match(detailEn, /preview\.svg/);
