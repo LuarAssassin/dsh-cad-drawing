@@ -178,7 +178,7 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.0.8");
+    assert.equal(state.pluginVersion, "1.1.0");
     const verifyScope = { sessionId: "live-verify-session" };
     const coldCadTools = toolsSvc
       .getAll(verifyScope)

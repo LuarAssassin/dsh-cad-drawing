@@ -1,7 +1,7 @@
 {
   "name": "dsh-miaotu",
   "type": "module",
-  "version": "1.0.8",
+  "version": "1.1.0",
   "private": false,
   "description": "View DWG/DXF drawings inside DeepSeek Harness without AutoCAD, and let AI inspect sheets, layers, text & block BOMs, revision diffs, and export true-vector PDF/XLSX locally.",
   "license": "MIT",

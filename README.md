@@ -28,7 +28,7 @@ dsh plugin --profile web add dsh-miaotu
 内网或手动安装环境可在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载对应版本 `dsh-miaotu-<version>.tgz`，在桌面端 **插件 → 添加插件** 选择压缩包，或执行：
 
 ```bash
-dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.8/dsh-miaotu-1.0.8.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.1.0/dsh-miaotu-1.1.0.tgz
 ```
 
 安装完成后自动注册 **`cad_*` 确定性工具集（渐进式披露：默认常驻 `cad_viewer` + `cad_inspect`，打开图纸或调用后自动解锁全部 13 个工具）**、内置 **`cad-drawing` Skill**、系统提示词路由与会话级右侧栏图纸实时状态感知（`plugin:cad-drawing` + `cad:active-drawing`）、右侧栏看图器及原生设置页。首次打开图纸或调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 校验**；缓存就绪后所有读图、比对、算量与出图全部在本机执行，不上传原图。
@@ -92,7 +92,7 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases
 
 2026-12-28 实测（所有数据均在本地真实工程 DWG 语料上跑出，不附第三方原图）：
 
-- **插件安装体积与速度**：`dsh-miaotu-1.0.8.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册 `cad_*` 渐进式工具集、`cad-drawing` Skill、`systemPrompt` 路由与状态上下文及 Typert Host RPC。
+- **插件安装体积与速度**：`dsh-miaotu-1.1.0.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册 `cad_*` 渐进式工具集、`cad-drawing` Skill、`systemPrompt` 路由与状态上下文及 Typert Host RPC。
 - **真实图纸性能**：Apple M4 上 `78,528` 实体 / `1,129,869` 线段电气图 `inspect` **226.6 ms**（自动报出 3 个缺失 Xref、提取 303 处块参照与图签属性）；10 张机械图 `batch inspect` **176.6 ms**；机械双图 `diff` + 红蓝渲染 **174.5 ms**；Windows x64 `inspect` **135.4 ms**；导出 PDF 实测 `0` 个整页光栅位图。
 - **人机边界与限制**：
   - **原图只读**：不提供 DWG 二进制回写（避免破坏甲方原图与天正对象），交付走真矢量 PDF 与 Excel。

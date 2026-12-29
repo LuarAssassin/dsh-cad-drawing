@@ -4,7 +4,7 @@ import type { VectorRpcApi } from "./vector-types.ts";
 export * from "./dsh-services.ts";
 
 export const PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "1.0.8";
+export const PLUGIN_VERSION = "1.1.0";
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "cad-drawing";
 export const LEGACY_SKILL_NAME = "miaotu-cad";
