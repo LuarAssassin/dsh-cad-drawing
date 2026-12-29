@@ -10,7 +10,8 @@ All DWG/DXF parsing, quantity takeoff, geometric diffing, cropped rendering, and
 ## Routing & Anti-Hallucination Rules
 
 1. **Check the active sidebar viewer first — NEVER use Computer Use (`cua` / `cua_run_code`) on CAD drawings.**
-   - DSH includes a built-in right-sidebar CAD viewer. When a drawing is open there, its path, layout, active sheet, hidden layers, and visible viewport bbox appear automatically in runtime context and via `cad_viewer({})`.
+   - DSH includes a built-in right-sidebar CAD viewer. When a drawing is open there, its path, layout, active sheet, hidden layers, visible viewport bbox, and any **user redline markups (`cloud` / `arrow` / `text` world coordinates) or canvas measurements** appear automatically live per turn in runtime context and via `cad_viewer({})`.
+   - Calling `cad_viewer({ file?, layout?, sheet?, bbox?, handle?, hideLayers?, dimLayers?, theme? })` automatically opens or focuses that session's right-sidebar viewer on the requested target without overwriting another session's tab.
    - Every single-drawing `cad_*` tool (`cad_viewer`, `cad_inspect`, `cad_sheets`, `cad_layers`, `cad_search`, `cad_blocks`, `cad_query`, `cad_render`, `cad_export_pdf`, `cad_open_desktop`) allows omitting `file` to target the active open sidebar drawing directly.
    - Do **not** use `cad_*` tools on non-CAD source code, Office documents, or ordinary raster images.
 2. **NEVER upload drawings** to external websites or third-party converters.

@@ -124,6 +124,14 @@ export interface Measurement {
 export interface MeasurementRecord extends Measurement {
   category: string;
 }
+export interface ViewerSyncedMeasurement {
+  category: string;
+  kind: "distance" | "polyline" | "area";
+  value: number;
+  segments: number[];
+  points?: Point[];
+  active?: boolean;
+}
 export type MeasurementTotals = Record<
   string,
   { length: number; area: number; count: number }
@@ -240,10 +248,9 @@ export interface PreviewArtifact {
   updatedAt: string;
 }
 
-export interface ActiveViewerState {
+interface ActiveViewerFields {
   sessionId?: string;
   open: boolean;
-  filePath: string | null;
   title?: string;
   layout?: string;
   activeSheet?: number | null;
@@ -257,26 +264,17 @@ export interface ActiveViewerState {
   dimmedLayers?: string[];
   visibleBbox?: [number, number, number, number] | null;
   marksCount?: number;
+  marks?: ViewerMarkup[];
+  measurements?: ViewerSyncedMeasurement[];
+}
+
+export interface ActiveViewerState extends ActiveViewerFields {
+  filePath: string | null;
   updatedAt: string;
 }
 
-export interface SyncViewerStateInput {
-  sessionId?: string;
-  open: boolean;
+export interface SyncViewerStateInput extends ActiveViewerFields {
   filePath?: string | null;
-  title?: string;
-  layout?: string;
-  activeSheet?: number | null;
-  sheetTitle?: string | null;
-  units?: string;
-  theme?: RenderThemeMode;
-  entityCount?: number;
-  layerCount?: number;
-  sheetCount?: number;
-  hiddenLayers?: string[];
-  dimmedLayers?: string[];
-  visibleBbox?: [number, number, number, number] | null;
-  marksCount?: number;
 }
 
 export interface PluginStateSnapshot {
@@ -318,6 +316,7 @@ export interface ToolPresentationMeta {
   warning?: ToolPresentationWarning;
   details: ToolPresentationMetric[];
   previewArtifact?: PreviewArtifact;
+  autoFocusSidebar?: boolean;
   deepLinkUri?: string;
   sourcePath?: string;
   handle?: string;

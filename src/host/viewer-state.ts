@@ -64,6 +64,15 @@ export class ViewerStateTracker {
     const key = sessionId ?? DEFAULT_SESSION_KEY;
     const filePath = input.filePath?.trim() ? input.filePath.trim() : null;
     const open = Boolean(input.open && filePath);
+    const boundedMarks =
+      open && input.marks?.length ? input.marks.slice(-50) : undefined;
+    const boundedMeasurements =
+      open && input.measurements?.length
+        ? input.measurements.slice(-50)
+        : undefined;
+    const marksCount = open
+      ? (input.marksCount ?? input.marks?.length)
+      : undefined;
     const state: ActiveViewerState = {
       ...(sessionId ? { sessionId } : {}),
       open,
@@ -96,9 +105,9 @@ export class ViewerStateTracker {
       ...(open && input.visibleBbox !== undefined
         ? { visibleBbox: input.visibleBbox }
         : {}),
-      ...(open && input.marksCount !== undefined
-        ? { marksCount: input.marksCount }
-        : {}),
+      ...(marksCount !== undefined ? { marksCount } : {}),
+      ...(boundedMarks ? { marks: boundedMarks } : {}),
+      ...(boundedMeasurements ? { measurements: boundedMeasurements } : {}),
       updatedAt: new Date().toISOString(),
     };
     this.bySession.set(key, state);
@@ -124,6 +133,15 @@ export class ViewerStateTracker {
     if (!drawingFile || artifact.kind === "pdf") {
       return this.get(cleanId);
     }
+    const prev = this.bySession.get(cleanId ?? DEFAULT_SESSION_KEY);
+    const sameDrawing = Boolean(
+      prev?.open &&
+        prev.filePath === drawingFile &&
+        (prev.layout ?? "") === (artifact.layout ?? ""),
+    );
+    const preservedMarks =
+      artifact.marks ?? (sameDrawing ? prev?.marks : undefined);
+    const preservedMeasurements = sameDrawing ? prev?.measurements : undefined;
     const matchedSheet =
       artifact.activeSheet !== null && artifact.activeSheet !== undefined
         ? artifact.sheets?.find((s) => s.index === artifact.activeSheet)
@@ -144,7 +162,10 @@ export class ViewerStateTracker {
       hiddenLayers: artifact.hiddenLayers,
       dimmedLayers: artifact.dimmedLayers,
       visibleBbox: bboxFromArtifact(artifact),
-      marksCount: artifact.marks?.length ?? 0,
+      marksCount:
+        preservedMarks?.length ?? (sameDrawing ? (prev?.marksCount ?? 0) : 0),
+      marks: preservedMarks,
+      measurements: preservedMeasurements,
     });
   }
 

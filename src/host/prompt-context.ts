@@ -2,6 +2,9 @@ import type {
   ActiveViewerState,
   DshPluginContext,
   DshSystemPromptAssembleContext,
+  Point,
+  ViewerMarkup,
+  ViewerSyncedMeasurement,
 } from "../shared/types.ts";
 import type { ViewerStateTracker } from "./viewer-state.ts";
 import { readCtxService } from "../shared/types.ts";
@@ -18,8 +21,59 @@ export const CAD_SYSTEM_PROMPT_TEXT = [
   '- Always run `cad_inspect` first before quantity takeoff or engineering review, and never guess counts, lengths, or areas from images. Calling `cad_viewer`, `cad_inspect`, or `skill({ name: "cad-drawing" })` exposes specialist `cad_*` tools when not yet listed. Do not use `cad_*` on non-CAD source code, Office documents, or ordinary images.',
 ].join("\n");
 
+function fmtN(n: number): number {
+  return Number(n.toFixed(2));
+}
+
 function formatBbox(bbox: [number, number, number, number]): string {
-  return `[${bbox.map((n) => Number(n.toFixed(2))).join(", ")}]`;
+  return `[${bbox.map(fmtN).join(", ")}]`;
+}
+
+function pointsBbox(
+  pts: readonly Point[],
+): [number, number, number, number] | null {
+  if (pts.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of pts) {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  return [minX, minY, maxX, maxY];
+}
+
+function formatMarkupSummary(m: ViewerMarkup, idx: number): string {
+  if (m.kind === "text") {
+    return `#${idx + 1} text at [${fmtN(m.a[0])}, ${fmtN(m.a[1])}]: "${m.text}"`;
+  }
+  const box = pointsBbox([m.a, m.b]);
+  if (m.kind === "cloud") {
+    return `#${idx + 1} cloud bbox ${box ? formatBbox(box) : "n/a"}`;
+  }
+  return `#${idx + 1} arrow [${fmtN(m.a[0])}, ${fmtN(m.a[1])}] -> [${fmtN(m.b[0])}, ${fmtN(m.b[1])}]`;
+}
+
+function formatMeasurementSummary(
+  item: ViewerSyncedMeasurement,
+  units: string | undefined,
+): string {
+  const unitSuffix = units ? ` ${units}${item.kind === "area" ? "²" : ""}` : "";
+  const tag = item.active ? `${item.category} (active)` : item.category;
+  const pts = item.points;
+  const p0 = pts?.[0];
+  const p1 = pts?.[1];
+  let coords = "";
+  if (pts?.length === 2 && p0 && p1 && item.kind === "distance") {
+    coords = ` ([${fmtN(p0[0])}, ${fmtN(p0[1])}] -> [${fmtN(p1[0])}, ${fmtN(p1[1])}])`;
+  } else if (pts && pts.length > 0) {
+    const box = pointsBbox(pts);
+    coords = box ? ` (${pts.length} pts, bbox ${formatBbox(box)})` : "";
+  }
+  return `[${tag}] ${item.kind}=${fmtN(item.value)}${unitSuffix}${coords}`;
 }
 
 export function formatActiveViewerContext(
@@ -55,8 +109,12 @@ export function formatActiveViewerContext(
   if (state.visibleBbox) {
     detailParts.push(`visible world bbox ${formatBbox(state.visibleBbox)}`);
   }
-  if (state.marksCount && state.marksCount > 0) {
-    detailParts.push(`${state.marksCount} user markup(s)`);
+  const marksTotal = state.marksCount ?? state.marks?.length ?? 0;
+  if (marksTotal > 0) {
+    detailParts.push(`${marksTotal} user markup(s)`);
+  }
+  if (state.measurements?.length) {
+    detailParts.push(`${state.measurements.length} measurement(s)`);
   }
 
   const lines = [
@@ -68,6 +126,24 @@ export function formatActiveViewerContext(
   }
   if (detailParts.length > 0) {
     lines.push(`- State: ${detailParts.join(", ")}`);
+  }
+  if (state.marks?.length) {
+    const shown = state.marks.slice(0, 8).map(formatMarkupSummary);
+    const extra =
+      state.marks.length > 8
+        ? ` (+${state.marks.length - 8} more via cad_viewer)`
+        : "";
+    lines.push(`- User redline markups: ${shown.join("; ")}${extra}`);
+  }
+  if (state.measurements?.length) {
+    const shown = state.measurements
+      .slice(0, 8)
+      .map((m) => formatMeasurementSummary(m, state.units));
+    const extra =
+      state.measurements.length > 8
+        ? ` (+${state.measurements.length - 8} more via cad_viewer)`
+        : "";
+    lines.push(`- User measurements: ${shown.join("; ")}${extra}`);
   }
   lines.push(
     "You can see and analyze this open drawing directly with `cad_*` tools (pass this `file` or omit `file` to target it). Do not use `cua` screenshots.",

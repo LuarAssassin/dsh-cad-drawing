@@ -135,6 +135,15 @@ export const TableResult = z.strictObject({
   fileBase64: z.string().optional(),
 });
 
+export const ViewerSyncedMeasurementSchema = z.strictObject({
+  category: z.string().trim().min(1).max(128),
+  kind: z.enum(["distance", "polyline", "area"]),
+  value: z.number().nonnegative(),
+  segments: z.array(z.number().nonnegative()).max(500),
+  points: z.array(point).max(500).optional(),
+  active: z.boolean().optional(),
+});
+
 const viewerSharedFields = {
   sessionId: z.string().min(1).optional(),
   open: z.boolean(),
@@ -151,6 +160,8 @@ const viewerSharedFields = {
   dimmedLayers: names,
   visibleBbox: BboxSchema.nullable().optional(),
   marksCount: z.int().nonnegative().optional(),
+  marks: marks.optional(),
+  measurements: z.array(ViewerSyncedMeasurementSchema).max(200).optional(),
 };
 
 export const ActiveViewerStateSchema = z.strictObject({

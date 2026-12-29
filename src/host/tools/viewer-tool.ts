@@ -4,6 +4,8 @@ import type {
   DshToolExecuteContext,
   PluginSettingsState,
   PreviewArtifact,
+  ViewerMarkup,
+  ViewerSyncedMeasurement,
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
 import type { RenderSessionPool } from "../render-session.ts";
@@ -51,6 +53,8 @@ interface ViewerToolOutput {
   dimmed_layers: string[];
   visible_bbox: [number, number, number, number] | null;
   marks_count: number;
+  marks: ViewerMarkup[];
+  measurements: ViewerSyncedMeasurement[];
   artifact_meta?: Omit<PreviewArtifact, "imageDataUrl">;
 }
 
@@ -83,7 +87,9 @@ function toViewerOutput(
     hidden_layers: open ? (state?.hiddenLayers ?? []) : [],
     dimmed_layers: open ? (state?.dimmedLayers ?? []) : [],
     visible_bbox: open ? (state?.visibleBbox ?? null) : null,
-    marks_count: open ? (state?.marksCount ?? 0) : 0,
+    marks_count: open ? (state?.marksCount ?? state?.marks?.length ?? 0) : 0,
+    marks: open ? (state?.marks ?? []) : [],
+    measurements: open ? (state?.measurements ?? []) : [],
     ...(strippedArtifact ? { artifact_meta: strippedArtifact } : {}),
   };
 }
@@ -106,6 +112,8 @@ function stateFromOutput(out: ViewerToolOutput): ActiveViewerState | null {
     dimmedLayers: out.dimmed_layers,
     visibleBbox: out.visible_bbox,
     marksCount: out.marks_count,
+    ...(out.marks.length ? { marks: out.marks } : {}),
+    ...(out.measurements.length ? { measurements: out.measurements } : {}),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -178,6 +186,7 @@ export function createViewerTool(deps: ViewerToolDeps): DshToolDefinition {
           sourcePath: out.file,
           layout: out.layout ?? undefined,
           sheet: out.active_sheet ?? undefined,
+          autoFocusSidebar: out.action === "open",
           ...(previewArtifact ? { previewArtifact } : {}),
           details: [
             { label: "File", value: out.file },
@@ -225,9 +234,10 @@ export function createViewerTool(deps: ViewerToolDeps): DshToolDefinition {
         deps.pool,
       );
       deps.onPreviewArtifact?.(artifact, sessionId);
-      const updated =
-        deps.viewerState.get(sessionId) ??
-        deps.viewerState.recordFromArtifact(artifact, sessionId);
+      const updated = deps.onPreviewArtifact
+        ? (deps.viewerState.get(sessionId) ??
+          deps.viewerState.recordFromArtifact(artifact, sessionId))
+        : deps.viewerState.recordFromArtifact(artifact, sessionId);
       return toViewerOutput("open", updated, artifact);
     },
   };

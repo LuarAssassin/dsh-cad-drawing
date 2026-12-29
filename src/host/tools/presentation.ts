@@ -87,6 +87,7 @@ export function buildPresentationMeta(input: {
   diagnostics?: Diagnostics;
   details: ToolPresentationMetric[];
   previewArtifact?: PreviewArtifact;
+  autoFocusSidebar?: boolean;
   sourcePath?: string;
   handle?: string;
   sheet?: number;
@@ -111,6 +112,7 @@ export function buildPresentationMeta(input: {
     ...(input.previewArtifact
       ? { previewArtifact: input.previewArtifact }
       : {}),
+    ...(input.autoFocusSidebar ? { autoFocusSidebar: true } : {}),
     ...(deepLinkUri ? { deepLinkUri } : {}),
     ...(input.sourcePath ? { sourcePath: input.sourcePath } : {}),
     ...(input.handle ? { handle: input.handle } : {}),

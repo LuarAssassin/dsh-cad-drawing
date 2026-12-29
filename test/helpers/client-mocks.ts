@@ -218,5 +218,7 @@ export function createMockApi(snapshot: PluginStateSnapshot): MiaotuRpcApi {
       state = { ...state, lastPreview: artifact };
       return artifact;
     }),
+    getViewerState: vi.fn(async () => null),
+    syncViewerState: vi.fn(async () => null),
   };
 }

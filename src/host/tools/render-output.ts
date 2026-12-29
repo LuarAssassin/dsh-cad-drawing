@@ -89,6 +89,40 @@ export function renderViewerOutput(
   if (state.dimmedLayers?.length) {
     lines.push(`Dimmed layers: ${state.dimmedLayers.join(", ")}`);
   }
+  if (state.marks?.length) {
+    lines.push(`User markups (${state.marks.length}):`);
+    for (const [idx, m] of state.marks.slice(0, 20).entries()) {
+      if (m.kind === "text") {
+        lines.push(
+          `  - #${idx + 1} text at [${fmtNum(m.a[0])}, ${fmtNum(m.a[1])}]: "${m.text}"`,
+        );
+      } else {
+        const bbox: [number, number, number, number] = [
+          Math.min(m.a[0], m.b[0]),
+          Math.min(m.a[1], m.b[1]),
+          Math.max(m.a[0], m.b[0]),
+          Math.max(m.a[1], m.b[1]),
+        ];
+        lines.push(
+          `  - #${idx + 1} ${m.kind} [${fmtNum(m.a[0])}, ${fmtNum(m.a[1])}] -> [${fmtNum(m.b[0])}, ${fmtNum(m.b[1])}] (bbox=${fmtTuple(bbox)})`,
+        );
+      }
+    }
+  }
+  if (state.measurements?.length) {
+    const unit = state.units ?? "";
+    lines.push(`User measurements (${state.measurements.length}):`);
+    for (const item of state.measurements.slice(0, 20)) {
+      const suffix = unit ? ` ${unit}${item.kind === "area" ? "²" : ""}` : "";
+      const tag = item.active ? `${item.category} (active)` : item.category;
+      const pts = item.points?.length
+        ? ` | pts=${item.points.map(([x, y]) => `[${fmtNum(x)},${fmtNum(y)}]`).join("->")}`
+        : "";
+      lines.push(
+        `  - [${tag}] ${item.kind}=${fmtNum(item.value)}${suffix}${pts}`,
+      );
+    }
+  }
   if (previewPng) {
     lines.push(`Rendered preview PNG: ${previewPng}`);
   }

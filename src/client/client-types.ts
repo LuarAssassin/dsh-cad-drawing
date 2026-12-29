@@ -106,6 +106,8 @@ export interface DshClientContext {
 }
 
 export interface ToolCallBlockLike {
+  readonly id?: string;
+  readonly callId?: string;
   readonly phase?: "preparing" | "start" | "result";
   readonly meta?: unknown;
   readonly isError?: boolean;

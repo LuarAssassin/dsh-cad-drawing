@@ -70,6 +70,40 @@ export const ViewerOutputSchema: Record<string, unknown> = {
       oneOf: [{ type: "array", items: { type: "number" } }, { type: "null" }],
     },
     marks_count: { type: "integer" },
+    marks: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: true,
+        required: ["kind", "a"],
+        properties: {
+          kind: { type: "string", enum: ["cloud", "arrow", "text"] },
+          a: { type: "array", items: { type: "number" } },
+          b: { type: "array", items: { type: "number" } },
+          height: { type: "number" },
+          text: { type: "string" },
+        },
+      },
+    },
+    measurements: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: true,
+        required: ["category", "kind", "value", "segments"],
+        properties: {
+          category: { type: "string" },
+          kind: { type: "string", enum: ["distance", "polyline", "area"] },
+          value: { type: "number" },
+          segments: { type: "array", items: { type: "number" } },
+          points: {
+            type: "array",
+            items: { type: "array", items: { type: "number" } },
+          },
+          active: { type: "boolean" },
+        },
+      },
+    },
   },
 };
 

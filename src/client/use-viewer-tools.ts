@@ -7,6 +7,7 @@ import type {
   PreviewArtifact,
   SearchMatch,
   ViewerMarkup,
+  ViewerSyncedMeasurement,
 } from "../shared/types.ts";
 import * as React from "react";
 import { computeMeasurement } from "../shared/viewer-tools.ts";
@@ -39,6 +40,13 @@ export function useViewerTools(
   const [snap, setSnap] = React.useState(true);
   const [category, setCategory] = React.useState(initialCategory);
   const [records, setRecords] = React.useState<MeasurementRecord[]>([]);
+  const recordPointsRef = React.useRef(
+    new WeakMap<MeasurementRecord, Point[]>(),
+  );
+  const initialMarksRef = React.useRef<ViewerMarkup[] | undefined>(
+    artifact?.marks,
+  );
+  initialMarksRef.current = artifact?.marks;
   const [{ points, done }, setDraft] = React.useState<{
     points: Point[];
     done: boolean;
@@ -58,7 +66,7 @@ export function useViewerTools(
   }, []);
   React.useLayoutEffect(() => {
     clear();
-    setMarks([]);
+    setMarks(initialMarksRef.current ?? []);
     setRecords([]);
     setText("");
     setFocus(undefined);
@@ -123,12 +131,35 @@ export function useViewerTools(
   }
   function record() {
     if (!measured || !category.trim()) return;
-    setRecords((previous) => [
-      ...previous,
-      { ...measured, category: category.trim() },
-    ]);
+    const captured = points.map(([x, y]): Point => [x, y]);
+    const entry: MeasurementRecord = { ...measured, category: category.trim() };
+    recordPointsRef.current.set(entry, captured);
+    setRecords((previous) => [...previous, entry]);
     clear();
   }
+  const syncedMeasurements = React.useMemo<ViewerSyncedMeasurement[]>(() => {
+    const out: ViewerSyncedMeasurement[] = records.slice(-50).map((r) => {
+      const pts = recordPointsRef.current.get(r);
+      return {
+        category: r.category,
+        kind: r.kind,
+        value: r.value,
+        segments: r.segments,
+        ...(pts?.length ? { points: pts.slice(0, 64) } : {}),
+      };
+    });
+    if (measured) {
+      out.push({
+        category: category.trim() || initialCategory || "current",
+        kind,
+        value: measured.value,
+        segments: measured.segments,
+        ...(points.length ? { points: points.slice(0, 64) } : {}),
+        active: true,
+      });
+    }
+    return out;
+  }, [records, measured, category, initialCategory, kind, points]);
   return {
     mode,
     pendingFocus,
@@ -151,6 +182,7 @@ export function useViewerTools(
     setCategory,
     records,
     setRecords,
+    syncedMeasurements,
     points,
     draftId,
     undo,

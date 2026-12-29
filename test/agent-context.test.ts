@@ -260,4 +260,99 @@ describe("first-principles Agent context, progressive disclosure, and sidebar vi
 
     await plugin.dispose();
   });
+
+  it("exposes user redline markups and measurements in context and cad_viewer while preserving them across same-drawing viewer updates", async () => {
+    const tinyPngBase64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const harness = createScopedHostHarness();
+    const plugin = createMiaotuPlugin(harness.ctx, {
+      dshHome: tempDir,
+      env: { ...process.env, MOCK_PREVIEW_DATA: tinyPngBase64 },
+      initialConfig: { customBinaryPath: mockCliPath },
+      desktopOptions: { existsSyncFn: () => false },
+    });
+
+    const dynCtx = harness.contexts.find(
+      (c) => c.name === CAD_PROMPT_CONTEXT_NAME,
+    );
+    const resolveCtxText = (sessionId: string) =>
+      typeof dynCtx?.text === "function"
+        ? dynCtx.text({ session: { id: sessionId } })
+        : "";
+
+    await plugin.rpc.syncViewerState?.({
+      sessionId: "sess-collab",
+      open: true,
+      filePath: "/tmp/plan.dwg",
+      layout: "Model",
+      units: "mm",
+      marks: [
+        { kind: "cloud", a: [5600, 7800], b: [1200, 3400] },
+        { kind: "text", a: [2400, 5100], height: 250, text: "此处管线碰撞" },
+      ],
+      measurements: [
+        {
+          category: "框架梁",
+          kind: "distance",
+          value: 8400,
+          segments: [8400],
+          points: [
+            [1200, 3400],
+            [9600, 3400],
+          ],
+        },
+        {
+          category: "机房",
+          kind: "area",
+          value: 32500000,
+          segments: [6500, 5000, 6500, 5000],
+          points: [
+            [0, 0],
+            [6500, 0],
+            [6500, 5000],
+            [0, 5000],
+          ],
+          active: true,
+        },
+      ],
+    });
+
+    const ctxText = resolveCtxText("sess-collab");
+    expect(ctxText).toContain("cloud bbox [1200, 3400, 5600, 7800]");
+    expect(ctxText).toContain('text at [2400, 5100]: "此处管线碰撞"');
+    expect(ctxText).toContain("[框架梁] distance=8400 mm");
+    expect(ctxText).toContain("[机房 (active)] area=32500000 mm²");
+
+    const viewerTool = plugin.tools.find((t) => t.name === "cad_viewer")!;
+    const collabAgent = { session: { id: "sess-collab" } };
+    const statusVal = await viewerTool.execute(
+      {},
+      { agent: collabAgent, sessionId: "sess-collab" },
+    );
+    const statusMeta = viewerTool.output.presentationMeta?.({}, statusVal);
+    expect(statusMeta?.autoFocusSidebar).toBeFalsy();
+    const statusRendered = viewerTool.output.render({}, statusVal)[0]?.text;
+    expect(statusRendered).toContain("bbox=[1200, 3400, 5600, 7800]");
+    expect(statusRendered).toContain("此处管线碰撞");
+    expect(statusRendered).toContain("[机房 (active)] area=32500000 mm²");
+
+    const refocusedVal = (await viewerTool.execute(
+      { hideLayers: ["HATCH"] },
+      { agent: collabAgent, sessionId: "sess-collab" },
+    )) as {
+      action: string;
+      marks: unknown[];
+      measurements: unknown[];
+    };
+    expect(refocusedVal.action).toBe("open");
+    expect(refocusedVal.marks).toHaveLength(2);
+    expect(refocusedVal.measurements).toHaveLength(2);
+    const openMeta = viewerTool.output.presentationMeta?.(
+      { hideLayers: ["HATCH"] },
+      refocusedVal,
+    );
+    expect(openMeta?.autoFocusSidebar).toBe(true);
+
+    await plugin.dispose();
+  });
 });

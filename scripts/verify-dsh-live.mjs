@@ -192,6 +192,19 @@ async function main() {
       layout: "Model",
       activeSheet: 0,
       units: "mm",
+      marks: [{ kind: "cloud", a: [5000, 4000], b: [1000, 2000] }],
+      measurements: [
+        {
+          category: "梁",
+          kind: "distance",
+          value: 8400,
+          segments: [8400],
+          points: [
+            [0, 0],
+            [8400, 0],
+          ],
+        },
+      ],
     });
     assert.equal(syncedViewer?.open, true);
     const unlockedCadTools = toolsSvc
@@ -206,9 +219,11 @@ async function main() {
       activeAssembly.contexts.some(
         (c) =>
           c.name === "cad:active-drawing" &&
-          c.text.includes("/tmp/live-verify.dwg"),
+          c.text.includes("/tmp/live-verify.dwg") &&
+          c.text.includes("cloud bbox [1000, 2000, 5000, 4000]") &&
+          c.text.includes("[梁] distance=8400 mm"),
       ),
-      "Expected cad:active-drawing context when sidebar drawing is open",
+      "Expected cad:active-drawing context with markups and measurements when sidebar drawing is open",
     );
     await miaotuSvc.syncViewerState({
       sessionId: "live-verify-session",

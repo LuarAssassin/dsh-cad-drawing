@@ -36,6 +36,7 @@ export {
   TYPERT_NAMESPACE,
   type ViewerActions,
   type ViewerMarkup,
+  type ViewerSyncedMeasurement,
 } from "./shared/types.ts";
 
 export {

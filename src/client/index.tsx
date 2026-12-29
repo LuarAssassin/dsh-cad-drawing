@@ -145,7 +145,7 @@ export async function apply(
       "sidebarRight",
     );
     const handlePreview = (artifact: PreviewArtifact) => {
-      emitActivePreviewArtifact(artifact);
+      emitActivePreviewArtifact(artifact, props.sessionId);
       sidebarRight?.openTab?.(PREVIEW_SIDEBAR_TAB_KIND);
       if (props.sessionId && artifact.kind !== "pdf") {
         void api
@@ -169,8 +169,11 @@ export async function apply(
       void api
         ?.setLastPreview(artifact)
         .then((hydrated) => {
-          if (hydrated && getActivePreviewArtifact() === artifact)
-            emitActivePreviewArtifact(hydrated);
+          if (
+            hydrated &&
+            getActivePreviewArtifact(props.sessionId) === artifact
+          )
+            emitActivePreviewArtifact(hydrated, props.sessionId);
         })
         .catch(() => {});
     };
@@ -191,6 +194,7 @@ export async function apply(
       block: props.block,
       meta: props.presentationMeta ?? props.meta,
       locale: activeLocale,
+      sessionId: props.sessionId,
       onPreview: handlePreview,
       onOpenDesktop: handleOpenDesktop,
     });

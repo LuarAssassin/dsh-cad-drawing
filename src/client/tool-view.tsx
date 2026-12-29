@@ -12,8 +12,24 @@ export interface MiaotuToolViewProps {
   block?: ToolCallBlockLike;
   meta?: unknown;
   locale?: string;
+  sessionId?: string;
   onPreview?: (artifact: PreviewArtifact) => void;
   onOpenDesktop?: (meta: ToolPresentationMeta) => void;
+}
+
+const AUTO_FOCUS_FRESH_WINDOW_MS = 15_000;
+const autoFocusedKeys = new Set<string>();
+
+function rememberAutoFocusedKey(key: string): void {
+  if (autoFocusedKeys.size >= 200) {
+    const oldest = autoFocusedKeys.values().next().value;
+    if (oldest !== undefined) autoFocusedKeys.delete(oldest);
+  }
+  autoFocusedKeys.add(key);
+}
+
+export function resetAutoFocusedToolViews(): void {
+  autoFocusedKeys.clear();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,6 +86,7 @@ function parsePresentationMeta(raw: unknown): ToolPresentationMeta | null {
     ...(typeof raw.elapsedMs === "number" ? { elapsedMs: raw.elapsedMs } : {}),
     ...(warning ? { warning } : {}),
     ...(previewArtifact ? { previewArtifact } : {}),
+    ...(raw.autoFocusSidebar === true ? { autoFocusSidebar: true } : {}),
     ...(typeof raw.deepLinkUri === "string"
       ? { deepLinkUri: raw.deepLinkUri }
       : {}),
@@ -98,10 +115,31 @@ export function MiaotuToolView({
   block,
   meta,
   locale,
+  sessionId,
   onPreview,
   onOpenDesktop,
 }: MiaotuToolViewProps): React.ReactElement | null {
+  const effectivePhase = phase ?? block?.phase;
+  const sawLivePendingRef = React.useRef(false);
+  if (effectivePhase === "preparing" || effectivePhase === "start") {
+    sawLivePendingRef.current = true;
+  }
   const parsed = parsePresentationMeta(meta ?? block?.meta);
+  React.useEffect(() => {
+    const artifact = parsed?.previewArtifact;
+    if (!parsed?.autoFocusSidebar || !artifact || !onPreview) return;
+    const callToken = block?.callId ?? block?.id ?? artifact.updatedAt;
+    const dedupKey = `${sessionId ?? ""}:${callToken}:${artifact.filePath}`;
+    if (autoFocusedKeys.has(dedupKey)) return;
+    const updatedMs = Date.parse(artifact.updatedAt);
+    const isFresh =
+      Number.isFinite(updatedMs) &&
+      Math.abs(Date.now() - updatedMs) < AUTO_FOCUS_FRESH_WINDOW_MS;
+    if (!sawLivePendingRef.current && !isFresh) return;
+    rememberAutoFocusedKey(dedupKey);
+    onPreview(artifact);
+  }, [parsed, block?.callId, block?.id, sessionId, onPreview]);
+
   if (parsed) {
     return (
       <MiaotuResultCard
@@ -113,7 +151,6 @@ export function MiaotuToolView({
     );
   }
 
-  const effectivePhase = phase ?? block?.phase;
   const label = toolName ?? "cad";
 
   if (effectivePhase === "preparing" || effectivePhase === "start") {
