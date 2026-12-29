@@ -69,6 +69,7 @@ The host chooses a unique sanitized output filename inside `<dshHome>/exports/mi
 - `scripts/build.ts` bundles host ESM outputs (`dist/index.js`, `dist/remote.js`, `dist/typert.host.js`) and wraps the browser CJS client in `window.__ModuleLoader__.load({ id: "dsh-miaotu", ... })`, failing immediately if any disallowed external `require()` appears.
 - `scripts/pack-verify.ts` + `scripts/check-package.mjs` pack a real npm tarball, unpack it into a clean temp directory, and verify every manifest export, Cordis patch, dynamic ESM import, client whitelist, locale bundle, Skill doc, and `640×360` pure-vector preview SVG.
 - `.github/scripts/dsh_versions.py` + `scripts/verify-dsh-live.mjs` + `.github/workflows/check.yml` resolve the latest two published `@deepseek-ai/dsh` versions from npm, validate `./typert` against `dsh-typert-loader`, boot the real `web` profile host, and verify `dsh-miaotu` enters `ACTIVE` state with all 12 `miaotu_*` tools, `miaotu-cad` Skill, and `ctx.miaotu` RPC live.
+- `.github/workflows/release.yml` runs the full verification gate on `v*` tag pushes (or manual `workflow_dispatch`), publishes `dsh-miaotu` to the public npm registry with SLSA provenance so DSH Plugin Manager enables native `registry` update checks and one-click upgrades, triggers an `npmmirror` sync, and attaches the verified `.tgz` tarball to the GitHub Release without overwriting existing release assets.
 
 ### Local proof with a real DWG
 

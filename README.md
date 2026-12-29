@@ -6,23 +6,30 @@
 
 ## 安装
 
-### 一句话交给 DeepSeek Harness / 大模型自动安装（永久不变，自动追最新版）
+### 推荐：通过 npm 包名安装（支持 DSH 插件页自动检查更新与一键升级）
+
+- **DeepSeek Harness 桌面端 / Web 端**：打开 **插件 → 添加插件**，输入 `dsh-miaotu` 安装即可（国内网络自动回退 `npmmirror`）。之后每次发版，DSH 插件页会自动检测新版本并提供一键升级与失败回滚。
+- **CLI 安装**：
+
+```bash
+dsh plugin --profile web add dsh-miaotu
+```
+
+> 此前通过 `.tgz` 下载链接或本地文件安装的旧版，卸载一次后改用 `dsh-miaotu` 包名重装，即可启用插件页自动更新检测。
+
+### 一句话交给 DeepSeek Harness / 大模型自动安装
 
 > 请读 `https://miaotu.x3yun.com/DSH.md`，自动检测 DeepSeek Harness，校验 SHA-256 后安装最新秒图 CAD 插件。
 
 完整安装说明与自动追踪清单托管在 `https://miaotu.x3yun.com/DSH.md` 与 `https://miaotu.x3yun.com/releases/dsh-latest.json`（国内主线直下 + GitHub Release 备援）。
 
-### 手动安装（Web / CLI）
+### 离线 / 手动安装包（GitHub Releases）
 
-在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载最新 `dsh-miaotu-<version>.tgz`，或在本地执行：
+内网或离线环境可在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载对应版本 `dsh-miaotu-<version>.tgz`，在桌面端 **插件 → 添加插件** 选择压缩包，或执行：
 
 ```bash
 dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.0.6/dsh-miaotu-1.0.6.tgz
 ```
-
-### DeepSeek Harness 桌面端
-
-从 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载 `dsh-miaotu-1.0.6.tgz`，在客户端 **插件 → 添加插件** 选择该压缩包即可。
 
 安装完成后自动注册 **12 个 `miaotu_*` 离线工具**、内置 **`miaotu-cad` Skill** 及原生设置页。首次调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 强校验**；缓存就绪后所有读图、比对、算量与出图 **100% 本地离线执行**。
 
@@ -114,7 +121,7 @@ bun run check:pack  # npm pack 解包校验全部入口、白名单与 640x360 �
 
 **`dsh-miaotu`** is an MIT-licensed, 100% offline DWG/DXF engineering plugin for [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness), backed by the standalone Rust engine `miaotu-cli` (no AutoCAD, no ODA, no Python, zero drawing uploads).
 
-- **Install**: `dsh plugin --profile web add ./dsh-miaotu-1.0.6.tgz`
+- **Install (Recommended)**: `dsh plugin --profile web add dsh-miaotu` (or enter `dsh-miaotu` in DeepSeek Harness **Plugins → Add Plugin** for built-in update checks and one-click upgrades; offline `.tgz` tarballs remain on [GitHub Releases](https://github.com/LuarAssassin/dsh-miaotu/releases)).
 - **Interactive sidebar viewer** — Click a local `.dwg` or `.dxf` in the DSH file tree, or paste a local path into the Miaotu CAD Viewer tab. Zoom around the pointer, drag to pan, double-click to fit, switch sheets and themes, or filter layers. With a vector-capable CLI the sidebar draws the drawing natively with WebGL2 from uncompressed binary tiles, so zoom, pan, theme and layer changes need no host render; otherwise the viewport sharpens automatically after zooming or panning. Theme and layer changes preserve the camera. Fit restores the base instantly.
 - **Find and measure** — Search drawing text and step between highlighted matches across sheets. Show, dim or hide individual layers. Click to measure distance, polyline length or area and save categorized records as XLSX or CSV. The default `1.0.5` resident CLI supports WebGL2 vector tiles plus endpoint, midpoint, intersection and nearest-point snaps (older `1.0.1` binaries gracefully fall back to raster refinement and free placement).
 - **Markup and delivery** — Drag clouds and arrows or type a note and click to place it. Shift-drag pans while drawing. Esc exits the tool. Export the current view, sheets or the entire drawing as a vector PDF with the selected layers and marks. The host saves exports under `<dshHome>/exports/miaotu/` and offers a path to copy. Files up to 12 MiB also download in the browser. Export before closing the drawing to keep your work.
