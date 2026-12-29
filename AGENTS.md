@@ -14,6 +14,23 @@ Independent MIT-licensed DeepSeek Harness (`dsh`) plugin repository for Miaotu C
    - Client bundle (`dist/client.js`) must wrap CJS in `window.__ModuleLoader__.load({ id: "dsh-miaotu", ... })` and only reference `react` and `@deepseek-ai/dsh-client-ui-primitives/client` as external `require()` calls.
 6. **Proof Before Done**: Run `bun run check`, `bun run build`, `bun run check:pack`, and `bun run proof:ui` with exit code `0`.
 
+## Release & Distribution Workflow
+
+1. **Bump Version Consistently**: Keep `DEFAULT_CLI_VERSION` unchanged unless `miaotu-cli` itself changes (so users do not redownload the binary). Update the plugin version in:
+   - [package.json](package.json) (`version`)
+   - [src/shared/types.ts](src/shared/types.ts) (`PLUGIN_VERSION`)
+   - [test/plugin-host.test.ts](test/plugin-host.test.ts) (`PLUGIN_VERSION` assertion)
+   - [scripts/verify-dsh-live.mjs](scripts/verify-dsh-live.mjs) (`state.pluginVersion` assertion)
+   - [scripts/proof-dsh-web.mjs](scripts/proof-dsh-web.mjs) (`vX.Y.Z` / `vXYZ` proof markers)
+   - [README.md](README.md), [docs/architecture.md](docs/architecture.md), and [docs/design-brief.md](docs/design-brief.md)
+2. **Local Pre-Release Gate**: Run `bun run format`, `bun run check`, `bun run build`, `bun run check:pack`, `bun run proof:ui` (set `PLAYWRIGHT_MODULE` if Playwright lives outside `node_modules`), and `npm pack --silent --pack-destination target && node scripts/verify-dsh-live.mjs target/dsh-miaotu-<version>.tgz` (must report `fiberState: 2` / `ACTIVE` and `pluginVersion: "<version>"`).
+3. **Publish via Tag (`v<version>`)**: Commit, create annotated tag `v<version>` matching `package.json`, and push `main` + `v<version>`. [.github/workflows/release.yml](.github/workflows/release.yml) runs the full check gate, publishes `dsh-miaotu` to `https://registry.npmjs.org/` with `--provenance --access public` (via `NPM_TOKEN` secret or npm OIDC Trusted Publishing), triggers `PUT https://registry-direct.npmmirror.com/dsh-miaotu/sync`, and creates the GitHub Release with `dsh-miaotu-<version>.tgz` without overwriting existing release assets.
+4. **Verify Registry Promotion & DSH Auto-Update**:
+   - Confirm `https://registry.npmjs.org/dsh-miaotu` promotes `dist-tags.latest` to `<version>` (npm staged publishing can take ~1–3 minutes); if `npmmirror` ran during the staged window, re-trigger `PUT https://registry-direct.npmmirror.com/dsh-miaotu/sync` once `latest` is live.
+   - Verify in an isolated `DSH_HOME` profile installed with the previous npm version that `pluginManager.listVersions("dsh-miaotu")` lists `<version>` (`bundle: true`, compatible) and `pluginManager.updateBundle("dsh-miaotu", "<version>")` succeeds.
+   - DSH Plugin Manager only enables automatic version checks (`bundle.update === "registry"`) for plugins installed by npm package name (`dsh-miaotu`), not `.tgz` URLs or `file:` paths; Electron `desktop` profiles are managed exclusively in the Desktop app UI.
+5. **Sync Static Portal (`miaotu.x3yun.com`)**: Download the exact GitHub Release `dsh-miaotu-<version>.tgz` (do not re-pack separately so SHA-256 and `sizeBytes` stay byte-identical), update `releases/dsh-latest.json` and portal tests/build/proof, deploy **additively** (never `rsync --delete` over `releases/cli/` or prior archives; move the new `.tgz` into place before updating `dsh-latest.json`), and verify live HTTPS `200` + SHA-256 + non-regression on `releases/cli/` and `releases/latest.json`.
+
 ## Key Documents
 
 - [README.md](README.md)
