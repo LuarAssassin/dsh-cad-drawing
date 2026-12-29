@@ -12,6 +12,8 @@ Independent MIT-licensed DeepSeek Harness (`dsh`) plugin repository for Miaotu C
    - Zero `@deepseek-ai/*` in `package.json` `dependencies` and `peerDependencies`.
    - Tool parameter & output JSON Schemas must only use the official `dsh-tools` keyword whitelist; enforce fine-grained rules with Zod inside `execute()`.
    - Client bundle (`dist/client.js`) must wrap CJS in `window.__ModuleLoader__.load({ id: "dsh-miaotu", ... })` and only reference `react` and `@deepseek-ai/dsh-client-ui-primitives/client` as external `require()` calls.
+   - Localized plugin detail pages must stay wired via `meta.detail` in [locale/zh.json](locale/zh.json) (`docs/DETAIL.zh.md`, pure Chinese) and [locale/en.json](locale/en.json) (`docs/DETAIL.md`, pure English) with relative `preview.zh.svg` / `preview.svg` assets; custom binary routes must register through `ctx.connection.fetch.register` gated by opaque handle tokens.
+   - Prebuilt `miaotu-cli` binaries cover 5 targets (`darwin-arm64`, `darwin-x64`, `win32-x64`, `linux-x64`, `linux-arm64`): Linux builds must target `glibc <= 2.28` (`cargo-zigbuild` `*-unknown-linux-gnu.2.28`, preserving dynamic `dlopen` for Vulkan/Mesa), `darwin-x64` cross-builds must carry an ad-hoc `codesign`, and all binaries must pass zero-private-path-leak checks before updating `SHA256SUMS.txt` on both `miaotu.x3yun.com` and GitHub Releases.
 6. **Proof Before Done**: Run `bun run check`, `bun run build`, `bun run check:pack`, and `bun run proof:ui` with exit code `0`.
 
 ## Release & Distribution Workflow
