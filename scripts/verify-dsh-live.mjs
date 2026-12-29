@@ -166,7 +166,7 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.0.6");
+    assert.equal(state.pluginVersion, "1.0.7");
 
     const testDwg = process.env.MIAOTU_TEST_DWG;
     const cliBin = process.env.MIAOTU_CLI_BIN;

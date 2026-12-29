@@ -16,11 +16,14 @@ export function useCameraFocus(
   focus: ViewerTools["focus"],
   view: View,
   setView: React.Dispatch<React.SetStateAction<View>>,
+  maxScale?: number,
 ) {
   const frame = React.useRef(0);
   const latest = React.useRef(view);
+  const maxScaleRef = React.useRef(maxScale);
   React.useLayoutEffect(() => {
     latest.current = view;
+    maxScaleRef.current = maxScale;
   });
   const cancel = React.useCallback(() => {
     if (frame.current) cancelAnimationFrame(frame.current);
@@ -30,7 +33,13 @@ export function useCameraFocus(
     if (!focus || !rect?.width || !rect.height) return;
     const size = { width: rect.width, height: rect.height };
     const from = latest.current.camera ?? fitCameraToBounds(bounds, size);
-    const to = focusCameraOnBounds(focus.bounds, size, bounds);
+    const to = focusCameraOnBounds(
+      focus.bounds,
+      size,
+      bounds,
+      3,
+      maxScaleRef.current,
+    );
     const start = performance.now();
     const animate = (now: number) => {
       const p = Math.min(1, Math.max(0, (now - start) / 240));

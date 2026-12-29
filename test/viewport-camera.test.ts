@@ -44,13 +44,15 @@ function rendered({
 describe("world camera", () => {
   it("keeps a cursor's world point through zoom and clamps both modes", () => {
     expect(home).toEqual({ cx: 200, cy: 100, pxPerWorld: 1 });
-    for (const factor of [0.001, 2, 1000]) {
-      const next = zoomCameraAt(home, factor, -111, 45, 1);
+    for (const factor of [0.001, 2, 1000, 20000]) {
+      const next = zoomCameraAt(home, factor, -111, 45, 1, "vector");
       expect(next.cx - 111 / next.pxPerWorld).toBeCloseTo(89, 12);
       expect(next.cy - 45 / next.pxPerWorld).toBeCloseTo(55, 12);
     }
-    expect(zoomCameraAt(home, 100, 0, 0, 1).pxPerWorld).toBe(48);
     expect(zoomCameraAt(home, 100, 0, 0, 1, "diff").pxPerWorld).toBe(12);
+    expect(zoomCameraAt(home, 100, 0, 0, 1, "static").pxPerWorld).toBe(48);
+    expect(zoomCameraAt(home, 5000, 0, 0, 1, "raster").pxPerWorld).toBe(2048);
+    expect(zoomCameraAt(home, 20000, 0, 0, 1, "vector").pxPerWorld).toBe(10000);
     expect(zoomCameraAt(home, 0, 0, 0, 1).pxPerWorld).toBe(0.25);
     expect(panCameraBy(cam, 100, 40)).toEqual({
       cx: 175,

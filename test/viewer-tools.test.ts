@@ -39,6 +39,10 @@ describe("world viewer tools", () => {
       focusCameraOnBounds({ ...hit, max_x: 100, max_y: 40 }, size, base)
         .pxPerWorld,
     ).toBe(48);
+    const tiny = { min_x: 100, min_y: 40, max_x: 101, max_y: 40.5 };
+    expect(focusCameraOnBounds(tiny, size, base, 2, 10000).pxPerWorld).toBe(
+      400,
+    );
   });
   it("uses local deltas for large-coordinate shoelace area and separate category units", () => {
     const points: Point[] = [

@@ -1,4 +1,4 @@
-# Design Brief — `dsh-miaotu` Native DSH Client UI (`v1.0.6`)
+# Design Brief — `dsh-miaotu` Native DSH Client UI (`v1.0.7`)
 
 > Frozen `< 1` page UI/UX brief for the native DeepSeek Harness client surface (`dsh-miaotu`).
 

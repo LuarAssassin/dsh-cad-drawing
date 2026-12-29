@@ -26,9 +26,31 @@ export interface DetailRequest extends ViewportSize {
   bbox: WorldBbox;
 }
 
+export type ZoomMode = "diff" | "static" | "raster" | "vector";
+
+export const MIN_ZOOM_SCALE = 0.25;
+export const DIFF_MAX_ZOOM_SCALE = 12;
+export const STATIC_MAX_ZOOM_SCALE = 48;
+export const RASTER_MAX_ZOOM_SCALE = 2048;
+export const VECTOR_MAX_ZOOM_SCALE = 10000;
+
 const FIT_MARGIN = 0.88;
 const REQUEST_OVERSCAN = 1.32;
 const MAX_DETAIL_PX = 2400;
+
+export function maxZoomScale(mode: "render" | ZoomMode = "raster"): number {
+  switch (mode) {
+    case "diff":
+      return DIFF_MAX_ZOOM_SCALE;
+    case "static":
+      return STATIC_MAX_ZOOM_SCALE;
+    case "vector":
+      return VECTOR_MAX_ZOOM_SCALE;
+    case "raster":
+    case "render":
+      return RASTER_MAX_ZOOM_SCALE;
+  }
+}
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
@@ -55,12 +77,12 @@ export function zoomCameraAt(
   x: number,
   y: number,
   fitPpw: number,
-  kind: "render" | "diff" = "render",
+  mode: "render" | ZoomMode = "raster",
 ): WorldCamera {
   const pxPerWorld = clamp(
     camera.pxPerWorld * factor,
-    fitPpw * 0.25,
-    fitPpw * (kind === "diff" ? 12 : 48),
+    fitPpw * MIN_ZOOM_SCALE,
+    fitPpw * maxZoomScale(mode),
   );
   const delta = 1 / camera.pxPerWorld - 1 / pxPerWorld;
   return { cx: camera.cx + x * delta, cy: camera.cy - y * delta, pxPerWorld };

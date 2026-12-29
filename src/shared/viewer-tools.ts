@@ -7,7 +7,11 @@ import type {
   Point,
 } from "./types.ts";
 import type { ViewportSize, WorldCamera } from "./viewport-camera.ts";
-import { fitCameraToBounds } from "./viewport-camera.ts";
+import {
+  fitCameraToBounds,
+  RASTER_MAX_ZOOM_SCALE,
+  STATIC_MAX_ZOOM_SCALE,
+} from "./viewport-camera.ts";
 
 export function screenToWorld(
   camera: WorldCamera,
@@ -45,15 +49,19 @@ export function focusCameraOnBounds(
   size: ViewportSize,
   baseBounds: Bounds,
   padFactor = 3,
+  maxScale = RASTER_MAX_ZOOM_SCALE,
 ) {
   const home = fitCameraToBounds(baseBounds, size);
   const focus = fitCameraToBounds(bounds, size);
+  const targetPpw = Number.isFinite(focus.pxPerWorld)
+    ? Math.min(
+        home.pxPerWorld * maxScale,
+        focus.pxPerWorld / Math.max(1, padFactor),
+      )
+    : home.pxPerWorld * Math.min(maxScale, STATIC_MAX_ZOOM_SCALE);
   return {
     ...focus,
-    pxPerWorld: Math.min(
-      home.pxPerWorld * 48,
-      focus.pxPerWorld / Math.max(1, padFactor),
-    ),
+    pxPerWorld: targetPpw,
   };
 }
 export function computeMeasurement(

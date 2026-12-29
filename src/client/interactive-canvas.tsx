@@ -4,6 +4,7 @@ import type {
   RenderedSurface,
   ViewportSize,
   WorldCamera,
+  ZoomMode,
 } from "../shared/viewport-camera.ts";
 import type { LocaleBundle } from "./i18n.ts";
 import type { ViewerTools } from "./use-viewer-tools.ts";
@@ -13,6 +14,8 @@ import { visibleBbox } from "../shared/viewer-tools.ts";
 import {
   computeSurfaceTransform,
   fitCameraToBounds,
+  maxZoomScale,
+  MIN_ZOOM_SCALE,
   panCameraBy,
   zoomCameraAt,
 } from "../shared/viewport-camera.ts";
@@ -88,6 +91,15 @@ export function MiaotuInteractiveCanvas({
   const [glReady, setGlReady] = React.useState(false);
   React.useLayoutEffect(() => setGlReady(false), [glScene]);
   const gl = Boolean(glScene && glReady);
+  const zoomMode: ZoomMode =
+    kind === "diff"
+      ? "diff"
+      : !validBounds
+        ? "static"
+        : gl
+          ? "vector"
+          : "raster";
+  const maxScale = maxZoomScale(zoomMode);
   React.useEffect(() => {
     onRendererChange?.(gl ? "webgl2" : "raster");
   }, [gl, onRendererChange]);
@@ -101,6 +113,7 @@ export function MiaotuInteractiveCanvas({
     tools?.focus,
     view,
     setView,
+    maxScale,
   );
   const gesture = useCanvasTools(tools, camera, base.viewportBounds, size);
   React.useLayoutEffect(() => {
@@ -142,10 +155,10 @@ export function MiaotuInteractiveCanvas({
   const zoom = React.useCallback(
     (factor: number, x = 0, y = 0) => {
       move((cam, initial) =>
-        zoomCameraAt(cam, factor, x, y, initial.pxPerWorld, kind),
+        zoomCameraAt(cam, factor, x, y, initial.pxPerWorld, zoomMode),
       );
     },
-    [kind, move],
+    [zoomMode, move],
   );
 
   React.useLayoutEffect(() => {
@@ -196,7 +209,7 @@ export function MiaotuInteractiveCanvas({
         0,
         0,
         initial.pxPerWorld,
-        kind,
+        zoomMode,
       );
     });
   }
@@ -334,7 +347,7 @@ export function MiaotuInteractiveCanvas({
           type="button"
           aria-label={labels.zoomOut}
           title={labels.zoomOut}
-          disabled={scale <= 0.25}
+          disabled={scale <= MIN_ZOOM_SCALE}
           onClick={() => zoom(1 / 1.25)}
         >
           −
@@ -346,7 +359,7 @@ export function MiaotuInteractiveCanvas({
           type="button"
           aria-label={labels.zoomIn}
           title={labels.zoomIn}
-          disabled={scale >= (kind === "diff" ? 12 : 48)}
+          disabled={scale >= maxScale}
           onClick={() => zoom(1.25)}
         >
           +

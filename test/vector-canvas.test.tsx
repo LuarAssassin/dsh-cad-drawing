@@ -170,6 +170,18 @@ describe("webGL2 vector viewport", () => {
     expect(themes.at(-1)?.[1][1]).toBe(1);
     expect(rpc()).toBe(before);
     expect(canvas.dataset.renderer).toBe("webgl2");
+    wheel(-2300, 0, 0);
+    expect(
+      Number.parseInt(
+        container.querySelector("output")?.textContent ?? "0",
+        10,
+      ),
+    ).toBeGreaterThan(4800);
+    expect(button("Zoom in").disabled).toBe(false);
+    wheel(-5000, 0, 0);
+    expect(container.querySelector("output")?.textContent).toBe("1000000%");
+    expect(button("Zoom in").disabled).toBe(true);
+    expect(rpc()).toBe(before);
     act(() => {
       canvas.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     });
