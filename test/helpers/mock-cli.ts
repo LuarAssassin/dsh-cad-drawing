@@ -40,16 +40,21 @@ if (args.includes("/tmp/gpu-fail.dwg")) {
 const bounds = { min_x: 0, min_y: 0, max_x: 8400, max_y: 4200 };
 let payload;
 switch (cmd) {
-  case "inspect":
+  case "inspect": {
+    const targetFile = args[1] || "";
+    const lower = targetFile.toLowerCase();
+    const format = lower.endsWith(".dxf") ? "dxf" : lower.endsWith(".ncad") ? "ncad" : "dwg";
+    const dwgVersion = format === "dwg" ? "AC1032" : null;
     payload = {
       ok: true, schema_version: 1, elapsed_ms: 4,
-      file: args[1], sha256: "a".repeat(64), format: "dwg", dwg_version: "AC1032",
+      file: targetFile, sha256: "a".repeat(64), format, dwg_version: dwgVersion,
       units: "mm", active_layout: "Model", layouts: ["Model", "A1"],
       bounds, entity_count: 128420, segment_count: 240100, triangle_count: 12000,
       layer_count: 34, text_count: 890, sheet_count: 3, block_ref_count: 420,
       font_dirs_received: fontDirs, diagnostics: diag,
     };
     break;
+  }
   case "sheets":
     if (args[1] === "/tmp/partial.dwg") process.exit(3);
     payload = {
@@ -90,10 +95,14 @@ switch (cmd) {
     };
     break;
   case "diff":
+    if (getFlag("--render-out") && process.env.MOCK_PREVIEW_DATA) {
+      writeFileSync(getFlag("--render-out"), Buffer.from(process.env.MOCK_PREVIEW_DATA, "base64"));
+    }
     payload = {
       ok: true, schema_version: 1, elapsed_ms: 9, base_file: args[1], revised_file: args[2],
       tolerance: Number(getFlag("--tolerance") || 0), common_segments: 9000, removed_segments: 14, added_segments: 18,
-      diff_bounds: bounds, aligned_sheets: args.includes("--align-sheets"),
+      diff_bounds: bounds,
+      aligned_sheets: args.includes("--align-sheets") ? [{ title: "A-101 Plan", dx: 120.5, dy: -40 }] : [],
       hotspots: [{ index: 0, bounds, changed_segments: 32 }],
       render_path: getFlag("--render-out") || null, diagnostics: diag,
     };
@@ -118,7 +127,7 @@ switch (cmd) {
     payload = {
       ok: true, schema_version: 1, elapsed_ms: 7, out_path: getFlag("--out"),
       format: getFlag("--format") || "xlsx", bytes: 9420, record_count: 5,
-      totals: { length_m: 142.5 },
+      totals: { MEP: { length: 142.5, area: 0, count: 5 } },
     };
     break;
   case "batch":

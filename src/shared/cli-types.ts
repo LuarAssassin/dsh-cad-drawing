@@ -40,7 +40,7 @@ export interface CliInspectResult extends CliBaseEnvelope {
   file: string;
   sha256: string;
   format: "dwg" | "dxf" | "ncad";
-  dwg_version: string;
+  dwg_version: string | null;
   units: string;
   active_layout: string;
   layouts: string[];
@@ -165,6 +165,12 @@ export interface CliDiffHotspot {
   changed_segments: number;
 }
 
+export interface CliSheetShift {
+  title: string;
+  dx: number;
+  dy: number;
+}
+
 export interface CliDiffResult extends CliBaseEnvelope {
   base_file: string;
   revised_file: string;
@@ -173,7 +179,7 @@ export interface CliDiffResult extends CliBaseEnvelope {
   removed_segments: number;
   added_segments: number;
   diff_bounds: Bounds | null;
-  aligned_sheets: boolean;
+  aligned_sheets: CliSheetShift[];
   hotspots: CliDiffHotspot[];
   render_path: string | null;
   diagnostics: Diagnostics;
@@ -203,12 +209,23 @@ export interface CliExportPdfResult extends CliBaseEnvelope {
   diagnostics: Diagnostics;
 }
 
-export interface CliExportTableResult extends CliBaseEnvelope {
+export interface CliMeasureCategoryTotal {
+  length: number;
+  area: number;
+  count: number;
+}
+
+export type CliTableTotalValue = CliMeasureCategoryTotal | number;
+
+export interface CliExportTableResult<TTotal = CliMeasureCategoryTotal>
+  extends CliBaseEnvelope {
   out_path: string;
   format: "xlsx" | "csv";
   bytes: number;
   record_count: number;
-  totals: Record<string, { length: number; area: number; count: number }>;
+  columns?: string[];
+  sheet_names?: string[];
+  totals: Record<string, TTotal>;
   file_base64?: string;
 }
 

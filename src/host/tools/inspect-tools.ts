@@ -79,7 +79,9 @@ export function createInspectTools(
           details: [
             {
               label: "Format",
-              value: `${res.format.toUpperCase()} (${res.dwg_version})`,
+              value: res.dwg_version
+                ? `${res.format.toUpperCase()} (${res.dwg_version})`
+                : res.format.toUpperCase(),
             },
             {
               label: "Layout",

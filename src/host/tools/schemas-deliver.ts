@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ToolMarksArrayZod, ToolMarksJsonSchema } from "../markup-input.ts";
 import {
   bboxTupleSchema,
   hexHandleSchema,
@@ -19,6 +20,7 @@ export const RenderInputZod = z.strictObject({
   showLayers: z.array(nonEmptyString).optional(),
   hideLayers: z.array(nonEmptyString).optional(),
   dimLayers: z.array(nonEmptyString).optional(),
+  marks: ToolMarksArrayZod.optional(),
   markupJson: nonEmptyString.optional(),
   layout: nonEmptyString.optional(),
 });
@@ -32,20 +34,34 @@ export const ExportPdfInputZod = z.strictObject({
   showLayers: z.array(nonEmptyString).optional(),
   hideLayers: z.array(nonEmptyString).optional(),
   dimLayers: z.array(nonEmptyString).optional(),
+  marks: ToolMarksArrayZod.optional(),
   markupJson: nonEmptyString.optional(),
   layout: nonEmptyString.optional(),
+});
+
+const tableRowZod = z.record(z.string(), z.unknown());
+
+export const TableSheetInputZod = z.strictObject({
+  name: nonEmptyString.optional(),
+  records: z.array(tableRowZod).min(1),
+  columns: z.array(nonEmptyString).optional(),
 });
 
 export const ExportTableInputZod = z
   .strictObject({
     inputJson: nonEmptyString.optional(),
-    records: z.array(z.record(z.string(), z.unknown())).optional(),
+    records: z.array(tableRowZod).optional(),
+    sheets: z.array(TableSheetInputZod).min(1).optional(),
+    columns: z.array(nonEmptyString).optional(),
     out: nonEmptyString,
     format: z.enum(["xlsx", "csv"]).optional(),
   })
   .refine(
-    (data) => Boolean(data.inputJson) || Boolean(data.records),
-    "Either inputJson file path or inline records array must be provided",
+    (data) =>
+      Boolean(data.inputJson) ||
+      Boolean(data.records && data.records.length > 0) ||
+      Boolean(data.sheets && data.sheets.length > 0),
+    "Provide non-empty inline 'records', 'sheets', or an 'inputJson' file path",
   );
 
 export const BatchInputZod = z
@@ -130,9 +146,11 @@ export const RenderParamsSchema: Record<string, unknown> = {
       items: { type: "string" },
       description: "Layers to dim for background context.",
     },
+    marks: ToolMarksJsonSchema,
     markupJson: {
       type: "string",
-      description: "Optional path to world-coordinate markup JSON.",
+      description:
+        "Optional JSON file path or JSON string containing world-coordinate markups (prefer inline 'marks' array).",
     },
     layout: { type: "string", description: "Optional layout name." },
   },
@@ -176,10 +194,11 @@ export const ExportPdfParamsSchema: Record<string, unknown> = {
       items: { type: "string" },
       description: "Layers to dim.",
     },
+    marks: ToolMarksJsonSchema,
     markupJson: {
       type: "string",
       description:
-        "Optional path to world-coordinate markup JSON (cloud/arrow/text).",
+        "Optional JSON file path or JSON string containing world-coordinate markups (prefer inline 'marks' array).",
     },
     layout: { type: "string", description: "Optional layout name." },
   },
@@ -190,15 +209,44 @@ export const ExportTableParamsSchema: Record<string, unknown> = {
   additionalProperties: false,
   required: ["out"],
   properties: {
-    inputJson: {
-      type: "string",
-      description: "Path to JSON file containing measurement/summary records.",
-    },
     records: {
       type: "array",
       items: { type: "object", additionalProperties: true },
       description:
-        "Optional inline records array (used when inputJson is omitted).",
+        "Inline array of row objects for any CAD schedule, BOM, quantity takeoff, or measurement table (each object's keys become columns; numbers are typed and summed automatically).",
+    },
+    sheets: {
+      type: "array",
+      description:
+        "Optional multi-worksheet table definition for .xlsx workbooks (each item has { name, records, columns? }).",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["records"],
+        properties: {
+          name: { type: "string", description: "Worksheet tab title." },
+          records: {
+            type: "array",
+            items: { type: "object", additionalProperties: true },
+            description: "Row objects for this worksheet.",
+          },
+          columns: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional explicit column key order.",
+          },
+        },
+      },
+    },
+    columns: {
+      type: "array",
+      items: { type: "string" },
+      description: "Optional explicit column key order for inline 'records'.",
+    },
+    inputJson: {
+      type: "string",
+      description:
+        "Optional path to a JSON file containing a records array [...] or { records } / { sheets }.",
     },
     out: {
       type: "string",
@@ -207,8 +255,8 @@ export const ExportTableParamsSchema: Record<string, unknown> = {
     format: {
       type: "string",
       enum: ["xlsx", "csv"],
-      description: "Output table format (default xlsx).",
-      default: "xlsx",
+      description:
+        "Output table format (defaults to 'csv' for .csv paths, otherwise 'xlsx').",
     },
   },
 };

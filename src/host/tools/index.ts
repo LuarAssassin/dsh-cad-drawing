@@ -12,6 +12,7 @@ import type { SessionCwdResolver } from "../session-cwd.ts";
 import type { ViewerStateTracker } from "../viewer-state.ts";
 import * as os from "node:os";
 import * as path from "node:path";
+import { toLosslessJson } from "../../shared/lossless-json.ts";
 import {
   CAD_ENTRY_TOOL_NAMES,
   CAD_SPECIALIST_TOOL_NAMES,
@@ -38,6 +39,30 @@ export interface CreateMiaotuToolsOptions {
   getSettings: () => PluginSettingsState;
   resolveSessionCwd?: SessionCwdResolver;
   onPreviewArtifact?: (artifact: PreviewArtifact, sessionId?: string) => void;
+}
+
+export function enforceLosslessToolBoundary(
+  tool: DshToolDefinition,
+): DshToolDefinition {
+  const { output } = tool;
+  const originalMeta = output.presentationMeta;
+  return {
+    ...tool,
+    output: {
+      ...output,
+      ...(originalMeta
+        ? {
+            presentationMeta(args, value) {
+              return toLosslessJson(originalMeta(args, value));
+            },
+          }
+        : {}),
+    },
+    async execute(args, ctx) {
+      const result = await tool.execute(args, ctx);
+      return toLosslessJson(result);
+    },
+  };
 }
 
 export function createMiaotuTools(
@@ -93,7 +118,7 @@ export function createMiaotuTools(
       resolveActiveFile,
       resolveSessionCwd,
     }),
-  ];
+  ].map(enforceLosslessToolBoundary);
 }
 
 export function registerMiaotuTools(

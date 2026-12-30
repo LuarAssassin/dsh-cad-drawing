@@ -227,7 +227,7 @@ export const SearchParamsSchema: Record<string, unknown> = {
     query: {
       type: "string",
       description:
-        "Substring or regular expression to search across drawing text annotations.",
+        "Substring or regular expression to search across drawing text annotations. Matches sort by prefix match then text length ascending; for broad regex scans use '.{2,}' (with regex: true) to skip single-character border grid labels (1-9, A-H), and use cad_blocks({ includeInstances: true }) for structured title-block attributes.",
     },
     regex: {
       type: "boolean",

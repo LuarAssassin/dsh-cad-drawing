@@ -19,6 +19,7 @@ import {
   isCadDrawingPath,
   parseDshFileResourceAddress,
 } from "../shared/file-resource.ts";
+import { toLosslessJson } from "../shared/lossless-json.ts";
 import { MiaotuPluginError } from "../shared/types.ts";
 import { PreviewDrawingInputSchema } from "../typert/contract.ts";
 import { resolvePathWithCwd } from "./session-cwd.ts";
@@ -274,18 +275,19 @@ export async function renderPreview(
       { ...input, file, hideLayers, handle: input.highlightHandle },
       rendered,
     );
-    return {
+    const mergedWarning = artifact.warning ?? meta.warning;
+    return toLosslessJson({
       ...artifact,
       ...meta,
       dimmedLayers: input.dimLayers ?? [],
-      marks: input.marks,
+      ...(input.marks ? { marks: input.marks } : {}),
       snapSupported: Boolean(session),
       title: file.split(/[\\/]/).at(-1) ?? file,
       filePath: inline ? file : out,
       imageDataUrl,
       entityCount: meta.entityCount ?? artifact.entityCount,
-      warning: artifact.warning ?? meta.warning,
-    };
+      ...(mergedWarning ? { warning: mergedWarning } : {}),
+    });
   } catch (err) {
     if (!input.viewportOnly) fs.rmSync(out, { force: true });
     throw err;

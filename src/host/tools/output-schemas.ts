@@ -93,7 +93,10 @@ export const ViewerOutputSchema: Record<string, unknown> = {
         required: ["category", "kind", "value", "segments"],
         properties: {
           category: { type: "string" },
-          kind: { type: "string", enum: ["distance", "polyline", "area"] },
+          kind: {
+            type: "string",
+            enum: ["distance", "polyline", "area", "arc", "angle"],
+          },
           value: { type: "number" },
           segments: { type: "array", items: { type: "number" } },
           points: {
@@ -128,7 +131,7 @@ export const InspectOutputSchema: Record<string, unknown> = {
     file: { type: "string" },
     sha256: { type: "string" },
     format: { type: "string", enum: ["dwg", "dxf", "ncad"] },
-    dwg_version: { type: "string" },
+    dwg_version: NullableStringSchema,
     units: { type: "string" },
     active_layout: { type: "string" },
     layouts: { type: "array", items: { type: "string" } },
@@ -364,7 +367,19 @@ export const DiffOutputSchema: Record<string, unknown> = {
     removed_segments: { type: "integer" },
     added_segments: { type: "integer" },
     diff_bounds: NullableBoundsOutputSchema,
-    aligned_sheets: { type: "boolean" },
+    aligned_sheets: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: true,
+        required: ["title", "dx", "dy"],
+        properties: {
+          title: { type: "string" },
+          dx: { type: "number" },
+          dy: { type: "number" },
+        },
+      },
+    },
     hotspots: {
       type: "array",
       items: {

@@ -1,34 +1,25 @@
 import type {
   Bounds,
-  CliBatchResult,
   CliBlocksResult,
   CliDiffResult,
-  CliExportPdfResult,
-  CliExportTableResult,
   CliInspectResult,
   CliLayersResult,
   CliQueryResult,
-  CliRenderResult,
   CliSearchResult,
   CliSheetsResult,
 } from "../../shared/cli-types.ts";
-import type {
-  ActiveViewerState,
-  ContentBlock,
-  OpenDesktopResult,
-} from "../../shared/types.ts";
+import type { ActiveViewerState, ContentBlock } from "../../shared/types.ts";
 import {
   extractWarning,
-  formatBytes,
   formatWarningText,
   makeTextBlock,
 } from "./presentation.ts";
 
-function fmtNum(n: number, digits = 2): string {
+export function fmtNum(n: number, digits = 2): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(digits);
 }
 
-function fmtBounds(b: Bounds | null | undefined): string {
+export function fmtBounds(b: Bounds | null | undefined): string {
   if (!b) return "n/a";
   return `[${fmtNum(b.min_x)}, ${fmtNum(b.min_y)}, ${fmtNum(b.max_x)}, ${fmtNum(b.max_y)}]`;
 }
@@ -113,7 +104,12 @@ export function renderViewerOutput(
     const unit = state.units ?? "";
     lines.push(`User measurements (${state.measurements.length}):`);
     for (const item of state.measurements.slice(0, 20)) {
-      const suffix = unit ? ` ${unit}${item.kind === "area" ? "²" : ""}` : "";
+      const suffix =
+        item.kind === "angle"
+          ? "°"
+          : unit
+            ? ` ${unit}${item.kind === "area" ? "²" : ""}`
+            : "";
       const tag = item.active ? `${item.category} (active)` : item.category;
       const pts = item.points?.length
         ? ` | pts=${item.points.map(([x, y]) => `[${fmtNum(x)},${fmtNum(y)}]`).join("->")}`
@@ -131,9 +127,12 @@ export function renderViewerOutput(
 
 export function renderInspectOutput(res: CliInspectResult): ContentBlock[] {
   const warn = extractWarning(res.diagnostics);
+  const formatLabel = res.dwg_version
+    ? `${res.format.toUpperCase()} (${res.dwg_version})`
+    : res.format.toUpperCase();
   const lines = [
     `Drawing: ${res.file}`,
-    `Format: ${res.format.toUpperCase()} (${res.dwg_version}) | Units: ${res.units} | Active layout: "${res.active_layout}"`,
+    `Format: ${formatLabel} | Units: ${res.units} | Active layout: "${res.active_layout}"`,
     `Layouts (${res.layouts.length}): ${res.layouts.join(", ") || res.active_layout}`,
     `World bounds: ${fmtBounds(res.bounds)}`,
     `Counts: entities=${res.entity_count}, segments=${res.segment_count}, texts=${res.text_count}, layers=${res.layer_count}, sheets=${res.sheet_count}, block_refs=${res.block_ref_count} (${res.elapsed_ms}ms)`,
@@ -208,7 +207,7 @@ export function renderSearchOutput(
   const lines = [
     `Text search in ${file} for "${res.query}": ${res.total_matches} total match(es), showing ${res.matches.length} (offset=${res.offset}, limit=${res.limit}, ${res.elapsed_ms}ms)${warn}`,
   ];
-  const shown = res.matches.slice(0, 120);
+  const shown = res.matches.slice(0, 250);
   for (const m of shown) {
     const sheetPart =
       m.sheet_index !== null ? `sheet=#${m.sheet_index}` : "sheet=n/a";
@@ -218,7 +217,13 @@ export function renderSearchOutput(
   }
   if (res.matches.length > shown.length) {
     lines.push(
-      `... (${res.matches.length - shown.length} more matches in page omitted)`,
+      `... (${res.matches.length - shown.length} more matches in current page omitted; pass offset=${res.offset + shown.length} to continue)`,
+    );
+  }
+  const nextOffset = res.offset + res.matches.length;
+  if (nextOffset < res.total_matches) {
+    lines.push(
+      `Pagination: ${res.total_matches - nextOffset} more match(es) available (next_offset=${nextOffset}).`,
     );
   }
   return makeTextBlock(lines.join("\n"));
@@ -232,7 +237,7 @@ export function renderBlocksOutput(
   const lines = [
     `Blocks in ${file}: ${res.total_definitions} definition(s), ${res.total_references} reference(s) (${res.elapsed_ms}ms)${warn}`,
   ];
-  const shownSummary = res.summary.slice(0, 80);
+  const shownSummary = res.summary.slice(0, 120);
   for (const b of shownSummary) {
     const attrs = b.attribute_tags.length
       ? ` | attrs=[${b.attribute_tags.join(", ")}]`
@@ -247,8 +252,9 @@ export function renderBlocksOutput(
     );
   }
   if (res.instances && res.instances.length > 0) {
+    const shownInstances = res.instances.slice(0, 200);
     lines.push(`Instances (${res.instances.length} returned):`);
-    for (const inst of res.instances.slice(0, 100)) {
+    for (const inst of shownInstances) {
       const attrPairs = inst.attributes
         .map((a) => `${a.tag}=${JSON.stringify(a.value)}`)
         .join(", ");
@@ -256,6 +262,11 @@ export function renderBlocksOutput(
         inst.sheet_index !== null ? ` | sheet=#${inst.sheet_index}` : "";
       lines.push(
         `  * handle=${inst.handle} | block="${inst.name}" | layer="${inst.layer}" | pos=(${fmtNum(inst.position[0])}, ${fmtNum(inst.position[1])})${sheetPart}${attrPairs ? ` | ${attrPairs}` : ""}`,
+      );
+    }
+    if (res.instances.length > shownInstances.length) {
+      lines.push(
+        `  ... (${res.instances.length - shownInstances.length} more instances in page omitted)`,
       );
     }
   }
@@ -270,7 +281,8 @@ export function renderQueryOutput(
   const lines = [
     `Geometry query in ${file}: ${res.total_matched} matched (showing ${res.entities.length}), total_length=${fmtNum(res.total_length)}, total_closed_area=${fmtNum(res.total_closed_area)}, aggregate_bounds=${fmtBounds(res.aggregate_bounds)} (${res.elapsed_ms}ms)${warn}`,
   ];
-  for (const ent of res.entities.slice(0, 100)) {
+  const shown = res.entities.slice(0, 200);
+  for (const ent of shown) {
     const near = ent.nearby_texts.length
       ? ` | nearby_texts=${JSON.stringify(ent.nearby_texts.slice(0, 6))}`
       : "";
@@ -278,9 +290,14 @@ export function renderQueryOutput(
       `- handle=${ent.handle} | kind=${ent.kind} | layer="${ent.layer}" | length=${fmtNum(ent.length)} | closed_area=${fmtNum(ent.closed_area)} | bounds=${fmtBounds(ent.bounds)}${near}`,
     );
   }
-  if (res.entities.length > 100) {
+  if (res.entities.length > shown.length) {
     lines.push(
-      `... (${res.entities.length - 100} more entities in page omitted)`,
+      `... (${res.entities.length - shown.length} more entities in page omitted)`,
+    );
+  }
+  if (res.entities.length < res.total_matched) {
+    lines.push(
+      `Pagination: ${res.total_matched - res.entities.length} additional matched entities not in this page (use offset/limit to paginate).`,
     );
   }
   return makeTextBlock(lines.join("\n"));
@@ -290,9 +307,16 @@ export function renderDiffOutput(res: CliDiffResult): ContentBlock[] {
   const warn = formatWarningText(extractWarning(res.diagnostics));
   const lines = [
     `CAD Diff: "${res.base_file}" -> "${res.revised_file}" (${res.elapsed_ms}ms)${warn}`,
-    `Segments: +${res.added_segments} added, -${res.removed_segments} removed, ${res.common_segments} unchanged (tolerance=${res.tolerance}, aligned_sheets=${res.aligned_sheets})`,
+    `Segments: +${res.added_segments} added, -${res.removed_segments} removed, ${res.common_segments} unchanged (tolerance=${res.tolerance}, aligned_sheets=${res.aligned_sheets.length})`,
     `Diff bounds: ${fmtBounds(res.diff_bounds)}`,
   ];
+  if (res.aligned_sheets.length > 0) {
+    const shifts = res.aligned_sheets
+      .slice(0, 20)
+      .map((s) => `"${s.title}" (dx=${fmtNum(s.dx)}, dy=${fmtNum(s.dy)})`)
+      .join(", ");
+    lines.push(`Sheet shifts: ${shifts}`);
+  }
   if (res.render_path) {
     lines.push(`Overlay PNG: ${res.render_path} (view via read_image)`);
   }
@@ -305,71 +329,4 @@ export function renderDiffOutput(res: CliDiffResult): ContentBlock[] {
     }
   }
   return makeTextBlock(lines.join("\n"));
-}
-
-export function renderPngOutput(res: CliRenderResult): ContentBlock[] {
-  const warn = formatWarningText(extractWarning(res.diagnostics));
-  const lines = [
-    `Rendered PNG: ${res.out_path}`,
-    `Dimensions: ${res.width}x${res.height} px (${formatBytes(res.bytes)}, theme=${res.theme}, entities=${res.entity_count}, segments=${res.segment_count}, ${res.elapsed_ms}ms)${warn}`,
-    `Viewport world bounds: ${fmtBounds(res.viewport_bounds)}`,
-    `Use read_image on "${res.out_path}" if visual inspection is needed.`,
-  ];
-  return makeTextBlock(lines.join("\n"));
-}
-
-export function renderExportPdfOutput(res: CliExportPdfResult): ContentBlock[] {
-  const warn = formatWarningText(extractWarning(res.diagnostics));
-  return makeTextBlock(
-    [
-      `Exported vector PDF: ${res.out_path}`,
-      `Pages: ${res.pages} | Size: ${formatBytes(res.bytes)} | Mode: ${res.mode} | Color: ${res.color} | Raster images: ${res.raster_images} (${res.elapsed_ms}ms)${warn}`,
-    ].join("\n"),
-  );
-}
-
-export function renderExportTableOutput(
-  res: CliExportTableResult,
-): ContentBlock[] {
-  const lines = [
-    `Exported ${res.format.toUpperCase()} table: ${res.out_path}`,
-    `Records: ${res.record_count} | Size: ${formatBytes(res.bytes)} (${res.elapsed_ms}ms)`,
-  ];
-  const categories = Object.entries(res.totals);
-  if (categories.length > 0) {
-    lines.push("Category totals:");
-    for (const [cat, tot] of categories.slice(0, 40)) {
-      lines.push(
-        `- ${cat}: count=${tot.count}, length=${fmtNum(tot.length)}, area=${fmtNum(tot.area)}`,
-      );
-    }
-  }
-  return makeTextBlock(lines.join("\n"));
-}
-
-export function renderBatchOutput(res: CliBatchResult): ContentBlock[] {
-  const lines = [
-    `Batch ${res.action}: ${res.succeeded}/${res.total_files} succeeded, ${res.failed} failed (${res.elapsed_ms}ms)`,
-  ];
-  for (const item of res.items.slice(0, 50)) {
-    lines.push(`- item: ${JSON.stringify(item)}`);
-  }
-  if (res.items.length > 50) {
-    lines.push(`... (${res.items.length - 50} more items omitted)`);
-  }
-  for (const err of res.errors.slice(0, 30)) {
-    lines.push(`- ERROR ${err.file} [${err.code}]: ${err.message}`);
-  }
-  return makeTextBlock(lines.join("\n"));
-}
-
-export function renderOpenDesktopOutput(
-  res: OpenDesktopResult,
-): ContentBlock[] {
-  if (!res.installed) {
-    return makeTextBlock(
-      `Desktop CAD app is not installed. Install guide: ${res.installUrl} (prepared deep link: ${res.uri}).`,
-    );
-  }
-  return makeTextBlock(`${res.message} (${res.uri})`);
 }

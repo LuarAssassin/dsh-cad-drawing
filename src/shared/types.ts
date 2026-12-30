@@ -5,7 +5,7 @@ export * from "./dsh-services.ts";
 
 export const PLUGIN_ID = "dsh-cad-drawing";
 export const LEGACY_PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "1.1.2";
+export const PLUGIN_VERSION = "1.1.3";
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "cad-drawing";
 export const SKILL_RANK = 600;
@@ -58,8 +58,13 @@ export type BinaryStatusState =
   | "verifying"
   | "ready"
   | "error";
-
 export type BinarySource = "custom" | "env" | "cache" | "download" | null;
+export type SyncedMeasurementKind =
+  | "distance"
+  | "polyline"
+  | "area"
+  | "arc"
+  | "angle";
 
 export interface BinaryStatus {
   state: BinaryStatusState;
@@ -126,7 +131,7 @@ export interface MeasurementRecord extends Measurement {
 }
 export interface ViewerSyncedMeasurement {
   category: string;
-  kind: "distance" | "polyline" | "area";
+  kind: SyncedMeasurementKind;
   value: number;
   segments: number[];
   points?: Point[];

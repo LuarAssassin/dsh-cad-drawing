@@ -61,7 +61,12 @@ function formatMeasurementSummary(
   item: ViewerSyncedMeasurement,
   units: string | undefined,
 ): string {
-  const unitSuffix = units ? ` ${units}${item.kind === "area" ? "²" : ""}` : "";
+  const unitSuffix =
+    item.kind === "angle"
+      ? "°"
+      : units
+        ? ` ${units}${item.kind === "area" ? "²" : ""}`
+        : "";
   const tag = item.active ? `${item.category} (active)` : item.category;
   const pts = item.points;
   const p0 = pts?.[0];

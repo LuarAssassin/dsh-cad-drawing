@@ -53,6 +53,8 @@ export const ExportTableOutputSchema: Record<string, unknown> = {
     format: { type: "string", enum: ["xlsx", "csv"] },
     bytes: { type: "integer" },
     record_count: { type: "integer" },
+    columns: { type: "array", items: { type: "string" } },
+    sheet_names: { type: "array", items: { type: "string" } },
     totals: { type: "object", additionalProperties: true },
   },
 };

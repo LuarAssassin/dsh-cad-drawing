@@ -227,7 +227,13 @@ export function createGeometryTools(
             { label: "Tolerance", value: String(res.tolerance) },
             {
               label: "Aligned Sheets",
-              value: res.aligned_sheets ? "Yes" : "No",
+              value:
+                res.aligned_sheets.length > 0
+                  ? `${res.aligned_sheets.length} (${res.aligned_sheets
+                      .slice(0, 3)
+                      .map((s) => s.title || "Untitled")
+                      .join(", ")})`
+                  : "None",
             },
             ...(res.render_path
               ? [{ label: "Overlay PNG", value: res.render_path }]

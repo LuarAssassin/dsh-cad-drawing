@@ -269,12 +269,15 @@ describe("dsh-miaotu 13 cad_* tools & whitelist JSON Schema", () => {
     expect(pdfOut.pages).toBe(3);
     expect(recordedPreviews.some((p) => p.kind === "pdf")).toBe(true);
 
+    const tablePath = path.join(tempDir, "takeoff.xlsx");
     const tableOut = (await byName.get("cad_export_table")!.execute({
       records: [{ group: "MEP", length: 142.5 }],
-      out: "/tmp/takeoff.xlsx",
+      out: tablePath,
       format: "xlsx",
-    })) as { record_count: number };
-    expect(tableOut.record_count).toBe(5);
+    })) as { record_count: number; totals: Record<string, number> };
+    expect(tableOut.record_count).toBe(1);
+    expect(tableOut.totals.length).toBe(142.5);
+    expect(fs.existsSync(tablePath)).toBe(true);
 
     const bgBatch = (await byName.get("cad_batch")!.execute({
       targets: ["/tmp/project"],

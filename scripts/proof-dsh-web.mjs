@@ -74,7 +74,7 @@ async function capture(page, name, keepPointer = false) {
   if (!keepPointer) await page.mouse.move(3, 3);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({
-    path: path.join(proof, `v112-${name}${suffix}.png`),
+    path: path.join(proof, `v113-${name}${suffix}.png`),
     animations: "disabled",
   });
 }
@@ -82,7 +82,7 @@ async function capture(page, name, keepPointer = false) {
 async function settings(page) {
   await page.getByRole("button", { name: "插件", exact: true }).click();
   await page.getByRole("button", { name: "CAD 图纸", exact: true }).click();
-  await page.getByText("v1.1.2", { exact: true }).waitFor();
+  await page.getByText("v1.1.3", { exact: true }).waitFor();
   await page
     .getByTestId("miaotu-binary-state")
     .filter({ hasText: "已就绪" })
@@ -213,7 +213,7 @@ async function main() {
     }
     assert.deepEqual(report.errors, []);
     const output = JSON.stringify(report, null, 2);
-    fs.writeFileSync(path.join(proof, `v112-web${suffix}.json`), `${output}\n`);
+    fs.writeFileSync(path.join(proof, `v113-web${suffix}.json`), `${output}\n`);
     console.log(output);
   } finally {
     await browser?.close();

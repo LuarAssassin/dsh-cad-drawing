@@ -1,4 +1,4 @@
-# Design Brief — `dsh-cad-drawing` Native DSH Client UI (`v1.1.2`)
+# Design Brief — `dsh-cad-drawing` Native DSH Client UI (`v1.1.3`)
 
 > Frozen `< 1` page UI/UX brief for the native DeepSeek Harness client surface (`dsh-cad-drawing`).
 

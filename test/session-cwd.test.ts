@@ -154,12 +154,23 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
 
     const renderRes = (await call(
       "cad_render",
-      { file: relDwg, out: "renders/s0.png", markupJson: '{"marks":[]}' },
+      {
+        file: relDwg,
+        out: "renders/s0.png",
+        marks: [{ kind: "text", a: [10, 20], text: "Check" }],
+      },
       { agent: acpAgent },
     )) as { out_path: string; entity_count: number };
     expect(renderRes.out_path).toBe(path.join(workspaceCwd, "renders/s0.png"));
     expect(renderRes.entity_count).toBe(43);
 
+    const relMarksFile = path.join(workspaceCwd, "marks", "r.json");
+    fs.mkdirSync(path.dirname(relMarksFile), { recursive: true });
+    fs.writeFileSync(
+      relMarksFile,
+      JSON.stringify([{ kind: "cloud", a: [0, 0], b: [100, 80] }]),
+      "utf8",
+    );
     await call(
       "cad_export_pdf",
       { file: relDwg, out: "exp/r.pdf", markupJson: "marks/r.json" },
@@ -168,19 +179,28 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
     expect(recorder.calls.at(-1)?.args).toContain(
       path.join(workspaceCwd, "exp/r.pdf"),
     );
-    expect(recorder.calls.at(-1)?.args).toContain(
-      path.join(workspaceCwd, "marks/r.json"),
-    );
+    expect(recorder.calls.at(-1)?.args).toContain("--markup-json");
 
+    const relTableInput = path.join(workspaceCwd, "tables", "raw.json");
+    fs.mkdirSync(path.dirname(relTableInput), { recursive: true });
+    fs.writeFileSync(
+      relTableInput,
+      JSON.stringify([{ category: "导线夹", item: "Φ22孔", count: 15 }]),
+      "utf8",
+    );
     const tableRes = (await call(
       "cad_export_table",
       { inputJson: "tables/raw.json", out: "exp/bom.xlsx" },
       { agent: acpAgent },
-    )) as { out_path: string; input_path: string };
+    )) as {
+      out_path: string;
+      record_count: number;
+      totals: Record<string, number>;
+    };
     expect(tableRes.out_path).toBe(path.join(workspaceCwd, "exp/bom.xlsx"));
-    expect(tableRes.input_path).toBe(
-      path.join(workspaceCwd, "tables/raw.json"),
-    );
+    expect(fs.existsSync(path.join(workspaceCwd, "exp/bom.xlsx"))).toBe(true);
+    expect(tableRes.record_count).toBe(1);
+    expect(tableRes.totals.count).toBe(15);
 
     await call(
       "cad_batch",

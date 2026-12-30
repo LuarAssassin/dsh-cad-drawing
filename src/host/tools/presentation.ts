@@ -14,6 +14,7 @@ import type {
 } from "../../shared/types.ts";
 import * as path from "node:path";
 import { buildMiaotuDeepLink } from "../../shared/deep-link.ts";
+import { toLosslessJson } from "../../shared/lossless-json.ts";
 import { hasDiagnosticsWarning } from "../../shared/types.ts";
 
 export function formatBytes(bytes: number): string {
@@ -120,7 +121,7 @@ export function buildPresentationMeta(input: {
     ...(input.layout ? { layout: input.layout } : {}),
   };
 
-  return { ...meta };
+  return toLosslessJson({ ...meta });
 }
 
 export function shortFileName(filePath: string): string {
@@ -139,31 +140,33 @@ export function renderArtifact(
   input: RenderTarget,
   result: CliRenderResult,
 ): PreviewArtifact {
-  return {
+  const warning = extractWarning(result.diagnostics);
+  const deepLinkUri = tryBuildDeepLink({
+    path: input.file,
+    layout: input.layout,
+    sheet: input.sheet,
+    handle: input.handle,
+  });
+  return toLosslessJson({
     kind: "render",
     title: shortFileName(result.out_path),
     filePath: result.out_path,
-    sourceDrawing: input.file,
+    ...(input.file ? { sourceDrawing: input.file } : {}),
     width: result.width,
     height: result.height,
     bytes: result.bytes,
     viewportBounds: result.viewport_bounds,
     theme: result.theme,
-    layout: input.layout,
+    ...(input.layout ? { layout: input.layout } : {}),
     activeSheet: input.sheet ?? null,
-    hiddenLayers: input.hideLayers,
-    bbox: input.bbox,
+    ...(input.hideLayers ? { hiddenLayers: input.hideLayers } : {}),
+    ...(input.bbox ? { bbox: input.bbox } : {}),
     entityCount: result.entity_count,
     elapsedMs: result.elapsed_ms,
-    warning: extractWarning(result.diagnostics),
-    deepLinkUri: tryBuildDeepLink({
-      path: input.file,
-      layout: input.layout,
-      sheet: input.sheet,
-      handle: input.handle,
-    }),
+    ...(warning ? { warning } : {}),
+    ...(deepLinkUri ? { deepLinkUri } : {}),
     updatedAt: new Date().toISOString(),
-  };
+  });
 }
 
 export function diffArtifact(
@@ -171,7 +174,9 @@ export function diffArtifact(
   theme: RenderThemeMode,
 ): PreviewArtifact | undefined {
   if (!result.render_path) return undefined;
-  return {
+  const warning = extractWarning(result.diagnostics);
+  const deepLinkUri = tryBuildDeepLink({ path: result.revised_file });
+  return toLosslessJson({
     kind: "diff",
     title: `Diff · ${shortFileName(result.revised_file)}`,
     filePath: result.render_path,
@@ -179,11 +184,11 @@ export function diffArtifact(
     viewportBounds: result.diff_bounds,
     theme,
     elapsedMs: result.elapsed_ms,
-    warning: extractWarning(result.diagnostics),
+    ...(warning ? { warning } : {}),
     hotspotsCount: result.hotspots.length,
     addedSegments: result.added_segments,
     removedSegments: result.removed_segments,
-    deepLinkUri: tryBuildDeepLink({ path: result.revised_file }),
+    ...(deepLinkUri ? { deepLinkUri } : {}),
     updatedAt: new Date().toISOString(),
-  };
+  });
 }

@@ -32,11 +32,11 @@ All DWG/DXF parsing, quantity takeoff, geometric diffing, cropped rendering, and
 
 Pick only the minimal `cad_*` tools needed:
 
-- **Multi-sheet catalog**: `cad_sheets` + `cad_blocks` (`includeInstances: true` for title-block attributes).
+- **Multi-sheet catalog & title blocks**: `cad_sheets` + `cad_blocks` (`includeInstances: true` extracts structured title-block attributes such as drawing number, title, material, scale, and revision).
 - **Pipe / cable / wall quantity takeoff**: `cad_layers` (exact `total_length` and `closed_area` per layer).
-- **Door / window / equipment BOM**: `cad_blocks` + `cad_search` (decodes Chinese SHX text and GB/T 50105 steel symbols) to cross-check schedules against placed block instances.
+- **Door / window / equipment BOM & text annotations**: `cad_blocks` + `cad_search` (decodes Chinese SHX text and GB/T 50105 steel symbols). `cad_search` ranks prefix matches then shorter text first; for broad regex text scans, use `query: ".{2,}", regex: true` to skip single-character border grid labels (`1`–`9`, `A`–`H`) and paginate via `offset`.
 - **Spatial & entity geometry queries**: `cad_query` (filter by `handles`, `bbox`, `layers`, `kinds`, plus `nearTextRadius`).
-- **Revision comparison**: `cad_diff` (`baseFile`, `revisedFile`, optional `alignSheets: true`, `tolerance`, and `renderOut` red/blue overlay PNG + `hotspots`).
+- **Revision comparison**: `cad_diff` (`baseFile`, `revisedFile`, optional `alignSheets: true` returning `aligned_sheets` shift vectors, `tolerance`, and `renderOut` red/blue overlay PNG + `hotspots`).
 - **Directory-scale batch work**: `cad_batch` (`inspect`, `search`, `sheets`, or `export-pdf`, with `runInBackground: true` when background jobs are available).
 
 ### Stage 3 — Cropped Visual Confirmation
@@ -46,8 +46,8 @@ Pick only the minimal `cad_*` tools needed:
 
 ### Stage 4 — Verifiable Delivery & Handoff
 
-- **Vector review PDF**: `cad_export_pdf` (`mode: "all" | "sheets" | "view"`, `color: "paper" | "mono" | "color"`, optional `markupJson` file containing `{ "marks": [{ "kind": "cloud", "min_x": 0, "min_y": 0, "max_x": 100, "max_y": 80 }, { "kind": "arrow", "from": [0, 0], "to": [50, 50] }, { "kind": "text", "at": [10, 10], "text": "Check" }] }`; `raster_images: 0`).
-- **Schedule / takeoff spreadsheet**: `cad_export_table` (`format: "xlsx" | "csv"`, with inline `records: [{ "group": "MEP", "label": "Pipe", "length": 142.5, "area": 0, "count": 12 }]` or `inputJson`).
+- **Vector review PDF**: `cad_export_pdf` (`mode: "all" | "sheets" | "view"`, `color: "paper" | "mono" | "color"`, optional world-coordinate `marks: [{ "kind": "cloud", "a": [1600, 1620], "b": [2050, 1900] }, { "kind": "arrow", "a": [2400, 2200], "b": [1990, 1850] }, { "kind": "text", "a": [2420, 2220], "text": "Check", "height": 60 }]` — identical to `cad_viewer` markups; `raster_images: 0`).
+- **Schedule / BOM / takeoff spreadsheet**: `cad_export_table` (`format: "xlsx" | "csv"`, with any relational `records: [{ "category": "导线夹", "item": "Φ22 固定孔", "count": 15, "perimeter_mm": 1036.05, "area_mm2": 5686.95 }]`, multi-worksheet `sheets: [{ "name": "图纸目录", "records": [...] }]`, or canonical viewer measurement records).
 - **In-app vs. external viewer handoff**:
   - Use `cad_viewer({ file?, sheet?, handle?, hideLayers?, dimLayers? })` to display or focus inside DSH's built-in right-sidebar viewer.
   - Use `cad_open_desktop({ file?, layout?, sheet?, handle? })` only when the user wants to launch the external desktop CAD app (`miaotu://open`).

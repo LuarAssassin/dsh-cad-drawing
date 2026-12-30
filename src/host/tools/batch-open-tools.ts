@@ -23,7 +23,10 @@ import {
   makeTextBlock,
   shortFileName,
 } from "./presentation.ts";
-import { renderBatchOutput, renderOpenDesktopOutput } from "./render-output.ts";
+import {
+  renderBatchOutput,
+  renderOpenDesktopOutput,
+} from "./render-output-deliver.ts";
 import {
   BatchInputZod,
   BatchParamsSchema,

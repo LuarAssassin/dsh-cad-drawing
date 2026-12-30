@@ -26,60 +26,84 @@ function flagValue(args: readonly string[], flag: string): string | undefined {
 function buildMockEnvelope(args: readonly string[]): Record<string, unknown> {
   const cmd = args[0];
   const base = { ok: true, schema_version: 1, elapsed_ms: 1.2 };
+  const diagnostics = {
+    missing_xrefs: [],
+    missing_font_count: 0,
+    recovery_warnings: 0,
+    truncated: false,
+    entity_limit_hit: false,
+    segment_budget_hit: false,
+    triangle_budget_hit: false,
+  };
   if (cmd === "inspect") {
+    const file = args[1] ?? "";
+    const lower = file.toLowerCase();
+    const format = lower.endsWith(".dxf")
+      ? "dxf"
+      : lower.endsWith(".ncad")
+        ? "ncad"
+        : "dwg";
     return {
       ...base,
-      file: args[1] ?? "",
-      format: "dwg",
-      dwg_version: "AC1027",
+      file,
+      sha256: "b".repeat(64),
+      format,
+      dwg_version: format === "dwg" ? "AC1027" : null,
       units: "mm",
       active_layout: "Model",
       layouts: ["Model"],
       bounds: { min_x: 0, min_y: 0, max_x: 1000, max_y: 800 },
       entity_count: 42,
       segment_count: 120,
+      triangle_count: 0,
       text_count: 8,
       block_ref_count: 4,
       layer_count: 5,
       sheet_count: 1,
-      diagnostics: {
-        missing_xrefs: [],
-        missing_font_count: 0,
-        unsupported_entities: {},
-        truncated: false,
-        entity_limit_hit: false,
-        segment_budget_hit: false,
-        triangle_budget_hit: false,
-      },
+      diagnostics,
     };
   }
-  if (cmd === "sheets") return { ...base, active_layout: "Model", sheets: [] };
+  if (cmd === "sheets") {
+    return { ...base, active_layout: "Model", sheets: [], diagnostics };
+  }
   if (cmd === "layers") {
-    return { ...base, active_layout: "Model", units: "mm", layers: [] };
+    return {
+      ...base,
+      active_layout: "Model",
+      units: "mm",
+      layers: [],
+      diagnostics,
+    };
   }
   if (cmd === "search") {
     return {
       ...base,
-      query: "Q",
-      regex: false,
+      query: flagValue(args, "--query") ?? "Q",
       total_matches: 0,
       offset: 0,
       limit: 50,
       matches: [],
+      diagnostics,
     };
   }
   if (cmd === "blocks") {
-    return { ...base, total_definitions: 0, total_references: 0, summary: [] };
+    return {
+      ...base,
+      total_definitions: 0,
+      total_references: 0,
+      summary: [],
+      diagnostics,
+    };
   }
   if (cmd === "query") {
     return {
       ...base,
       total_matched: 0,
-      offset: 0,
-      limit: 100,
       total_length: 0,
       total_closed_area: 0,
+      aggregate_bounds: null,
       entities: [],
+      diagnostics,
     };
   }
   if (cmd === "diff") {
@@ -90,13 +114,16 @@ function buildMockEnvelope(args: readonly string[]): Record<string, unknown> {
       base_file: args[1] ?? "",
       revised_file: args[2] ?? "",
       tolerance: 0,
-      aligned_sheets: false,
+      aligned_sheets: args.includes("--align-sheets")
+        ? [{ title: "Sheet-1", dx: 10, dy: 0 }]
+        : [],
       added_segments: 3,
       removed_segments: 1,
       common_segments: 10,
-      changed_bounds: { min_x: 0, min_y: 0, max_x: 100, max_y: 100 },
+      diff_bounds: { min_x: 0, min_y: 0, max_x: 100, max_y: 100 },
       hotspots: [],
       render_path: renderPath,
+      diagnostics,
     };
   }
   if (cmd === "render") {
@@ -113,6 +140,7 @@ function buildMockEnvelope(args: readonly string[]): Record<string, unknown> {
       viewport_bounds: { min_x: 0, min_y: 0, max_x: 1000, max_y: 800 },
       entity_count: markupPath && fs.existsSync(markupPath) ? 43 : 42,
       segment_count: 120,
+      diagnostics,
     };
   }
   if (cmd === "export-pdf") {
@@ -124,26 +152,27 @@ function buildMockEnvelope(args: readonly string[]): Record<string, unknown> {
       mode: "all",
       color: "paper",
       raster_images: 0,
+      diagnostics,
     };
   }
   if (cmd === "export-table") {
     return {
       ...base,
       out_path: flagValue(args, "--out") ?? "",
-      input_path: flagValue(args, "--input-json") ?? "",
       format: "xlsx",
       bytes: 1024,
       record_count: 1,
-      totals: {},
+      totals: { 梁: { length: 100, area: 0, count: 1 } },
     };
   }
   return {
     ...base,
-    action: "inspect",
+    action: flagValue(args, "--action") ?? "inspect",
     total_files: 1,
     succeeded: 1,
     failed: 0,
-    files: [],
+    items: [],
+    errors: [],
   };
 }
 

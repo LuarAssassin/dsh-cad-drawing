@@ -1,6 +1,5 @@
 import type {
   CliExportPdfResult,
-  CliExportTableResult,
   CliRenderResult,
 } from "../../shared/cli-types.ts";
 import type {
@@ -16,12 +15,11 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { withNormalizedMarkupFile } from "../markup-input.ts";
 import { resolvePathWithCwd } from "../session-cwd.ts";
-import { withJsonFile } from "../viewer-options.ts";
 import { extractExecSessionId } from "../viewer-state.ts";
 import {
   ExportPdfOutputSchema,
-  ExportTableOutputSchema,
   RenderOutputSchema,
 } from "./output-schemas-deliver.ts";
 import {
@@ -33,14 +31,11 @@ import {
 } from "./presentation.ts";
 import {
   renderExportPdfOutput,
-  renderExportTableOutput,
   renderPngOutput,
-} from "./render-output.ts";
+} from "./render-output-deliver.ts";
 import {
   ExportPdfInputZod,
   ExportPdfParamsSchema,
-  ExportTableInputZod,
-  ExportTableParamsSchema,
   RenderInputZod,
   RenderParamsSchema,
 } from "./schemas-deliver.ts";
@@ -49,6 +44,7 @@ import {
   parseToolInput,
   resolveDrawingFileInput,
 } from "./schemas-read.ts";
+import { createExportTableTool } from "./table-tool.ts";
 
 export interface DeliverToolsDeps {
   cliRunner: CliRunner;
@@ -57,19 +53,6 @@ export interface DeliverToolsDeps {
   resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null;
   resolveSessionCwd?: SessionCwdResolver;
   onPreviewArtifact?: (artifact: PreviewArtifact, sessionId?: string) => void;
-}
-
-function withResolvedMarkup<T>(
-  rawMarkup: string | undefined,
-  sessionCwd: string | undefined,
-  run: (markupPath?: string) => Promise<T>,
-): Promise<T> {
-  if (!rawMarkup) return run(undefined);
-  const trimmed = rawMarkup.trim();
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    return withJsonFile("markup.json", trimmed, (tempFile) => run(tempFile));
-  }
-  return run(resolvePathWithCwd(trimmed, sessionCwd));
 }
 
 function defaultRenderOutputPath(sourceFile: string, dshHome?: string): string {
@@ -104,7 +87,7 @@ export function createDeliverTools(
   const renderTool: DshToolDefinition = {
     name: "cad_render",
     description:
-      "Render a high-resolution PNG of a CAD drawing, sheet frame, world bbox, or entity handle crop with layer controls and redline markups for visual verification via read_image (omit 'file' for active sidebar drawing; omit 'out' to auto-save).",
+      "Render a high-resolution PNG of a CAD drawing, sheet frame, world bbox, or entity handle crop with layer controls and world-coordinate redline markups ('marks') for visual verification via read_image (omit 'file' for active sidebar drawing; omit 'out' to auto-save).",
     parameters: RenderParamsSchema,
     output: {
       schema: RenderOutputSchema,
@@ -157,9 +140,13 @@ export function createDeliverTools(
         ? resolvePathWithCwd(input.out, sessionCwd)
         : defaultRenderOutputPath(file, dshHome);
       const settings = getSettings();
-      const result = await withResolvedMarkup(
-        input.markupJson,
-        sessionCwd,
+      const result = await withNormalizedMarkupFile(
+        {
+          marks: input.marks,
+          markupJson: input.markupJson,
+          sessionCwd,
+          bbox: input.bbox,
+        },
         (markupPath) => {
           const args = [
             "render",
@@ -176,7 +163,7 @@ export function createDeliverTools(
           if (input.sheet !== undefined)
             args.push("--sheet", String(input.sheet));
           if (input.bbox) args.push("--bbox", formatBboxFlag(input.bbox));
-          if (input.handle) args.push("--handle", handleArg(input.handle));
+          if (input.handle) args.push("--handle", input.handle.trim());
           if (input.padRatio !== undefined) {
             args.push("--pad-ratio", String(input.padRatio));
           }
@@ -205,7 +192,7 @@ export function createDeliverTools(
   const exportPdfTool: DshToolDefinition = {
     name: "cad_export_pdf",
     description:
-      "Export a true-vector PDF (0 raster images) from a DWG/DXF CAD drawing with all/sheets/view pagination, paper/mono/color styles, layer filters, and world-coordinate redline markups (omit 'file' to target the active sidebar drawing).",
+      "Export a true-vector PDF (0 raster images) from a DWG/DXF CAD drawing with all/sheets/view pagination, paper/mono/color styles, layer filters, and world-coordinate redline markups ('marks', omit 'file' to target the active sidebar drawing).",
     parameters: ExportPdfParamsSchema,
     output: {
       schema: ExportPdfOutputSchema,
@@ -224,11 +211,11 @@ export function createDeliverTools(
           kind: "pdf",
           title: shortFileName(res.out_path),
           filePath: res.out_path,
-          sourceDrawing: sourcePath,
+          ...(sourcePath ? { sourceDrawing: sourcePath } : {}),
           bytes: res.bytes,
           pages: res.pages,
           rasterImages: res.raster_images,
-          deepLinkUri,
+          ...(deepLinkUri ? { deepLinkUri } : {}),
           updatedAt: new Date().toISOString(),
         };
         return buildPresentationMeta({
@@ -260,9 +247,13 @@ export function createDeliverTools(
       );
       const outPath = resolvePathWithCwd(input.out, sessionCwd);
       const settings = getSettings();
-      const result = await withResolvedMarkup(
-        input.markupJson,
-        sessionCwd,
+      const result = await withNormalizedMarkupFile(
+        {
+          marks: input.marks,
+          markupJson: input.markupJson,
+          sessionCwd,
+          bbox: input.bbox,
+        },
         (markupPath) => {
           const args = [
             "export-pdf",
@@ -289,6 +280,10 @@ export function createDeliverTools(
           });
         },
       );
+      const deepLinkUri = tryBuildDeepLink({
+        path: file,
+        layout: input.layout,
+      });
       onPreviewArtifact?.(
         {
           kind: "pdf",
@@ -298,10 +293,7 @@ export function createDeliverTools(
           bytes: result.bytes,
           pages: result.pages,
           rasterImages: result.raster_images,
-          deepLinkUri: tryBuildDeepLink({
-            path: file,
-            layout: input.layout,
-          }),
+          ...(deepLinkUri ? { deepLinkUri } : {}),
           updatedAt: new Date().toISOString(),
         },
         extractExecSessionId(exec),
@@ -310,65 +302,9 @@ export function createDeliverTools(
     },
   };
 
-  const exportTableTool: DshToolDefinition = {
-    name: "cad_export_table",
-    description:
-      "Export CAD measurement or engineering takeoff records to an Excel workbook (.xlsx) or UTF-8 CSV file.",
-    parameters: ExportTableParamsSchema,
-    output: {
-      schema: ExportTableOutputSchema,
-      render(_args, value) {
-        return renderExportTableOutput(value as CliExportTableResult);
-      },
-      presentationMeta(_args, value) {
-        const res = value as CliExportTableResult;
-        return buildPresentationMeta({
-          tool: "cad_export_table",
-          title: `Table · ${shortFileName(res.out_path)}`,
-          kpiLine: `${res.record_count} records · ${res.format.toUpperCase()} · ${formatBytes(res.bytes)}`,
-          elapsedMs: res.elapsed_ms,
-          details: [
-            { label: "Output", value: res.out_path },
-            ...Object.entries(res.totals)
-              .slice(0, 5)
-              .map(([key, total]) => ({
-                label: key,
-                value: JSON.stringify(total),
-              })),
-          ],
-        });
-      },
-    },
-    async execute(rawInput, exec) {
-      const input = parseToolInput(ExportTableInputZod, rawInput);
-      const sessionCwd = await resolveSessionCwd?.(exec);
-      const outPath = resolvePathWithCwd(input.out, sessionCwd);
-      const run = (inputPath: string) => {
-        const args = [
-          "export-table",
-          "--input-json",
-          inputPath,
-          "--out",
-          outPath,
-          "--format",
-          input.format ?? "xlsx",
-        ];
-        return cliRunner.runJson<CliExportTableResult>(args, {
-          signal: exec?.signal,
-          includeFontDirs: false,
-          cwd: sessionCwd,
-        });
-      };
-      if (input.inputJson) {
-        return run(resolvePathWithCwd(input.inputJson, sessionCwd));
-      }
-      return withJsonFile("records.json", JSON.stringify(input.records), run);
-    },
-  };
-
-  return [renderTool, exportPdfTool, exportTableTool];
-}
-
-function handleArg(handle: string): string {
-  return handle.trim();
+  return [
+    renderTool,
+    exportPdfTool,
+    createExportTableTool({ cliRunner, resolveSessionCwd }),
+  ];
 }

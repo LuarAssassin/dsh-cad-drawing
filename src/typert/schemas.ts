@@ -137,7 +137,7 @@ export const TableResult = z.strictObject({
 
 export const ViewerSyncedMeasurementSchema = z.strictObject({
   category: z.string().trim().min(1).max(128),
-  kind: z.enum(["distance", "polyline", "area"]),
+  kind: z.enum(["distance", "polyline", "area", "arc", "angle"]),
   value: z.number().nonnegative(),
   segments: z.array(z.number().nonnegative()).max(500),
   points: z.array(point).max(500).optional(),

@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateSync } from "node:zlib";
 import { installProfile } from "./dsh-profile.mjs";
+import { verifyLiveToolsPipeline } from "./verify-dsh-tools.mjs";
 
 function verifyPng(artifact) {
   const prefix = "data:image/png;base64,";
@@ -93,7 +94,6 @@ async function main() {
     const typertLoaderPath = dshRequire.resolve(
       "@deepseek-ai/dsh-typert-loader",
     );
-    const toolsPkgPath = dshRequire.resolve("@deepseek-ai/dsh-tools");
     const appBootPath = dshRequire.resolve("@deepseek-ai/dsh-app-boot");
 
     const typertLoaderMod = await import(pathToFileURL(typertLoaderPath).href);
@@ -184,7 +184,7 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.1.2");
+    assert.equal(state.pluginVersion, "1.1.3");
     const verifyScope = { sessionId: "live-verify-session" };
     const coldCadTools = toolsSvc
       .getAll(verifyScope)
@@ -272,37 +272,19 @@ async function main() {
 
     const testDwg = process.env.MIAOTU_TEST_DWG;
     const cliBin = process.env.MIAOTU_CLI_BIN;
-    let inspectedSummary = null;
-    let preview = null;
     if (testDwg) {
       assert.ok(fs.existsSync(testDwg));
       if (cliBin) assert.ok(fs.existsSync(cliBin));
-      const inspectTool = toolsSvc.get("cad_inspect");
-      assert.ok(inspectTool, "Expected cad_inspect in live ctx.tools");
-      const output = await inspectTool.execute(
-        { file: path.basename(testDwg) },
-        {
-          agent: {
-            session: {
-              id: "live-cwd-verify",
-              header: { cwd: path.dirname(testDwg) },
-            },
-          },
-        },
-      );
-      const { validateJsonSchemaValue } = await import(
-        pathToFileURL(toolsPkgPath).href
-      );
-      const errors = validateJsonSchemaValue(inspectTool.output.schema, output);
-      assert.deepEqual(errors, [], "Invalid cad_inspect output");
-      const rendered = inspectTool.output.render({ file: testDwg }, output);
-      assert.ok(Array.isArray(rendered) && rendered.length > 0);
-      const meta = inspectTool.output.presentationMeta?.(
-        { file: testDwg },
-        output,
-      );
-      assert.equal(meta?.tool, "cad_inspect");
-      inspectedSummary = rendered[0]?.text ?? null;
+    }
+    const livePipeline = await verifyLiveToolsPipeline(
+      toolsSvc,
+      tempHome,
+      EXPECTED_TOOLS,
+      testDwg,
+    );
+    const inspectedSummary = livePipeline.inspectedSummary ?? null;
+    let preview = null;
+    if (testDwg) {
       const artifact = await miaotuSvc.previewDrawing({ path: testDwg });
       validated.invocations
         .find((inv) => inv.method === "previewDrawing")
@@ -372,6 +354,7 @@ async function main() {
         pluginVersion: state.pluginVersion,
         typertInvocations: validated.invocations.length,
         dshVersion: dshRequire("./package.json").version,
+        pipelineVerifiedTools: livePipeline.pipelineVerifiedTools,
         inspectedSummary,
         preview,
       }),
