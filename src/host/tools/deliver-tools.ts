@@ -10,11 +10,13 @@ import type {
   PreviewArtifact,
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
+import type { SessionCwdResolver } from "../session-cwd.ts";
 import type { RenderTarget } from "./presentation.ts";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { resolvePathWithCwd } from "../session-cwd.ts";
 import { withJsonFile } from "../viewer-options.ts";
 import { extractExecSessionId } from "../viewer-state.ts";
 import {
@@ -53,7 +55,21 @@ export interface DeliverToolsDeps {
   dshHome?: string;
   getSettings: () => PluginSettingsState;
   resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null;
+  resolveSessionCwd?: SessionCwdResolver;
   onPreviewArtifact?: (artifact: PreviewArtifact, sessionId?: string) => void;
+}
+
+function withResolvedMarkup<T>(
+  rawMarkup: string | undefined,
+  sessionCwd: string | undefined,
+  run: (markupPath?: string) => Promise<T>,
+): Promise<T> {
+  if (!rawMarkup) return run(undefined);
+  const trimmed = rawMarkup.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    return withJsonFile("markup.json", trimmed, (tempFile) => run(tempFile));
+  }
+  return run(resolvePathWithCwd(trimmed, sessionCwd));
 }
 
 function defaultRenderOutputPath(sourceFile: string, dshHome?: string): string {
@@ -81,6 +97,7 @@ export function createDeliverTools(
     dshHome,
     getSettings,
     resolveActiveFile,
+    resolveSessionCwd,
     onPreviewArtifact,
   } = deps;
 
@@ -129,38 +146,54 @@ export function createDeliverTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(RenderInputZod, rawInput);
-      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
-      const outPath = input.out ?? defaultRenderOutputPath(file, dshHome);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const file = resolveDrawingFileInput(
+        input.file,
+        resolveActiveFile,
+        exec,
+        sessionCwd,
+      );
+      const outPath = input.out
+        ? resolvePathWithCwd(input.out, sessionCwd)
+        : defaultRenderOutputPath(file, dshHome);
       const settings = getSettings();
-      const args = [
-        "render",
-        file,
-        "--out",
-        outPath,
-        "--theme",
-        input.theme ?? settings.defaultRenderTheme,
-      ];
-      if (input.width !== undefined) args.push("--width", String(input.width));
-      if (input.height !== undefined)
-        args.push("--height", String(input.height));
-      if (input.sheet !== undefined) args.push("--sheet", String(input.sheet));
-      if (input.bbox) args.push("--bbox", formatBboxFlag(input.bbox));
-      if (input.handle) args.push("--handle", handleArg(input.handle));
-      if (input.padRatio !== undefined) {
-        args.push("--pad-ratio", String(input.padRatio));
-      }
-      for (const layer of input.showLayers ?? [])
-        args.push("--show-layer", layer);
-      for (const layer of input.hideLayers ?? [])
-        args.push("--hide-layer", layer);
-      for (const layer of input.dimLayers ?? [])
-        args.push("--dim-layer", layer);
-      if (input.markupJson) args.push("--markup-json", input.markupJson);
-      if (input.layout) args.push("--layout", input.layout);
-
-      const result = await cliRunner.runJson<CliRenderResult>(args, {
-        signal: exec?.signal,
-      });
+      const result = await withResolvedMarkup(
+        input.markupJson,
+        sessionCwd,
+        (markupPath) => {
+          const args = [
+            "render",
+            file,
+            "--out",
+            outPath,
+            "--theme",
+            input.theme ?? settings.defaultRenderTheme,
+          ];
+          if (input.width !== undefined)
+            args.push("--width", String(input.width));
+          if (input.height !== undefined)
+            args.push("--height", String(input.height));
+          if (input.sheet !== undefined)
+            args.push("--sheet", String(input.sheet));
+          if (input.bbox) args.push("--bbox", formatBboxFlag(input.bbox));
+          if (input.handle) args.push("--handle", handleArg(input.handle));
+          if (input.padRatio !== undefined) {
+            args.push("--pad-ratio", String(input.padRatio));
+          }
+          for (const layer of input.showLayers ?? [])
+            args.push("--show-layer", layer);
+          for (const layer of input.hideLayers ?? [])
+            args.push("--hide-layer", layer);
+          for (const layer of input.dimLayers ?? [])
+            args.push("--dim-layer", layer);
+          if (markupPath) args.push("--markup-json", markupPath);
+          if (input.layout) args.push("--layout", input.layout);
+          return cliRunner.runJson<CliRenderResult>(args, {
+            signal: exec?.signal,
+            cwd: sessionCwd,
+          });
+        },
+      );
       onPreviewArtifact?.(
         renderArtifact({ ...input, file }, result),
         extractExecSessionId(exec),
@@ -218,31 +251,44 @@ export function createDeliverTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(ExportPdfInputZod, rawInput);
-      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const file = resolveDrawingFileInput(
+        input.file,
+        resolveActiveFile,
+        exec,
+        sessionCwd,
+      );
+      const outPath = resolvePathWithCwd(input.out, sessionCwd);
       const settings = getSettings();
-      const args = [
-        "export-pdf",
-        file,
-        "--out",
-        input.out,
-        "--mode",
-        input.mode ?? "all",
-        "--color",
-        input.color ?? settings.defaultPdfColor,
-      ];
-      if (input.bbox) args.push("--bbox", formatBboxFlag(input.bbox));
-      for (const layer of input.showLayers ?? [])
-        args.push("--show-layer", layer);
-      for (const layer of input.hideLayers ?? [])
-        args.push("--hide-layer", layer);
-      for (const layer of input.dimLayers ?? [])
-        args.push("--dim-layer", layer);
-      if (input.markupJson) args.push("--markup-json", input.markupJson);
-      if (input.layout) args.push("--layout", input.layout);
-
-      const result = await cliRunner.runJson<CliExportPdfResult>(args, {
-        signal: exec?.signal,
-      });
+      const result = await withResolvedMarkup(
+        input.markupJson,
+        sessionCwd,
+        (markupPath) => {
+          const args = [
+            "export-pdf",
+            file,
+            "--out",
+            outPath,
+            "--mode",
+            input.mode ?? "all",
+            "--color",
+            input.color ?? settings.defaultPdfColor,
+          ];
+          if (input.bbox) args.push("--bbox", formatBboxFlag(input.bbox));
+          for (const layer of input.showLayers ?? [])
+            args.push("--show-layer", layer);
+          for (const layer of input.hideLayers ?? [])
+            args.push("--hide-layer", layer);
+          for (const layer of input.dimLayers ?? [])
+            args.push("--dim-layer", layer);
+          if (markupPath) args.push("--markup-json", markupPath);
+          if (input.layout) args.push("--layout", input.layout);
+          return cliRunner.runJson<CliExportPdfResult>(args, {
+            signal: exec?.signal,
+            cwd: sessionCwd,
+          });
+        },
+      );
       onPreviewArtifact?.(
         {
           kind: "pdf",
@@ -295,22 +341,27 @@ export function createDeliverTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(ExportTableInputZod, rawInput);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const outPath = resolvePathWithCwd(input.out, sessionCwd);
       const run = (inputPath: string) => {
         const args = [
           "export-table",
           "--input-json",
           inputPath,
           "--out",
-          input.out,
+          outPath,
           "--format",
           input.format ?? "xlsx",
         ];
         return cliRunner.runJson<CliExportTableResult>(args, {
           signal: exec?.signal,
           includeFontDirs: false,
+          cwd: sessionCwd,
         });
       };
-      if (input.inputJson) return run(input.inputJson);
+      if (input.inputJson) {
+        return run(resolvePathWithCwd(input.inputJson, sessionCwd));
+      }
       return withJsonFile("records.json", JSON.stringify(input.records), run);
     },
   };

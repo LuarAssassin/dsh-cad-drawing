@@ -21,6 +21,7 @@ import {
 } from "../shared/file-resource.ts";
 import { MiaotuPluginError } from "../shared/types.ts";
 import { PreviewDrawingInputSchema } from "../typert/contract.ts";
+import { resolvePathWithCwd } from "./session-cwd.ts";
 import { extractWarning, renderArtifact } from "./tools/presentation.ts";
 import { parseToolInput } from "./tools/schemas-read.ts";
 import { sourceOptions, viewOptions, withViewFlags } from "./viewer-options.ts";
@@ -78,7 +79,7 @@ export function hydratePreview(
   return imageDataUrl ? { ...artifact, imageDataUrl } : artifact;
 }
 
-export function drawingPath(value: string): string {
+export function drawingPath(value: string, sessionCwd?: string): string {
   let file = value;
   if (value.startsWith("dsh-resource://file/")) {
     const resource = parseDshFileResourceAddress(value);
@@ -97,9 +98,7 @@ export function drawingPath(value: string): string {
       "Expected a local DWG, DXF or NCAD drawing.",
     );
   }
-  return path.isAbsolute(file) || path.win32.isAbsolute(file)
-    ? file
-    : path.resolve(file);
+  return resolvePathWithCwd(file, sessionCwd);
 }
 
 function pruneCache(directory: string, keep: string) {

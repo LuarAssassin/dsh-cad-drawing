@@ -78,7 +78,7 @@ export const OpenInputZod = z.strictObject({
 });
 
 const ACTIVE_DRAWING_DESC =
-  "Path to a local DWG or DXF CAD drawing. Omit to target the drawing currently open in the DSH right-sidebar viewer.";
+  "Path to a local DWG or DXF CAD drawing (absolute or relative to the session working directory). Omit to target the drawing currently open in the DSH right-sidebar viewer.";
 
 export const RenderParamsSchema: Record<string, unknown> = {
   type: "object",

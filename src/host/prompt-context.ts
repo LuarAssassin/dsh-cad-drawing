@@ -16,9 +16,9 @@ const DEFAULT_CAD_SECTION_ORDER = 3050;
 const DEFAULT_CAD_CONTEXT_ORDER = 215;
 
 export const CAD_SYSTEM_PROMPT_TEXT = [
-  "DSH includes an in-app right-sidebar CAD viewer and local `cad_*` tools for DWG/DXF drawings (图纸 / 施工图 / 平面图). Although the browser provides no generic DOM or screenshot context, the right-sidebar CAD viewer exposes any currently open drawing live per turn in runtime context and via `cad_viewer`.",
+  "DSH includes an in-app right-sidebar CAD viewer and 13 deterministic local `cad_*` tools for DWG/DXF drawings (图纸 / 施工图 / 平面图). Although the browser provides no generic DOM or screenshot context, the right-sidebar CAD viewer exposes any currently open drawing live per turn in runtime context and via `cad_viewer`.",
   "- When the user refers to an open or active CAD drawing, blueprint, or layout, check the active CAD runtime context; if none is shown, call `cad_viewer` (`{}`) — NEVER use `cua` / `cua_run_code` or desktop screenshots to inspect CAD drawings.",
-  '- Always run `cad_inspect` first before quantity takeoff or engineering review, and never guess counts, lengths, or areas from images. Calling `cad_viewer`, `cad_inspect`, or `skill({ name: "cad-drawing" })` exposes specialist `cad_*` tools when not yet listed. Do not use `cad_*` on non-CAD source code, Office documents, or ordinary images.',
+  "- Always run `cad_inspect` first before quantity takeoff or engineering review, and never guess counts, lengths, or areas from images. Relative paths passed to `cad_*` tools automatically resolve against the active session working directory. Do not use `cad_*` on non-CAD source code, Office documents, or ordinary images.",
 ].join("\n");
 
 function fmtN(n: number): number {

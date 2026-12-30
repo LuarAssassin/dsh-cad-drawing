@@ -8,7 +8,12 @@ import type {
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
 import type { DesktopAppManager } from "../desktop-app.ts";
+import type { SessionCwdResolver } from "../session-cwd.ts";
 import { readCtxService } from "../../shared/types.ts";
+import {
+  resolveDesktopTargetPath,
+  resolvePathWithCwd,
+} from "../session-cwd.ts";
 import {
   BatchOutputSchema,
   OpenDesktopOutputSchema,
@@ -33,6 +38,7 @@ export interface BatchOpenToolsDeps {
   desktopAppManager: DesktopAppManager;
   getSettings: () => PluginSettingsState;
   resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null;
+  resolveSessionCwd?: SessionCwdResolver;
 }
 
 interface BackgroundBatchResult {
@@ -75,8 +81,14 @@ function isBackgroundBatchResult(
 export function createBatchOpenTools(
   deps: BatchOpenToolsDeps,
 ): DshToolDefinition[] {
-  const { ctx, cliRunner, desktopAppManager, getSettings, resolveActiveFile } =
-    deps;
+  const {
+    ctx,
+    cliRunner,
+    desktopAppManager,
+    getSettings,
+    resolveActiveFile,
+    resolveSessionCwd,
+  } = deps;
 
   const batchTool: DshToolDefinition = {
     name: "cad_batch",
@@ -125,11 +137,18 @@ export function createBatchOpenTools(
         throw createAbortError(exec.signal.reason);
       }
 
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const resolvedTargets = input.targets.map((target) =>
+        resolvePathWithCwd(target, sessionCwd),
+      );
+      const resolvedOutDir = input.outDir
+        ? resolvePathWithCwd(input.outDir, sessionCwd)
+        : undefined;
       const settings = getSettings();
-      const args = ["batch", ...input.targets, "--action", input.action];
+      const args = ["batch", ...resolvedTargets, "--action", input.action];
       if (input.query) args.push("--query", input.query);
       if (input.regex) args.push("--regex");
-      if (input.outDir) args.push("--out-dir", input.outDir);
+      if (resolvedOutDir) args.push("--out-dir", resolvedOutDir);
       if (input.action === "export-pdf") {
         args.push("--color", input.color ?? settings.defaultPdfColor);
         if (input.mode) args.push("--mode", input.mode);
@@ -142,7 +161,7 @@ export function createBatchOpenTools(
       if (input.runInBackground && typeof jobsSvc?.start === "function") {
         const started = jobsSvc.start({
           kind: "cad-batch",
-          label: `cad batch ${input.action} (${input.targets.length})`,
+          label: `cad batch ${input.action} (${resolvedTargets.length})`,
           owner: exec?.agent,
           run(handle) {
             const jobController = new AbortController();
@@ -153,7 +172,10 @@ export function createBatchOpenTools(
                 once: true,
               });
             const done = cliRunner
-              .runJson<CliBatchResult>(args, { signal: jobController.signal })
+              .runJson<CliBatchResult>(args, {
+                signal: jobController.signal,
+                cwd: sessionCwd,
+              })
               .then((batchResult) => {
                 handle.append?.(`${JSON.stringify(batchResult)}\n`);
               })
@@ -181,12 +203,13 @@ export function createBatchOpenTools(
           mode: "background",
           jobId: started.id,
           action: input.action,
-          targets: input.targets,
+          targets: resolvedTargets,
         };
       }
 
       const result = await cliRunner.runJson<CliBatchResult>(args, {
         signal: exec?.signal,
+        cwd: sessionCwd,
       });
       return { ...result, mode: "foreground" };
     },
@@ -234,11 +257,16 @@ export function createBatchOpenTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(OpenInputZod, rawInput);
-      const targetPath = resolveDrawingFileInput(
-        input.file ?? input.path,
-        resolveActiveFile,
-        exec,
-      );
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const explicitTarget = input.file ?? input.path;
+      const targetPath = explicitTarget
+        ? resolveDesktopTargetPath(explicitTarget, sessionCwd)
+        : resolveDrawingFileInput(
+            undefined,
+            resolveActiveFile,
+            exec,
+            sessionCwd,
+          );
       const res = await desktopAppManager.open({
         path: targetPath,
         layout: input.layout,

@@ -184,13 +184,23 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.1.1");
+    assert.equal(state.pluginVersion, "1.1.2");
     const verifyScope = { sessionId: "live-verify-session" };
     const coldCadTools = toolsSvc
       .getAll(verifyScope)
       .map((t) => t.name)
       .filter((n) => n.startsWith("cad_"));
-    assert.deepEqual(coldCadTools, EXPECTED_ENTRY_TOOLS);
+    assert.equal(
+      coldCadTools.length,
+      EXPECTED_TOOLS.length,
+      `Expected all 13 cad_* tools registered upfront on cold session scope, got ${coldCadTools.join(",")}`,
+    );
+    for (const expected of EXPECTED_TOOLS) {
+      assert.ok(
+        coldCadTools.includes(expected),
+        `Missing ${expected} in cold session scope`,
+      );
+    }
     const syncedViewer = await miaotuSvc.syncViewerState({
       sessionId: "live-verify-session",
       open: true,
@@ -213,11 +223,6 @@ async function main() {
       ],
     });
     assert.equal(syncedViewer?.open, true);
-    const unlockedCadTools = toolsSvc
-      .getAll(verifyScope)
-      .map((t) => t.name)
-      .filter((n) => n.startsWith("cad_"));
-    assert.equal(unlockedCadTools.length, EXPECTED_TOOLS.length);
     const activeAssembly = await sysPromptSvc.assemble({
       scope: verifyScope,
     });
@@ -274,7 +279,17 @@ async function main() {
       if (cliBin) assert.ok(fs.existsSync(cliBin));
       const inspectTool = toolsSvc.get("cad_inspect");
       assert.ok(inspectTool, "Expected cad_inspect in live ctx.tools");
-      const output = await inspectTool.execute({ file: testDwg }, {});
+      const output = await inspectTool.execute(
+        { file: path.basename(testDwg) },
+        {
+          agent: {
+            session: {
+              id: "live-cwd-verify",
+              header: { cwd: path.dirname(testDwg) },
+            },
+          },
+        },
+      );
       const { validateJsonSchemaValue } = await import(
         pathToFileURL(toolsPkgPath).href
       );

@@ -3,14 +3,12 @@ import type {
   DshPromptContext,
   DshPromptSection,
   DshToolDefinition,
-  DshToolIncludeSource,
 } from "../src/index.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  CAD_ENTRY_TOOL_NAMES,
   CAD_PROMPT_CONTEXT_NAME,
   CAD_PROMPT_SECTION_NAME,
   CAD_TOOL_NAMES,
@@ -35,13 +33,8 @@ afterAll(() => {
 
 function createScopedHostHarness() {
   const directTools: DshToolDefinition[] = [];
-  const includedSources: DshToolIncludeSource[] = [];
   const sections: DshPromptSection[] = [];
   const contexts: DshPromptContext[] = [];
-  const listeners = new Map<
-    string,
-    Array<(...args: unknown[]) => void | Promise<void>>
-  >();
 
   const ctx: DshPluginContext = {
     dshHomePath: () => tempDir,
@@ -51,13 +44,6 @@ function createScopedHostHarness() {
         return () => {
           const idx = directTools.indexOf(def);
           if (idx >= 0) directTools.splice(idx, 1);
-        };
-      },
-      include(source) {
-        includedSources.push(source);
-        return () => {
-          const idx = includedSources.indexOf(source);
-          if (idx >= 0) includedSources.splice(idx, 1);
         };
       },
     },
@@ -79,34 +65,12 @@ function createScopedHostHarness() {
         };
       },
     },
-    on(event, fn) {
-      const list = listeners.get(event) ?? [];
-      list.push(fn);
-      listeners.set(event, list);
-      return () => {
-        const idx = list.indexOf(fn);
-        if (idx >= 0) list.splice(idx, 1);
-      };
-    },
   };
 
-  const visibleToolsFor = (agentScope?: unknown): string[] => [
-    ...directTools.map((t) => t.name),
-    ...includedSources.flatMap((src) =>
-      src.getAll(agentScope).map((t) => t.name),
-    ),
-  ];
-
-  const emit = (event: string, ...args: unknown[]) => {
-    for (const fn of listeners.get(event) ?? []) {
-      void fn(...args);
-    }
-  };
-
-  return { ctx, sections, contexts, visibleToolsFor, emit };
+  return { ctx, directTools, sections, contexts };
 }
 
-describe("first-principles Agent context, progressive disclosure, and sidebar viewer sync", () => {
+describe("first-principles Agent context, upfront ACP-compatible tool catalog, and sidebar viewer sync", () => {
   it("extracts sessionId from session-scoped DSH file resource addresses", () => {
     const parsed = parseDshFileResourceAddress(
       "dsh-resource://file/session/sess-42//Users/eng/plan%20A.dwg",
@@ -135,6 +99,7 @@ describe("first-principles Agent context, progressive disclosure, and sidebar vi
     const secText = typeof sec?.text === "string" ? sec.text : "";
     expect(secText).toContain("cad_viewer");
     expect(secText).toContain("NEVER use `cua`");
+    expect(secText).toContain("session working directory");
 
     const dynCtx = harness.contexts.find(
       (c) => c.name === CAD_PROMPT_CONTEXT_NAME,
@@ -183,7 +148,7 @@ describe("first-principles Agent context, progressive disclosure, and sidebar vi
     await plugin.dispose();
   });
 
-  it("exposes only 2 entry tools in non-CAD sessions and auto-unlocks all 13 on sidebar open, entry call, skill load, or resume", async () => {
+  it("registers all 13 cad_* tools upfront for ACP initial snapshot compatibility within eager schema budget", async () => {
     const harness = createScopedHostHarness();
     const plugin = createMiaotuPlugin(harness.ctx, {
       dshHome: tempDir,
@@ -191,12 +156,15 @@ describe("first-principles Agent context, progressive disclosure, and sidebar vi
       desktopOptions: { existsSyncFn: () => false },
     });
 
-    expect(harness.visibleToolsFor(undefined)).toEqual([...CAD_TOOL_NAMES]);
+    expect(harness.directTools.map((t) => t.name)).toEqual([...CAD_TOOL_NAMES]);
 
-    const codingAgent = { session: { id: "sess-coding" } };
-    expect(harness.visibleToolsFor(codingAgent)).toEqual([
-      ...CAD_ENTRY_TOOL_NAMES,
-    ]);
+    const mcpCatalog = harness.directTools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: { ...t.parameters, type: "object" },
+    }));
+    const serializedBytes = Buffer.byteLength(JSON.stringify(mcpCatalog));
+    expect(serializedBytes).toBeLessThan(32 * 1024);
 
     const viewerAgent = { session: { id: "sess-viewer" } };
     await plugin.rpc.syncViewerState?.({
@@ -205,7 +173,6 @@ describe("first-principles Agent context, progressive disclosure, and sidebar vi
       filePath: "/tmp/plan.dwg",
       layout: "Model",
     });
-    expect(harness.visibleToolsFor(viewerAgent)).toEqual([...CAD_TOOL_NAMES]);
 
     const inspectTool = plugin.tools.find((t) => t.name === "cad_inspect")!;
     const inspectViaActive = (await inspectTool.execute(
@@ -214,6 +181,13 @@ describe("first-principles Agent context, progressive disclosure, and sidebar vi
     )) as { entity_count: number };
     expect(inspectViaActive.entity_count).toBe(128420);
 
+    const sheetsTool = plugin.tools.find((t) => t.name === "cad_sheets")!;
+    const sheetsViaActive = (await sheetsTool.execute(
+      {},
+      { agent: viewerAgent, sessionId: "sess-viewer" },
+    )) as { source_file: string };
+    expect(sheetsViaActive.source_file).toBe("/tmp/plan.dwg");
+
     const layersTool = plugin.tools.find((t) => t.name === "cad_layers")!;
     const layersViaActive = (await layersTool.execute(
       {},
@@ -221,44 +195,8 @@ describe("first-principles Agent context, progressive disclosure, and sidebar vi
     )) as { source_file: string };
     expect(layersViaActive.source_file).toBe("/tmp/plan.dwg");
 
-    const entryAgent = { session: { id: "sess-entry" } };
-    expect(harness.visibleToolsFor(entryAgent)).toEqual([
-      ...CAD_ENTRY_TOOL_NAMES,
-    ]);
-    const viewerTool = plugin.tools.find((t) => t.name === "cad_viewer")!;
-    const statusResult = (await viewerTool.execute(
-      {},
-      { agent: entryAgent, sessionId: "sess-entry" },
-    )) as { open: boolean };
-    expect(statusResult.open).toBe(false);
-    expect(harness.visibleToolsFor(entryAgent)).toEqual([...CAD_TOOL_NAMES]);
-
-    const skillAgent = { session: { id: "sess-skill" } };
-    expect(harness.visibleToolsFor(skillAgent)).toEqual([
-      ...CAD_ENTRY_TOOL_NAMES,
-    ]);
-    harness.emit(
-      "tools/result",
-      {
-        agent: skillAgent,
-        name: "skill",
-        arguments: { name: "cad-drawing" },
-      },
-      { isError: false },
-    );
-    expect(harness.visibleToolsFor(skillAgent)).toEqual([...CAD_TOOL_NAMES]);
-
-    const resumedAgent = {
-      session: {
-        id: "sess-resumed",
-        requestHeader: () => ({
-          tools: [{ name: "miaotu_layers" }],
-        }),
-      },
-    };
-    expect(harness.visibleToolsFor(resumedAgent)).toEqual([...CAD_TOOL_NAMES]);
-
     await plugin.dispose();
+    expect(harness.directTools).toHaveLength(0);
   });
 
   it("exposes user redline markups and measurements in context and cad_viewer while preserving them across same-drawing viewer updates", async () => {

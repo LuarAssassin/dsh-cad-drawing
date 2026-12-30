@@ -1,6 +1,6 @@
 # CAD 图纸 / CAD Drawings (`dsh-cad-drawing`)
 
-免 AutoCAD、免 ODA、免 Python 的 [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) CAD 工程图纸插件。在 DSH 右侧栏直接看图、算量、批注与导出矢量 PDF/Excel，同时让 AI **实时感知右侧栏打开的图纸**，并按需渐进加载 13 个 `cad_*` 确定性读图工具与 `cad-drawing` Skill；底层由本地 Rust 引擎 `miaotu-cli` 驱动，**图纸本机解析、不上传原图**，MIT 开源。
+免 AutoCAD、免 ODA、免 Python 的 [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) CAD 工程图纸插件。在 DSH 右侧栏直接看图、算量、批注与导出矢量 PDF/Excel，同时让 AI **实时感知右侧栏打开的图纸**，并提供 13 个 `cad_*` 确定性读图原语与 `cad-drawing` Skill（全面兼容 DSH 原生、PTC 与 ACP 外部 Agent 模式）；底层由本地 Rust 引擎 `miaotu-cli` 驱动，**图纸本机解析、不上传原图**，MIT 开源。
 
 ![CAD 图纸插件功能预览](docs/preview.zh.svg)
 
@@ -28,10 +28,10 @@ dsh plugin --profile web add dsh-cad-drawing
 内网或手动安装环境可在 [Releases](https://github.com/LuarAssassin/dsh-cad-drawing/releases) 下载对应版本 `dsh-cad-drawing-<version>.tgz`，在桌面端 **插件 → 添加插件** 选择压缩包，或执行：
 
 ```bash
-dsh plugin --profile web add https://github.com/LuarAssassin/dsh-cad-drawing/releases/download/v1.1.1/dsh-cad-drawing-1.1.1.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-cad-drawing/releases/download/v1.1.2/dsh-cad-drawing-1.1.2.tgz
 ```
 
-安装完成后自动注册 **`cad_*` 确定性工具集（渐进式披露：默认常驻 `cad_viewer` + `cad_inspect`，打开图纸或调用后自动解锁全部 13 个工具）**、内置 **`cad-drawing` Skill**、系统提示词路由与会话级右侧栏图纸实时状态感知（`plugin:cad-drawing` + `cad:active-drawing`）、右侧栏看图器及原生设置页。首次打开图纸或调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 校验**；缓存就绪后所有读图、比对、算量与出图全部在本机执行，不上传原图。
+安装完成后自动注册 **13 个 `cad_*` 确定性工具（兼容原生 / PTC / ACP 全模式，相对路径自动按当前会话工作目录解析）**、内置 **`cad-drawing` Skill**、系统提示词路由与会话级右侧栏图纸实时状态感知（`plugin:cad-drawing` + `cad:active-drawing`）、右侧栏看图器及原生设置页。首次打开图纸或调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 校验**；缓存就绪后所有读图、比对、算量与出图全部在本机执行，不上传原图。
 
 - 当前预编译二进制覆盖：**macOS Apple Silicon (`darwin-arm64`)**、**macOS Intel (`darwin-x64`)**、**Windows x64 (`win32-x64`)**、**Linux x64 (`linux-x64`)**、**Linux ARM64 (`linux-arm64`)**（Linux 要求 `glibc >= 2.28`）。
 - 其他架构或内网环境：在插件设置页 **解析引擎 → 高级** 中填写自定义 `miaotu-cli` 路径，或设置环境变量 `MIAOTU_CLI_BIN`。
@@ -68,14 +68,14 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-cad-drawing/rel
 | **机械 / 钣金 / 模具**     | 批量提零件包络尺寸、材质与公差；找 0.5 mm 孔位微调；出黑白工艺卡 PDF      | 批量提取外轮廓尺寸与属性成表；零容差 `f64` Diff 揪出微调；隐藏无关层出 0 位图黑白 PDF      | `inspect` + `query` + `blocks` + `diff` + `export_pdf` + `batch`       |
 | **甲方 / 监理 / 项目经理** | 直开微信 `.dwg..octet-stream` 新版合图；会前 10 分钟出变更纪要并投屏精看  | 魔数嗅探直开畸形后缀，自动出红蓝差异图与批注 PDF，一键 `miaotu_open` 拉起秒图桌面端高亮    | `inspect` + `diff` + `render` + `export_pdf` + `open`                  |
 
-## 13 个 `cad_*` 确定性工具（渐进式披露 + 完整结构化输出，禁止看图口算）
+## 13 个 `cad_*` 确定性工具（完整结构化输出 + 会话工作目录自动解析，禁止看图口算）
 
-所有数量、尺寸、坐标、图层、块属性与双图 Diff 全部由 Rust 引擎确定性输出结构化明细（无论 `standard` 原生工具模式还是 `ptc` 代码模式均完整可读），渲染 PNG 仅作视觉局部复核（`read_image`）：
+所有数量、尺寸、坐标、图层、块属性与双图 Diff 全部由 Rust 引擎确定性输出结构化明细（无论 `standard` 原生工具模式、`ptc` 代码模式还是 `ACP` 外部 Agent 模式均开箱可用），渲染 PNG 仅作视觉局部复核（`read_image`）：
 
 | 工具               | 职责                                                                                     | 关键产出                                                   |
 | ------------------ | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `cad_viewer`       | 读取或在 DSH 右侧栏内置看图器中打开/聚焦图纸（常驻入口，自动解锁完整工具集）             | 当前打开图纸状态、布局/图框/视口与侧栏预览                 |
-| `cad_inspect`      | 格式嗅探（含微信异常后缀）、版本/单位/布局/实体体检与诊断（常驻入口，可省略 `file`）     | 体检明细 + 缺失 Xref / 缺字体 / 截断预警                   |
+| `cad_viewer`       | 读取或在 DSH 右侧栏内置看图器中打开/聚焦图纸，按会话实时同步状态                         | 当前打开图纸状态、布局/图框/视口与侧栏预览                 |
+| `cad_inspect`      | 格式嗅探（含微信异常后缀）、版本/单位/布局/实体体检与诊断（可省略 `file`）               | 体检明细 + 缺失 Xref / 缺字体 / 截断预警                   |
 | `cad_sheets`       | 自动识别多图框目录、标题栏候选图名与边界坐标                                             | 图框明细列表                                               |
 | `cad_layers`       | 按图层导出可见性、实体数与精确线段总长 / 闭合面积                                        | 全量图层与管线长度统计                                     |
 | `cad_search`       | 全文子串/正则搜索（含中文 SHX 与 GB/T 50105 钢筋符号）                                   | 句柄、图层、世界坐标与分页命中明细                         |
@@ -92,7 +92,7 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-cad-drawing/rel
 
 2026-12-28 实测（所有数据均在本地真实工程 DWG 语料上跑出，不附第三方原图）：
 
-- **插件安装体积与速度**：`dsh-cad-drawing-1.1.1.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-cad-drawing` 进入 **`active`** 状态，自动注册 `cad_*` 渐进式工具集、`cad-drawing` Skill、`systemPrompt` 路由与状态上下文及 Typert Host RPC。
+- **插件安装体积与速度**：`dsh-cad-drawing-1.1.2.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-cad-drawing` 进入 **`active`** 状态，自动注册全部 13 个 `cad_*` 工具、`cad-drawing` Skill、`systemPrompt` 路由与状态上下文及 Typert Host RPC。
 - **真实图纸性能**：Apple M4 上 `78,528` 实体 / `1,129,869` 线段电气图 `inspect` **226.6 ms**（自动报出 3 个缺失 Xref、提取 303 处块参照与图签属性）；10 张机械图 `batch inspect` **176.6 ms**；机械双图 `diff` + 红蓝渲染 **174.5 ms**；Windows x64 `inspect` **135.4 ms**；导出 PDF 实测 `0` 个整页光栅位图。
 - **人机边界与限制**：
   - **原图只读**：不提供 DWG 二进制回写（避免破坏甲方原图与天正对象），交付走真矢量 PDF 与 Excel。
@@ -126,7 +126,7 @@ bun run check:pack  # npm pack 解包校验全部入口、白名单与 640x360 �
 - **Interactive sidebar viewer** — Click a local `.dwg` or `.dxf` in the DSH file tree, or paste a local path into the Miaotu CAD Viewer tab. Zoom around the pointer, drag to pan, double-click to fit, switch sheets and themes, or filter layers. With a vector-capable CLI the sidebar draws the drawing natively with WebGL2 from uncompressed binary tiles, so zoom, pan, theme and layer changes need no host render; otherwise the viewport sharpens automatically after zooming or panning. Theme and layer changes preserve the camera. Fit restores the base instantly.
 - **Find and measure** — Search drawing text and step between highlighted matches across sheets. Show, dim or hide individual layers. Click to measure distance, polyline length or area and save categorized records as XLSX or CSV. The default `1.0.5` resident CLI supports WebGL2 vector tiles plus endpoint, midpoint, intersection and nearest-point snaps (older `1.0.1` binaries gracefully fall back to raster refinement and free placement).
 - **Markup and delivery** — Drag clouds and arrows or type a note and click to place it. Shift-drag pans while drawing. Esc exits the tool. Export the current view, sheets or the entire drawing as a vector PDF with the selected layers and marks. The host saves exports under `<dshHome>/exports/miaotu/` and offers a path to copy. Files up to 12 MiB also download in the browser. Export before closing the drawing to keep your work.
-- **13 deterministic `cad_*` tools (progressive disclosure)**: always-on `cad_viewer` and `cad_inspect` unlock `cad_sheets`, `cad_layers`, `cad_search`, `cad_blocks`, `cad_query`, `cad_diff`, `cad_render`, `cad_export_pdf`, `cad_export_table`, `cad_batch`, and `cad_open_desktop` automatically when a drawing opens or `cad-drawing` loads.
+- **13 deterministic `cad_*` tools (Native, PTC & ACP ready)**: registers `cad_viewer`, `cad_inspect`, `cad_sheets`, `cad_layers`, `cad_search`, `cad_blocks`, `cad_query`, `cad_diff`, `cad_render`, `cad_export_pdf`, `cad_export_table`, `cad_batch`, and `cad_open_desktop` upfront (~14 KB total schema) with automatic session `workingDirectory` relative-path resolution.
 - **Prebuilt binaries**: macOS Apple Silicon (`darwin-arm64`), macOS Intel (`darwin-x64`), Windows x64 (`win32-x64`), Linux x64 (`linux-x64`), and Linux ARM64 (`linux-arm64`, `glibc >= 2.28`), SHA-256 verified on bootstrap; zero `@deepseek-ai/*` runtime or peer dependencies.
 
 ## License

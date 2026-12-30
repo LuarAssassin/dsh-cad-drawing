@@ -10,10 +10,17 @@ export interface DshToolOutputDefinition<TInput = unknown, TOutput = unknown> {
   presentationMeta?: (args: TInput, value: TOutput) => Record<string, unknown>;
 }
 
+export interface DshToolHostTarget {
+  readonly id?: string;
+  readonly cwd?: string;
+}
+
 export interface DshToolExecuteContext {
   signal?: AbortSignal;
   sessionId?: string;
   agent?: unknown;
+  cwd?: string;
+  host?: DshToolHostTarget;
 }
 
 export interface DshToolDefinition<TInput = unknown, TOutput = unknown> {
@@ -28,14 +35,18 @@ export interface DshToolDefinition<TInput = unknown, TOutput = unknown> {
   isConcurrencySafe?: (args: unknown) => boolean;
 }
 
-export interface DshToolIncludeSource {
-  get: (name: string, scope?: unknown) => DshToolDefinition | undefined;
-  getAll: (scope?: unknown) => DshToolDefinition[];
-}
-
 export interface DshToolsService {
   register: (definition: DshToolDefinition) => (() => void) | void;
-  include?: (source: DshToolIncludeSource) => (() => void) | void;
+}
+
+export interface DshWorkingDirectoryService {
+  ensure?: (agent: unknown, signal?: AbortSignal) => Promise<string>;
+  get?: (session: unknown) => string;
+  defaultDirectory?: string;
+}
+
+export interface DshSessionsService {
+  get?: (sessionId: string) => unknown;
 }
 
 export interface DshSystemPromptAssembleContext {
@@ -67,10 +78,6 @@ export interface DshSystemPromptService {
   context?: (context: DshPromptContext) => (() => void) | void;
   getSectionOrder?: (name: string) => number;
   getContextOrder?: (name: string) => number;
-}
-
-export interface DshSubagentsService {
-  rootOf?: (agent: unknown) => unknown;
 }
 
 export interface DshAgentsService {
@@ -197,7 +204,8 @@ export interface DshHostServiceMap {
   tools: DshToolsService;
   skills: DshSkillsService;
   systemPrompt: DshSystemPromptService;
-  subagents: DshSubagentsService;
+  workingDirectory: DshWorkingDirectoryService;
+  sessions: DshSessionsService;
   agents: DshAgentsService;
   settings: DshSettingsService;
   jobs: DshJobsService;
@@ -213,7 +221,8 @@ export interface DshPluginContext {
   tools?: DshToolsService;
   skills?: DshSkillsService;
   systemPrompt?: DshSystemPromptService;
-  subagents?: DshSubagentsService;
+  workingDirectory?: DshWorkingDirectoryService;
+  sessions?: DshSessionsService;
   agents?: DshAgentsService;
   settings?: DshSettingsService;
   jobs?: DshJobsService;

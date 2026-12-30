@@ -9,6 +9,7 @@ import type {
   DshToolExecuteContext,
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
+import type { SessionCwdResolver } from "../session-cwd.ts";
 import {
   InspectOutputSchema,
   LayersOutputSchema,
@@ -38,7 +39,7 @@ import {
 export interface InspectToolsDeps {
   cliRunner: CliRunner;
   resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null;
-  onUnlock?: (exec?: DshToolExecuteContext) => void;
+  resolveSessionCwd?: SessionCwdResolver;
 }
 
 function normalizeDeps(
@@ -50,7 +51,7 @@ function normalizeDeps(
 export function createInspectTools(
   depsOrRunner: InspectToolsDeps | CliRunner,
 ): DshToolDefinition[] {
-  const { cliRunner, resolveActiveFile, onUnlock } =
+  const { cliRunner, resolveActiveFile, resolveSessionCwd } =
     normalizeDeps(depsOrRunner);
 
   const inspectTool: DshToolDefinition = {
@@ -98,13 +99,19 @@ export function createInspectTools(
       },
     },
     async execute(rawInput, exec) {
-      onUnlock?.(exec);
       const input = parseToolInput(InspectInputZod, rawInput);
-      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const file = resolveDrawingFileInput(
+        input.file,
+        resolveActiveFile,
+        exec,
+        sessionCwd,
+      );
       const args = ["inspect", file];
       if (input.layout) args.push("--layout", input.layout);
       return cliRunner.runJson<CliInspectResult>(args, {
         signal: exec?.signal,
+        cwd: sessionCwd,
       });
     },
   };
@@ -146,11 +153,18 @@ export function createInspectTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(SheetsInputZod, rawInput);
-      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const file = resolveDrawingFileInput(
+        input.file,
+        resolveActiveFile,
+        exec,
+        sessionCwd,
+      );
       const args = ["sheets", file];
       if (input.layout) args.push("--layout", input.layout);
       const res = await cliRunner.runJson<CliSheetsResult>(args, {
         signal: exec?.signal,
+        cwd: sessionCwd,
       });
       return { ...res, source_file: file };
     },
@@ -198,12 +212,19 @@ export function createInspectTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(LayersInputZod, rawInput);
-      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const file = resolveDrawingFileInput(
+        input.file,
+        resolveActiveFile,
+        exec,
+        sessionCwd,
+      );
       const args = ["layers", file];
       if (input.layout) args.push("--layout", input.layout);
       if (input.onlyVisible) args.push("--only-visible");
       const res = await cliRunner.runJson<CliLayersResult>(args, {
         signal: exec?.signal,
+        cwd: sessionCwd,
       });
       return { ...res, source_file: file };
     },
@@ -249,7 +270,13 @@ export function createInspectTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(SearchInputZod, rawInput);
-      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const file = resolveDrawingFileInput(
+        input.file,
+        resolveActiveFile,
+        exec,
+        sessionCwd,
+      );
       const args = ["search", file, "--query", input.query];
       if (input.regex) args.push("--regex");
       for (const layer of input.layers ?? []) args.push("--layer", layer);
@@ -260,6 +287,7 @@ export function createInspectTools(
       if (input.layout) args.push("--layout", input.layout);
       const res = await cliRunner.runJson<CliSearchResult>(args, {
         signal: exec?.signal,
+        cwd: sessionCwd,
       });
       return { ...res, source_file: file };
     },

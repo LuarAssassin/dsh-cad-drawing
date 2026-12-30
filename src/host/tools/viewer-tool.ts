@@ -1,7 +1,6 @@
 import type {
   ActiveViewerState,
   DshToolDefinition,
-  DshToolExecuteContext,
   PluginSettingsState,
   PreviewArtifact,
   ViewerMarkup,
@@ -9,6 +8,7 @@ import type {
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
 import type { RenderSessionPool } from "../render-session.ts";
+import type { SessionCwdResolver } from "../session-cwd.ts";
 import type { ViewerStateTracker } from "../viewer-state.ts";
 import {
   drawingPath,
@@ -31,8 +31,8 @@ export interface ViewerToolDeps {
   pool?: RenderSessionPool;
   viewerState: ViewerStateTracker;
   getSettings: () => PluginSettingsState;
+  resolveSessionCwd?: SessionCwdResolver;
   onPreviewArtifact?: (artifact: PreviewArtifact, sessionId?: string) => void;
-  onUnlock?: (exec?: DshToolExecuteContext) => void;
 }
 
 interface ViewerToolOutput {
@@ -203,7 +203,6 @@ export function createViewerTool(deps: ViewerToolDeps): DshToolDefinition {
       },
     },
     async execute(rawInput, exec) {
-      deps.onUnlock?.(exec);
       const input = parseToolInput(ViewerInputZod, rawInput);
       const sessionId = extractExecSessionId(exec);
       const current = deps.viewerState.get(sessionId);
@@ -215,7 +214,8 @@ export function createViewerTool(deps: ViewerToolDeps): DshToolDefinition {
       if (!targetFile) {
         return toViewerOutput("status", current);
       }
-      const resolvedFile = drawingPath(targetFile);
+      const sessionCwd = await deps.resolveSessionCwd?.(exec);
+      const resolvedFile = drawingPath(targetFile, sessionCwd);
       const artifact = await renderPreview(
         {
           path: resolvedFile,

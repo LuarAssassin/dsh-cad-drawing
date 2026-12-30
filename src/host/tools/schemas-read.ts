@@ -1,6 +1,7 @@
 import type { DshToolExecuteContext } from "../../shared/types.ts";
 import { z } from "zod";
 import { MiaotuPluginError } from "../../shared/types.ts";
+import { resolvePathWithCwd } from "../session-cwd.ts";
 
 export const nonEmptyString = z.string().trim().min(1);
 export const nonNegativeInt = z.number().int().min(0);
@@ -45,11 +46,12 @@ export function resolveDrawingFileInput(
   explicitFile: string | undefined,
   resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null,
   exec?: DshToolExecuteContext,
+  sessionCwd?: string,
 ): string {
   const trimmed = explicitFile?.trim();
-  if (trimmed) return trimmed;
+  if (trimmed) return resolvePathWithCwd(trimmed, sessionCwd);
   const active = resolveActiveFile?.(exec)?.trim();
-  if (active) return active;
+  if (active) return resolvePathWithCwd(active, sessionCwd);
   throw new MiaotuPluginError(
     "INVALID_ARGS",
     "Invalid tool arguments: file: No CAD drawing is currently open in the DSH sidebar viewer; pass 'file' explicitly or open a drawing first.",
@@ -130,7 +132,7 @@ export const DiffInputZod = z.strictObject({
 });
 
 const ACTIVE_FILE_DESC =
-  "Path to a local DWG or DXF CAD drawing. Omit to target the drawing currently open in the DSH right-sidebar viewer.";
+  "Path to a local DWG or DXF CAD drawing (absolute or relative to the session working directory). Omit to target the drawing currently open in the DSH right-sidebar viewer.";
 
 export const ViewerParamsSchema: Record<string, unknown> = {
   type: "object",

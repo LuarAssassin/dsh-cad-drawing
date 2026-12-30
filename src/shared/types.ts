@@ -5,10 +5,9 @@ export * from "./dsh-services.ts";
 
 export const PLUGIN_ID = "dsh-cad-drawing";
 export const LEGACY_PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "1.1.1";
+export const PLUGIN_VERSION = "1.1.2";
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "cad-drawing";
-export const LEGACY_SKILL_NAME = "miaotu-cad";
 export const SKILL_RANK = 600;
 export const DEFAULT_CLI_VERSION = "1.0.5";
 export const CAD_ENTRY_TOOL_NAMES = ["cad_viewer", "cad_inspect"] as const;

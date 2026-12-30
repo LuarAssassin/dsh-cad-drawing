@@ -1,8 +1,10 @@
 import type { FetchLike } from "./host/binary-manager.ts";
 import type { DesktopAppManagerOptions } from "./host/desktop-app.ts";
+import type { SessionCwdResolver } from "./host/session-cwd.ts";
 import type {
   DshPluginContext,
   DshToolDefinition,
+  DshWorkingDirectoryService,
   MiaotuRpcApi,
   PluginSettingsState,
   PluginStateSnapshot,
@@ -18,6 +20,12 @@ import {
   registerCadSystemPrompt,
 } from "./host/prompt-context.ts";
 import { createMiaotuRpc } from "./host/rpc.ts";
+import {
+  createSessionCwdResolver,
+  expandHomePath,
+  resolveDesktopTargetPath,
+  resolvePathWithCwd,
+} from "./host/session-cwd.ts";
 import { PluginSettingsStore } from "./host/settings.ts";
 import {
   createMiaotuSkillProvider,
@@ -29,7 +37,6 @@ import {
   CAD_ENTRY_TOOL_NAMES,
   CAD_SPECIALIST_TOOL_NAMES,
   CAD_TOOL_NAMES,
-  CadToolActivation,
   createMiaotuTools,
   registerMiaotuTools,
 } from "./host/tools/index.ts";
@@ -61,18 +68,22 @@ export {
   CAD_SPECIALIST_TOOL_NAMES,
   CAD_SYSTEM_PROMPT_TEXT,
   CAD_TOOL_NAMES,
-  CadToolActivation,
   CliRunner,
   createMiaotuSkillProvider,
   createMiaotuTools,
+  createSessionCwdResolver,
   DesktopAppManager,
+  expandHomePath,
   formatActiveViewerContext,
   loadBuiltinSkillMarkdown,
   PluginSettingsStore,
   registerCadSystemPrompt,
   registerMiaotuSkill,
   registerMiaotuTools,
+  resolveDesktopTargetPath,
   resolveDshHome,
+  resolvePathWithCwd,
+  type SessionCwdResolver,
   SKILL_DESCRIPTION,
   TYPERT,
   TYPERT_INVOCATIONS,
@@ -106,7 +117,6 @@ export interface MiaotuPluginController {
   readonly desktopAppManager: DesktopAppManager;
   readonly settingsStore: PluginSettingsStore;
   readonly viewerState: ViewerStateTracker;
-  readonly activation: CadToolActivation;
   readonly tools: readonly DshToolDefinition[];
   init: () => Promise<PluginStateSnapshot>;
   dispose: () => Promise<void>;
@@ -142,7 +152,12 @@ function pushInjectDisposer(
 
 function attachOptionalService(
   ctx: DshPluginContext,
-  serviceName: "tools" | "skills" | "connection" | "systemPrompt",
+  serviceName:
+    | "tools"
+    | "skills"
+    | "connection"
+    | "systemPrompt"
+    | "workingDirectory",
   disposers: Array<() => void>,
   bind: (targetCtx: DshPluginContext) => () => void,
 ): void {
@@ -203,14 +218,8 @@ export function createMiaotuPlugin(
     env: options.env,
   });
 
-  let activationRef: CadToolActivation | null = null;
-  const viewerState = new ViewerStateTracker({
-    onOpenSession(sessionId) {
-      activationRef?.unlockSession(sessionId);
-    },
-  });
-  const activation = new CadToolActivation(viewerState);
-  activationRef = activation;
+  const viewerState = new ViewerStateTracker();
+  let injectedWorkingDir: DshWorkingDirectoryService | undefined;
 
   const rpcController = createMiaotuRpc({
     dshHome,
@@ -222,15 +231,20 @@ export function createMiaotuPlugin(
     viewerState,
   });
 
+  const resolveSessionCwd = createSessionCwdResolver(
+    ctx,
+    () => injectedWorkingDir,
+  );
+
   const tools = createMiaotuTools({
     ctx,
     dshHome,
     pool: rpcController.pool,
     viewerState,
-    activation,
     cliRunner,
     desktopAppManager,
     getSettings: () => settingsStore.get(),
+    resolveSessionCwd,
     onPreviewArtifact: (artifact, sessionId) => {
       rpcController.recordPreview(artifact, sessionId);
     },
@@ -241,8 +255,14 @@ export function createMiaotuPlugin(
     () => viewerState.clear(),
   ];
 
+  attachOptionalService(ctx, "workingDirectory", disposers, (targetCtx) => {
+    injectedWorkingDir = readCtxService(targetCtx, "workingDirectory");
+    return () => {
+      injectedWorkingDir = undefined;
+    };
+  });
   attachOptionalService(ctx, "tools", disposers, (targetCtx) =>
-    registerMiaotuTools(targetCtx, tools, activation),
+    registerMiaotuTools(targetCtx, tools),
   );
   attachOptionalService(ctx, "skills", disposers, (targetCtx) =>
     registerMiaotuSkill(targetCtx),
@@ -338,7 +358,6 @@ export function createMiaotuPlugin(
     desktopAppManager,
     settingsStore,
     viewerState,
-    activation,
     tools,
     init,
     dispose,

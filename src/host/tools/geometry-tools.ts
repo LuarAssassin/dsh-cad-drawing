@@ -10,6 +10,8 @@ import type {
   PreviewArtifact,
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
+import type { SessionCwdResolver } from "../session-cwd.ts";
+import { resolvePathWithCwd } from "../session-cwd.ts";
 import { extractExecSessionId } from "../viewer-state.ts";
 import {
   BlocksOutputSchema,
@@ -42,13 +44,20 @@ export interface GeometryToolsDeps {
   cliRunner: CliRunner;
   getSettings: () => PluginSettingsState;
   resolveActiveFile?: (exec?: DshToolExecuteContext) => string | null;
+  resolveSessionCwd?: SessionCwdResolver;
   onPreviewArtifact?: (artifact: PreviewArtifact, sessionId?: string) => void;
 }
 
 export function createGeometryTools(
   deps: GeometryToolsDeps,
 ): DshToolDefinition[] {
-  const { cliRunner, getSettings, resolveActiveFile, onPreviewArtifact } = deps;
+  const {
+    cliRunner,
+    getSettings,
+    resolveActiveFile,
+    resolveSessionCwd,
+    onPreviewArtifact,
+  } = deps;
 
   const blocksTool: DshToolDefinition = {
     name: "cad_blocks",
@@ -89,7 +98,13 @@ export function createGeometryTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(BlocksInputZod, rawInput);
-      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const file = resolveDrawingFileInput(
+        input.file,
+        resolveActiveFile,
+        exec,
+        sessionCwd,
+      );
       const args = ["blocks", file];
       if (input.name) args.push("--name", input.name);
       for (const layer of input.layers ?? []) args.push("--layer", layer);
@@ -101,6 +116,7 @@ export function createGeometryTools(
       if (input.layout) args.push("--layout", input.layout);
       const res = await cliRunner.runJson<CliBlocksResult>(args, {
         signal: exec?.signal,
+        cwd: sessionCwd,
       });
       return { ...res, source_file: file };
     },
@@ -144,7 +160,13 @@ export function createGeometryTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(QueryInputZod, rawInput);
-      const file = resolveDrawingFileInput(input.file, resolveActiveFile, exec);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const file = resolveDrawingFileInput(
+        input.file,
+        resolveActiveFile,
+        exec,
+        sessionCwd,
+      );
       const args = ["query", file];
       for (const handle of input.handles ?? []) args.push("--handle", handle);
       if (input.bbox) args.push("--bbox", formatBboxFlag(input.bbox));
@@ -159,6 +181,7 @@ export function createGeometryTools(
       if (input.layout) args.push("--layout", input.layout);
       const res = await cliRunner.runJson<CliQueryResult>(args, {
         signal: exec?.signal,
+        cwd: sessionCwd,
       });
       return { ...res, source_file: file };
     },
@@ -215,14 +238,20 @@ export function createGeometryTools(
     },
     async execute(rawInput, exec) {
       const input = parseToolInput(DiffInputZod, rawInput);
+      const sessionCwd = await resolveSessionCwd?.(exec);
+      const baseFile = resolvePathWithCwd(input.baseFile, sessionCwd);
+      const revisedFile = resolvePathWithCwd(input.revisedFile, sessionCwd);
+      const renderOut = input.renderOut
+        ? resolvePathWithCwd(input.renderOut, sessionCwd)
+        : undefined;
       const settings = getSettings();
-      const args = ["diff", input.baseFile, input.revisedFile];
+      const args = ["diff", baseFile, revisedFile];
       if (input.tolerance !== undefined) {
         args.push("--tolerance", String(input.tolerance));
       }
       if (input.alignSheets) args.push("--align-sheets");
-      if (input.renderOut) {
-        args.push("--render-out", input.renderOut);
+      if (renderOut) {
+        args.push("--render-out", renderOut);
         args.push("--theme", input.theme ?? settings.defaultRenderTheme);
       } else if (input.theme) {
         args.push("--theme", input.theme);
@@ -234,6 +263,7 @@ export function createGeometryTools(
 
       const result = await cliRunner.runJson<CliDiffResult>(args, {
         signal: exec?.signal,
+        cwd: sessionCwd,
       });
       const preview = diffArtifact(
         result,

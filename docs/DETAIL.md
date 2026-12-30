@@ -19,13 +19,13 @@ Click any local `.dwg`, `.dxf`, `.ncad`, or `.dwg..octet-stream` file in the fil
 - **Audit & Sheet Index**: _"Inspect every drawing in `drawings/`, report any missing Xrefs and units first, extract title-block attributes into a sheet-index Excel file, and cross-check fire-door block counts against the schedule."_
 - **Revision Comparison**: _"Compare `part-v1.dwg` and `part-v2.dwg`, generate a red/blue diff view, hide construction layers, and export a monochrome vector PDF."_
 
-## 13 Deterministic `cad_*` Tools + `cad-drawing` Skill (Progressive Disclosure)
+## 13 Deterministic `cad_*` Tools + `cad-drawing` Skill
 
-To keep non-CAD conversations lean, only `cad_viewer` and `cad_inspect` are exposed initially; opening a drawing in the sidebar, calling either entry tool, or loading `cad-drawing` automatically unlocks the full specialist toolkit. Counts, lengths, areas, block attributes, and geometry diffs are computed deterministically by the local engine rather than visual guesswork or desktop screenshots:
+All 13 `cad_*` tools are registered upfront at session initialization for seamless compatibility across DSH Native, PTC, and external ACP agents, with relative paths resolved automatically against the session working directory. Counts, lengths, areas, block attributes, and geometry diffs are computed deterministically by the local engine rather than visual guesswork or desktop screenshots:
 
 | Tool               | Capability                                                                            |
 | ------------------ | ------------------------------------------------------------------------------------- |
-| `cad_viewer`       | Read or open/focus a drawing in DSH's right-sidebar CAD viewer and unlock all tools   |
+| `cad_viewer`       | Read or open/focus a drawing in DSH's right-sidebar CAD viewer with live state sync   |
 | `cad_inspect`      | Inspect file format, DWG/DXF version, units, layouts, bounds, and Xref/font warnings  |
 | `cad_sheets`       | Detect multi-sheet frames, title-block names, dimensions, and world bounds            |
 | `cad_layers`       | List per-layer visibility, entity count, exact total segment length, and closed area  |
