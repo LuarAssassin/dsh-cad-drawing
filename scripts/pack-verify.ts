@@ -8,7 +8,7 @@ const PKG_DIR = path.resolve(import.meta.dirname, "..");
 function main(): void {
   execFileSync("bun", ["run", "build"], { cwd: PKG_DIR, stdio: "inherit" });
 
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-miaotu-pack-"));
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-cad-pack-"));
   try {
     const packOut = execFileSync(
       "npm",

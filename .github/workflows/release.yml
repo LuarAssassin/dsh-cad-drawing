@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.repository == 'LuarAssassin/dsh-miaotu'
+    if: github.repository == 'LuarAssassin/dsh-cad-drawing'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

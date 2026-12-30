@@ -50,7 +50,7 @@ afterEach(() => {
   }
 });
 
-describe("dsh-miaotu client UI", () => {
+describe("dsh-cad-drawing client UI", () => {
   it("renders concise result card with amber warning, max 2 actions, and inline toggle", () => {
     const onPreview = vi.fn();
     const onOpenDesktop = vi.fn();
@@ -321,6 +321,6 @@ describe("dsh-miaotu client UI", () => {
     ).toBeNull();
 
     await dispose();
-    expect(PLUGIN_ID).toBe("dsh-miaotu");
+    expect(PLUGIN_ID).toBe("dsh-cad-drawing");
   });
 });

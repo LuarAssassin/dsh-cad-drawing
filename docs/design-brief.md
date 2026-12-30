@@ -1,6 +1,6 @@
-# Design Brief — `dsh-miaotu` Native DSH Client UI (`v1.1.0`)
+# Design Brief — `dsh-cad-drawing` Native DSH Client UI (`v1.1.1`)
 
-> Frozen `< 1` page UI/UX brief for the native DeepSeek Harness client surface (`dsh-miaotu`).
+> Frozen `< 1` page UI/UX brief for the native DeepSeek Harness client surface (`dsh-cad-drawing`).
 
 ## 1. Visual Tone & Adaptive Dark/Light Tokens
 

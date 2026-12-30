@@ -1,8 +1,8 @@
-# Architecture — `dsh-miaotu`
+# Architecture — `dsh-cad-drawing`
 
 ## 1. Module Boundaries
 
-`dsh-miaotu` separates pure shared contracts, Node.js host execution, and browser client UI into three strictly enforced layers (checked by `bun run structure`):
+`dsh-cad-drawing` separates pure shared contracts, Node.js host execution, and browser client UI into three strictly enforced layers (checked by `bun run structure`):
 
 - `src/shared/`: Pure runtime-agnostic TypeScript types (`cli-types.ts`, `types.ts`), JSON Schema whitelist validator (`schema-whitelist.ts`), and strict `miaotu://open` URI builder (`deep-link.ts`). Cannot import `node:*`, `src/host/`, `src/client/`, or `@deepseek-ai/*`.
 - `src/typert/`: Zod-backed RPC contract (`TYPERT`, `TYPERT_REMOTE`, `TYPERT_INVOCATIONS`, `unwrapRemoteResult`) shared between host (`src/typert.host.ts`, `src/remote.ts`) and client (`src/client/index.tsx`).
@@ -25,7 +25,7 @@
 
 ## 3. Interactive sidebar
 
-The client registers the `dsh-miaotu:preview` kind with extension priority. File tabs read the local drawing from `useTabInfo().tab.navigation.address`. The standalone guide and result cards use `sidebarRight.openTab(kind)` and share the last delivered artifact. A file tab keeps its own selection. The resource parser decodes paths once and rejects remote hosts at both the tab and RPC boundaries.
+The client registers the `dsh-cad-drawing:preview` kind with extension priority. File tabs read the local drawing from `useTabInfo().tab.navigation.address`. The standalone guide and result cards use `sidebarRight.openTab(kind)` and share the last delivered artifact. A file tab keeps its own selection. The resource parser decodes paths once and rejects remote hosts at both the tab and RPC boundaries.
 
 ### Camera and automatic detail
 
@@ -72,10 +72,10 @@ The host chooses a unique sanitized output filename inside `<dshHome>/exports/mi
 
 ## 4. Packaging, Verification & Compatibility Matrix
 
-- `scripts/build.ts` bundles host ESM outputs (`dist/index.js`, `dist/remote.js`, `dist/typert.host.js`) and wraps the browser CJS client in `window.__ModuleLoader__.load({ id: "dsh-miaotu", ... })`, failing immediately if any disallowed external `require()` appears.
+- `scripts/build.ts` bundles host ESM outputs (`dist/index.js`, `dist/remote.js`, `dist/typert.host.js`) and wraps the browser CJS client in `window.__ModuleLoader__.load({ id: "dsh-cad-drawing", ... })`, failing immediately if any disallowed external `require()` appears.
 - `scripts/pack-verify.ts` + `scripts/check-package.mjs` pack a real npm tarball, unpack it into a clean temp directory, and verify every manifest export, Cordis patch, dynamic ESM import, client whitelist, locale bundle, Skill doc, and `640×360` pure-vector preview SVG.
-- `.github/scripts/dsh_versions.py` + `scripts/verify-dsh-live.mjs` + `.github/workflows/check.yml` resolve the latest two published `@deepseek-ai/dsh` versions from npm, validate `./typert` against `dsh-typert-loader`, boot the real `web` profile host, and verify `dsh-miaotu` enters `ACTIVE` state with progressive `cad_*` tools, `cad-drawing` Skill, `plugin:cad-drawing` system prompt section, `cad:active-drawing` runtime context, and `ctx.miaotu` RPC live.
-- `.github/workflows/release.yml` runs the full verification gate on `v*` tag pushes (or manual `workflow_dispatch`), publishes `dsh-miaotu` to the public npm registry with SLSA provenance so DSH Plugin Manager enables native `registry` update checks and one-click upgrades, triggers an `npmmirror` sync, and attaches the verified `.tgz` tarball to the GitHub Release without overwriting existing release assets.
+- `.github/scripts/dsh_versions.py` + `scripts/verify-dsh-live.mjs` + `.github/workflows/check.yml` resolve the latest two published `@deepseek-ai/dsh` versions from npm, validate `./typert` against `dsh-typert-loader`, boot the real `web` profile host, and verify `dsh-cad-drawing` enters `ACTIVE` state with progressive `cad_*` tools, `cad-drawing` Skill, `plugin:cad-drawing` system prompt section, `cad:active-drawing` runtime context, and `ctx.miaotu` RPC live.
+- `.github/workflows/release.yml` runs the full verification gate on `v*` tag pushes (or manual `workflow_dispatch`), publishes `dsh-cad-drawing` to the public npm registry with SLSA provenance so DSH Plugin Manager enables native `registry` update checks and one-click upgrades, triggers an `npmmirror` sync, and attaches the verified `.tgz` tarball to the GitHub Release without overwriting existing release assets.
 
 ### Local proof with a real DWG
 
@@ -84,8 +84,8 @@ Set `MIAOTU_CLI_BIN`, `MIAOTU_TEST_DWG` and `PLAYWRIGHT_MODULE` to absolute path
 ```sh
 mkdir -p target
 npm pack --silent --pack-destination target
-node scripts/verify-dsh-live.mjs target/dsh-miaotu-1.1.0.tgz
-bun run proof:web target/dsh-miaotu-1.1.0.tgz
+node scripts/verify-dsh-live.mjs target/dsh-cad-drawing-1.1.1.tgz
+bun run proof:web target/dsh-cad-drawing-1.1.1.tgz
 ```
 
 Both commands accept a DSH package root after the tarball. The host check validates the decoded PNG against the cached file. The web proof installs the tarball in a temporary profile, copies the drawing into an isolated workspace, opens it from the file tree, and counts preview RPCs during automatic sharpening, dragging, zoom-out and Fit. It checks camera stability across theme and layer changes, layout bounds and browser errors. It checks text centering, refinement, three-state layers, measurement, all three markup tools and downloads in both themes. Each download must match the saved file. It validates ZIP integrity and workbook entries and rejects PDF image objects. With a vector-capable CLI the same run asserts `data-renderer="webgl2"`, uncompressed binary tiles and zero Typert calls for zoom, pan, theme and layers. Set `MIAOTU_PROOF_DISABLE_WEBGL2=1` to force the raster fallback with the same CLI, and repeat with the released CLI as `MIAOTU_CLI_BIN` for free-placement coverage. Screenshots and reports under `target/proof/` use `-webgl2`, `-raster-nowebgl2`, `-raster` or `-fallback` suffixes.

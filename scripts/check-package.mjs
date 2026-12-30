@@ -10,7 +10,7 @@ const root = resolve(rootArg);
 const read = (file) => readFileSync(resolve(root, file), "utf8");
 
 const pkg = JSON.parse(read("package.json"));
-assert.equal(pkg.name, "dsh-miaotu");
+assert.equal(pkg.name, "dsh-cad-drawing");
 assert.equal(pkg.main, pkg.exports["."]);
 assert.equal(pkg.icon, "./icon.svg");
 assert.equal(pkg.dsh?.bundle?.patch, "./cordis.patch.yml");
@@ -29,12 +29,12 @@ assert.equal(
 );
 
 const patchText = read(pkg.dsh.bundle.patch);
-assert.match(patchText, /id:\s*dsh-miaotu/);
-assert.match(patchText, /name:\s*['"]dsh-miaotu['"]/);
+assert.match(patchText, /id:\s*dsh-cad-drawing/);
+assert.match(patchText, /name:\s*['"]dsh-cad-drawing['"]/);
 
 const clientJs = read(pkg.exports["./client"]);
 assert.match(clientJs, /window\.__ModuleLoader__\.load\(/);
-assert.match(clientJs, /id:\s*"dsh-miaotu"/);
+assert.match(clientJs, /id:\s*"dsh-cad-drawing"/);
 const allowedExternals = new Set([
   "react",
   "@deepseek-ai/dsh-client-ui-primitives/client",
@@ -57,7 +57,7 @@ for (const entry of [".", "./remote", "./typert"]) {
     assert.equal(mod.PLUGIN_VERSION, pkg.version);
     assert.equal(mod.DEFAULT_CLI_VERSION, "1.0.5");
     assert.equal(typeof mod.apply, "function");
-    assert.equal(mod.name, "dsh-miaotu");
+    assert.equal(mod.name, "dsh-cad-drawing");
     assert.equal(
       Array.isArray(mod.inject),
       true,
@@ -70,7 +70,7 @@ for (const entry of [".", "./remote", "./typert"]) {
     );
   }
   if (entry === "./typert") {
-    assert.equal(mod.TYPERT?.package, "dsh-miaotu");
+    assert.equal(mod.TYPERT?.package, "dsh-cad-drawing");
     assert.equal(mod.TYPERT?.face, "host");
     assert.equal(Array.isArray(mod.TYPERT?.schemas), true);
     assert.equal(Array.isArray(mod.TYPERT?.invocations), true);
@@ -87,7 +87,7 @@ for (const entry of [".", "./remote", "./typert"]) {
     }
   }
   if (entry === "./remote") {
-    assert.equal(mod.TYPERT_REMOTE?.package, "dsh-miaotu");
+    assert.equal(mod.TYPERT_REMOTE?.package, "dsh-cad-drawing");
     assert.equal(Array.isArray(mod.TYPERT_REMOTE?.descriptors), true);
   }
 }
@@ -140,5 +140,5 @@ assert.ok(
 );
 
 console.log(
-  `[check-package] Verified unpacked dsh-miaotu at ${root} (previews: ${combinedBytes} bytes)`,
+  `[check-package] Verified unpacked dsh-cad-drawing at ${root} (previews: ${combinedBytes} bytes)`,
 );

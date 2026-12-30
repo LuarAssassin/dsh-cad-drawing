@@ -64,5 +64,5 @@ jobs:
           DSH_BIN="$TMP_DIR/node_modules/.bin/dsh"
           DSH_HOME="$DSH_HOME" "$DSH_BIN" plugin --profile web add "$PWD/$TARBALL"
           DSH_HOME="$DSH_HOME" "$DSH_BIN" --profile web --dump-config > "$TMP_DIR/config.txt"
-          grep -q "dsh-miaotu" "$TMP_DIR/config.txt"
+          grep -q "dsh-cad-drawing" "$TMP_DIR/config.txt"
           node scripts/verify-dsh-live.mjs "$PWD/$TARBALL" "$TMP_DIR/node_modules/@deepseek-ai/dsh"

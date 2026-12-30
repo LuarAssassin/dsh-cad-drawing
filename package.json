@@ -1,17 +1,17 @@
 {
-  "name": "dsh-miaotu",
+  "name": "dsh-cad-drawing",
   "type": "module",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": false,
   "description": "View DWG/DXF drawings inside DeepSeek Harness without AutoCAD, and let AI inspect sheets, layers, text & block BOMs, revision diffs, and export true-vector PDF/XLSX locally.",
   "license": "MIT",
   "homepage": "https://miaotu.x3yun.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/LuarAssassin/dsh-miaotu.git"
+    "url": "git+https://github.com/LuarAssassin/dsh-cad-drawing.git"
   },
   "bugs": {
-    "url": "https://github.com/LuarAssassin/dsh-miaotu/issues"
+    "url": "https://github.com/LuarAssassin/dsh-cad-drawing/issues"
   },
   "keywords": [
     "dsh",

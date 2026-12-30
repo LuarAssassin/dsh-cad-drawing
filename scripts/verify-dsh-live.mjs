@@ -75,7 +75,7 @@ async function main() {
     tarballArg,
     "Usage: node scripts/verify-dsh-live.mjs <tarball.tgz> [dsh-pkg-root]",
   );
-  const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-miaotu-live-"));
+  const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-cad-live-"));
   const env = { ...process.env, DSH_HOME: tempHome };
   process.env.DSH_HOME = tempHome;
 
@@ -87,7 +87,7 @@ async function main() {
       "profiles",
       "web",
       "node_modules",
-      "dsh-miaotu",
+      "dsh-cad-drawing",
     );
     const dshRequire = createRequire(path.join(dshRoot, "package.json"));
     const typertLoaderPath = dshRequire.resolve(
@@ -102,10 +102,10 @@ async function main() {
       pathToFileURL(path.join(installedPkgDir, "dist", "typert.host.js")).href
     );
     const validated = typertLoaderMod.validateTypertManifest(
-      "dsh-miaotu",
+      "dsh-cad-drawing",
       typertHostMod.TYPERT,
     );
-    assert.equal(validated.package, "dsh-miaotu");
+    assert.equal(validated.package, "dsh-cad-drawing");
     assert.equal(validated.face, "host");
     assert.equal(validated.invocations.length, 20);
 
@@ -120,14 +120,20 @@ async function main() {
     });
     bootedCtx = booted.ctx;
 
-    const miaotuEntry = findLoaderEntry(bootedCtx, "dsh-miaotu");
-    assert.ok(miaotuEntry, "Could not find dsh-miaotu entry in live Loader");
+    const miaotuEntry = findLoaderEntry(bootedCtx, "dsh-cad-drawing");
+    assert.ok(
+      miaotuEntry,
+      "Could not find dsh-cad-drawing entry in live Loader",
+    );
     const miaotuFiber = miaotuEntry.fiber;
-    assert.ok(miaotuFiber, "Could not find dsh-miaotu fiber on Loader entry");
+    assert.ok(
+      miaotuFiber,
+      "Could not find dsh-cad-drawing fiber on Loader entry",
+    );
     assert.equal(
       miaotuFiber.state,
       2,
-      `Expected dsh-miaotu fiber state ACTIVE (2), got ${String(miaotuFiber.state)}`,
+      `Expected dsh-cad-drawing fiber state ACTIVE (2), got ${String(miaotuFiber.state)}`,
     );
 
     const toolsSvc = bootedCtx.get("tools");
@@ -167,18 +173,18 @@ async function main() {
     const typertSvc = bootedCtx.get("typert");
     assert.ok(typertSvc, "Expected live ctx.typert service");
     const typertPackages = typertSvc.listPackages({
-      package: "dsh-miaotu",
+      package: "dsh-cad-drawing",
       face: "host",
     });
     assert.ok(
       typertPackages.length > 0,
-      "Expected dsh-miaotu host face registered in live ctx.typert",
+      "Expected dsh-cad-drawing host face registered in live ctx.typert",
     );
 
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.1.0");
+    assert.equal(state.pluginVersion, "1.1.1");
     const verifyScope = { sessionId: "live-verify-session" };
     const coldCadTools = toolsSvc
       .getAll(verifyScope)

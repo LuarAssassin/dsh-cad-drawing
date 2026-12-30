@@ -9,6 +9,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   DEFAULT_PLUGIN_SETTINGS,
+  LEGACY_PLUGIN_ID,
   PLUGIN_ID,
   readCtxService,
 } from "../shared/types.ts";
@@ -58,6 +59,7 @@ export function normalizePluginSettings(raw: unknown): PluginSettingsState {
 
 export class PluginSettingsStore {
   private readonly filePath: string;
+  private readonly legacyFilePath: string;
   private readonly scope: DshSettingsScope | null;
   private readonly ctx: DshPluginContext | undefined;
   private current: PluginSettingsState;
@@ -69,6 +71,12 @@ export class PluginSettingsStore {
   ) {
     this.ctx = ctx;
     this.filePath = path.join(dshHome, "plugins", PLUGIN_ID, "settings.json");
+    this.legacyFilePath = path.join(
+      dshHome,
+      "plugins",
+      LEGACY_PLUGIN_ID,
+      "settings.json",
+    );
     try {
       const settingsSvc = readCtxService(ctx, "settings");
       const registered = settingsSvc?.register?.(PLUGIN_ID, {
@@ -106,8 +114,13 @@ export class PluginSettingsStore {
       return this.get();
     }
     try {
-      if (fs.existsSync(this.filePath)) {
-        const text = fs.readFileSync(this.filePath, "utf8");
+      const sourcePath = fs.existsSync(this.filePath)
+        ? this.filePath
+        : fs.existsSync(this.legacyFilePath)
+          ? this.legacyFilePath
+          : null;
+      if (sourcePath) {
+        const text = fs.readFileSync(sourcePath, "utf8");
         const parsed: unknown = JSON.parse(text);
         this.current = normalizePluginSettings({
           ...this.current,

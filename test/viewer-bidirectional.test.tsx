@@ -143,7 +143,7 @@ describe("bidirectional Agent <-> Sidebar viewer loop", () => {
     const dispose = await applyClient(clientCtx);
     const ViewerToolSlot = slotsMap.get("tool.call.toolview:cad_viewer")!;
     const SidebarSlot = slotsMap.get(
-      "sidebar.right.pane.tab:dsh-miaotu#preview",
+      "sidebar.right.pane.tab:dsh-cad-drawing#preview",
     )!;
 
     const sidebarHost = mountElement(<SidebarSlot sessionId="sess-live" />);

@@ -37,10 +37,10 @@ afterEach(() => {
   }
 });
 
-describe("dsh-miaotu host plugin lifecycle, Skill provider & settings", () => {
+describe("dsh-cad-drawing host plugin lifecycle, Skill provider & settings", () => {
   it("exports valid Cordis inject array and host Typert manifest", () => {
     expect(pluginName).toBe(PLUGIN_ID);
-    expect(PLUGIN_VERSION).toBe("1.1.0");
+    expect(PLUGIN_VERSION).toBe("1.1.1");
     expect(Array.isArray(hostInject)).toBe(true);
     expect(hostInject).toEqual(["dshHomePath"]);
     expect(TYPERT.package).toBe(PLUGIN_ID);

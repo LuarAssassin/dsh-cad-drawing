@@ -1,4 +1,4 @@
-# CAD 图纸 / CAD Drawings (`dsh-miaotu`)
+# CAD 图纸 / CAD Drawings (`dsh-cad-drawing`)
 
 免 AutoCAD、免 ODA、免 Python 的 [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) CAD 工程图纸插件。在 DSH 右侧栏直接看图、算量、批注与导出矢量 PDF/Excel，同时让 AI **实时感知右侧栏打开的图纸**，并按需渐进加载 13 个 `cad_*` 确定性读图工具与 `cad-drawing` Skill；底层由本地 Rust 引擎 `miaotu-cli` 驱动，**图纸本机解析、不上传原图**，MIT 开源。
 
@@ -8,27 +8,27 @@
 
 ### 推荐：通过 npm 包名安装（支持 DSH 插件页自动检查更新与一键升级）
 
-- **DeepSeek Harness 桌面端 / Web 端**：打开 **插件 → 添加插件**，输入 `dsh-miaotu` 安装即可（国内网络自动回退 `npmmirror`）。之后每次发版，DSH 插件页会自动检测新版本并提供一键升级与失败回滚。
+- **DeepSeek Harness 桌面端 / Web 端**：打开 **插件 → 添加插件**，输入 `dsh-cad-drawing` 安装即可（国内网络自动回退 `npmmirror`）。之后每次发版，DSH 插件页会自动检测新版本并提供一键升级与失败回滚。
 - **CLI 安装**：
 
 ```bash
-dsh plugin --profile web add dsh-miaotu
+dsh plugin --profile web add dsh-cad-drawing
 ```
 
-> 此前通过 `.tgz` 下载链接或本地文件安装的旧版，卸载一次后改用 `dsh-miaotu` 包名重装，即可启用插件页自动更新检测。
+> 若此前安装过旧包名 `dsh-miaotu` 或 `.tgz` 离线包，卸载旧包后改用 `dsh-cad-drawing` 包名重装即可（已配置的本地 SHX/TTF 字库目录与主题设置会自动无损继承）。
 
 ### 一句话交给 DeepSeek Harness / 大模型自动安装
 
-> 请读 `https://miaotu.x3yun.com/DSH.md`，自动检测 DeepSeek Harness，校验 SHA-256 后安装最新秒图 CAD 插件。
+> 请读 `https://miaotu.x3yun.com/DSH.md`，自动检测 DeepSeek Harness，校验 SHA-256 后安装最新 CAD 图纸插件（`dsh-cad-drawing`）。
 
 完整安装说明与自动追踪清单托管在 `https://miaotu.x3yun.com/DSH.md` 与 `https://miaotu.x3yun.com/releases/dsh-latest.json`（国内主线直下 + GitHub Release 备援）。
 
 ### 内网 / 手动安装包（GitHub Releases）
 
-内网或手动安装环境可在 [Releases](https://github.com/LuarAssassin/dsh-miaotu/releases) 下载对应版本 `dsh-miaotu-<version>.tgz`，在桌面端 **插件 → 添加插件** 选择压缩包，或执行：
+内网或手动安装环境可在 [Releases](https://github.com/LuarAssassin/dsh-cad-drawing/releases) 下载对应版本 `dsh-cad-drawing-<version>.tgz`，在桌面端 **插件 → 添加插件** 选择压缩包，或执行：
 
 ```bash
-dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases/download/v1.1.0/dsh-miaotu-1.1.0.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-cad-drawing/releases/download/v1.1.1/dsh-cad-drawing-1.1.1.tgz
 ```
 
 安装完成后自动注册 **`cad_*` 确定性工具集（渐进式披露：默认常驻 `cad_viewer` + `cad_inspect`，打开图纸或调用后自动解锁全部 13 个工具）**、内置 **`cad-drawing` Skill**、系统提示词路由与会话级右侧栏图纸实时状态感知（`plugin:cad-drawing` + `cad:active-drawing`）、右侧栏看图器及原生设置页。首次打开图纸或调用工具时，插件会按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 校验**；缓存就绪后所有读图、比对、算量与出图全部在本机执行，不上传原图。
@@ -92,7 +92,7 @@ dsh plugin --profile web add https://github.com/LuarAssassin/dsh-miaotu/releases
 
 2026-12-28 实测（所有数据均在本地真实工程 DWG 语料上跑出，不附第三方原图）：
 
-- **插件安装体积与速度**：`dsh-miaotu-1.1.0.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-miaotu` 进入 **`active`** 状态，自动注册 `cad_*` 渐进式工具集、`cad-drawing` Skill、`systemPrompt` 路由与状态上下文及 Typert Host RPC。
+- **插件安装体积与速度**：`dsh-cad-drawing-1.1.1.tgz`（**零 `@deepseek-ai/*` 运行时/peer 依赖**），在 `@deepseek-ai/dsh@0.4.0-rc.1` 隔离 profile 中实测无冲突装入，宿主启动后 `dsh-cad-drawing` 进入 **`active`** 状态，自动注册 `cad_*` 渐进式工具集、`cad-drawing` Skill、`systemPrompt` 路由与状态上下文及 Typert Host RPC。
 - **真实图纸性能**：Apple M4 上 `78,528` 实体 / `1,129,869` 线段电气图 `inspect` **226.6 ms**（自动报出 3 个缺失 Xref、提取 303 处块参照与图签属性）；10 张机械图 `batch inspect` **176.6 ms**；机械双图 `diff` + 红蓝渲染 **174.5 ms**；Windows x64 `inspect` **135.4 ms**；导出 PDF 实测 `0` 个整页光栅位图。
 - **人机边界与限制**：
   - **原图只读**：不提供 DWG 二进制回写（避免破坏甲方原图与天正对象），交付走真矢量 PDF 与 Excel。
@@ -120,9 +120,9 @@ bun run check:pack  # npm pack 解包校验全部入口、白名单与 640x360 �
 
 ## English
 
-**`dsh-miaotu` (CAD Drawings)** is an MIT-licensed DWG/DXF CAD plugin for [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) powered locally by the Rust engine `miaotu-cli` — view drawings directly in DSH's right sidebar without AutoCAD, sync your open drawing live to the session context, and give AI 13 deterministic `cad_*` tools while keeping source drawings strictly local.
+**`dsh-cad-drawing` (CAD Drawings)** is an MIT-licensed DWG/DXF CAD plugin for [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) powered locally by the Rust engine `miaotu-cli` — view drawings directly in DSH's right sidebar without AutoCAD, sync your open drawing live to the session context, and give AI 13 deterministic `cad_*` tools while keeping source drawings strictly local.
 
-- **Install (Recommended)**: `dsh plugin --profile web add dsh-miaotu` (or enter `dsh-miaotu` in DeepSeek Harness **Plugins → Add Plugin** for built-in update checks and one-click upgrades; manual `.tgz` tarballs remain on [GitHub Releases](https://github.com/LuarAssassin/dsh-miaotu/releases)).
+- **Install (Recommended)**: `dsh plugin --profile web add dsh-cad-drawing` (or enter `dsh-cad-drawing` in DeepSeek Harness **Plugins → Add Plugin** for built-in update checks and one-click upgrades; manual `.tgz` tarballs remain on [GitHub Releases](https://github.com/LuarAssassin/dsh-cad-drawing/releases)).
 - **Interactive sidebar viewer** — Click a local `.dwg` or `.dxf` in the DSH file tree, or paste a local path into the Miaotu CAD Viewer tab. Zoom around the pointer, drag to pan, double-click to fit, switch sheets and themes, or filter layers. With a vector-capable CLI the sidebar draws the drawing natively with WebGL2 from uncompressed binary tiles, so zoom, pan, theme and layer changes need no host render; otherwise the viewport sharpens automatically after zooming or panning. Theme and layer changes preserve the camera. Fit restores the base instantly.
 - **Find and measure** — Search drawing text and step between highlighted matches across sheets. Show, dim or hide individual layers. Click to measure distance, polyline length or area and save categorized records as XLSX or CSV. The default `1.0.5` resident CLI supports WebGL2 vector tiles plus endpoint, midpoint, intersection and nearest-point snaps (older `1.0.1` binaries gracefully fall back to raster refinement and free placement).
 - **Markup and delivery** — Drag clouds and arrows or type a note and click to place it. Shift-drag pans while drawing. Esc exits the tool. Export the current view, sheets or the entire drawing as a vector PDF with the selected layers and marks. The host saves exports under `<dshHome>/exports/miaotu/` and offers a path to copy. Files up to 12 MiB also download in the browser. Export before closing the drawing to keep your work.

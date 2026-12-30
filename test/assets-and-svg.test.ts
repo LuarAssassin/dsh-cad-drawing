@@ -27,7 +27,7 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
       };
     };
 
-    expect(pkg.name).toBe("dsh-miaotu");
+    expect(pkg.name).toBe("dsh-cad-drawing");
     expect(pkg.version).toBe(PLUGIN_VERSION);
     expect(pkg.license).toBe("MIT");
     expect(pkg.main).toBe("./dist/index.js");
@@ -50,8 +50,8 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
     expect(pkg.exports["./icon"]).toBe("./icon.svg");
 
     const patch = readRel("cordis.patch.yml");
-    expect(patch).toMatch(/id:\s*dsh-miaotu/);
-    expect(patch).toMatch(/name:\s*['"]dsh-miaotu['"]/);
+    expect(patch).toMatch(/id:\s*dsh-cad-drawing/);
+    expect(patch).toMatch(/name:\s*['"]dsh-cad-drawing['"]/);
   });
 
   it("validates bilingual preview SVGs against official DeepSeek Harness rules", () => {

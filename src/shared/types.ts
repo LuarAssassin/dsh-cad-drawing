@@ -3,8 +3,9 @@ import type { VectorRpcApi } from "./vector-types.ts";
 
 export * from "./dsh-services.ts";
 
-export const PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "1.1.0";
+export const PLUGIN_ID = "dsh-cad-drawing";
+export const LEGACY_PLUGIN_ID = "dsh-miaotu";
+export const PLUGIN_VERSION = "1.1.1";
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "cad-drawing";
 export const LEGACY_SKILL_NAME = "miaotu-cad";
@@ -44,7 +45,7 @@ export const LEGACY_MIAOTU_TOOL_NAMES = [
 ] as const;
 export const PRIMARY_RELEASE_BASE_URL = "https://miaotu.x3yun.com/releases/cli";
 export const FALLBACK_RELEASE_BASE_URL =
-  "https://github.com/LuarAssassin/dsh-miaotu/releases/download";
+  "https://github.com/LuarAssassin/dsh-cad-drawing/releases/download";
 export const MIAOTU_INSTALL_URL = "https://miaotu.x3yun.com/INSTALL.md";
 export const MIAOTU_INSTALL_PROMPT = `Install Miaotu CAD desktop viewer by following ${MIAOTU_INSTALL_URL}`;
 

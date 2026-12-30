@@ -219,7 +219,7 @@ export function mountVectorRoute(
     });
   } catch (err) {
     readCtxService(ctx, "logger")?.warn?.(
-      `[dsh-miaotu] binary vector route unavailable: ${err instanceof Error ? err.message : String(err)}`,
+      `[dsh-cad-drawing] binary vector route unavailable: ${err instanceof Error ? err.message : String(err)}`,
     );
     return () => {};
   }

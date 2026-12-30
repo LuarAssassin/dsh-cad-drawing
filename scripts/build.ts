@@ -3,7 +3,7 @@ import * as path from "node:path";
 
 const PKG_DIR = path.resolve(import.meta.dirname, "..");
 const DIST_DIR = path.join(PKG_DIR, "dist");
-const PLUGIN_ID = "dsh-miaotu";
+const PLUGIN_ID = "dsh-cad-drawing";
 
 const ALLOWED_CLIENT_EXTERNALS = new Set<string>([
   "react",
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
 
   fs.writeFileSync(path.join(DIST_DIR, "client.js"), wrappedClient, "utf8");
   console.log(
-    `[dsh-miaotu] Built dist/index.js, dist/remote.js, dist/typert.host.js, dist/client.js (externals: ${[...new Set(specifiers)].join(", ") || "none"})`,
+    `[dsh-cad-drawing] Built dist/index.js, dist/remote.js, dist/typert.host.js, dist/client.js (externals: ${[...new Set(specifiers)].join(", ") || "none"})`,
   );
 }
 
