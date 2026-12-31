@@ -1,19 +1,23 @@
-import type { PreviewArtifact } from "../src/shared/types.ts";
+import type { RefineDetailSurfaceInput } from "../src/client/canvas/use-viewport-refine.ts";
 import type { DetailRequest } from "../src/shared/viewport-camera.ts";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { getLocaleBundle } from "../src/client/i18n.ts";
-import { MiaotuInteractiveCanvas } from "../src/client/interactive-canvas.tsx";
-import { MiaotuSidebarPreview } from "../src/client/sidebar-preview.tsx";
+import { MiaotuInteractiveCanvas } from "../src/client/canvas/interactive-canvas.tsx";
+import { MiaotuSidebarPreview } from "../src/client/index.tsx";
+import { getLocaleBundle } from "../src/client/shell/i18n.ts";
 import { artifact, mount } from "./helpers/canvas.tsx";
-
 import { createMockApi, createMockSnapshot } from "./helpers/client-mocks.ts";
 
-function response({ bbox: [a, b, c, d], width, height }: DetailRequest) {
+function response({
+  bbox: [a, b, c, d],
+  width,
+  height,
+}: DetailRequest): RefineDetailSurfaceInput {
   const ppw = Math.min(width / (c - a), height / (d - b)) * 0.88;
   return {
-    ...artifact,
+    imageDataUrl: artifact.assetUrl!,
+    filePath: artifact.filePath,
     width,
     height,
     viewportBounds: {
@@ -53,8 +57,8 @@ describe("interactive CAD viewport", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await advance(225);
-    expect(api.searchDrawing).toHaveBeenCalledWith(
-      expect.objectContaining({ query: "pipe" }),
+    expect(api.viewerQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "search", query: "pipe" }),
     );
     await advance(300);
     await advance(5);
@@ -71,13 +75,14 @@ describe("interactive CAD viewport", () => {
         ?.textContent,
     ).toBe("2 / 2");
   });
+
   it("refines during drags with one coalesced in-flight request and never removes the base", async () => {
     vi.useFakeTimers();
-    const pending: Array<(image: PreviewArtifact) => void> = [];
+    const pending: Array<(image: RefineDetailSurfaceInput) => void> = [];
     const plans: DetailRequest[] = [];
     const request = vi.fn(
       (plan: DetailRequest) =>
-        new Promise<PreviewArtifact>((resolve) => {
+        new Promise<RefineDetailSurfaceInput>((resolve) => {
           plans.push(plan);
           pending.push(resolve);
         }),
@@ -127,11 +132,21 @@ describe("interactive CAD viewport", () => {
 
   it("never aborts in-flight refinements and drops results after Fit", async () => {
     vi.useFakeTimers();
-    const pending: Array<(image: PreviewArtifact) => void> = [];
+    const pending: Array<(image: RefineDetailSurfaceInput) => void> = [];
     const request = vi.fn(
-      () => new Promise<PreviewArtifact>((resolve) => pending.push(resolve)),
+      () =>
+        new Promise<RefineDetailSurfaceInput>((resolve) =>
+          pending.push(resolve),
+        ),
     );
     const refining = vi.fn();
+    const baseDetail: RefineDetailSurfaceInput = {
+      imageDataUrl: artifact.assetUrl!,
+      filePath: artifact.filePath,
+      width: artifact.width!,
+      height: artifact.height!,
+      viewportBounds: artifact.viewportBounds!,
+    };
     const { wheel, button, container } = mount(
       <MiaotuInteractiveCanvas
         artifact={artifact}
@@ -150,13 +165,13 @@ describe("interactive CAD viewport", () => {
     wheel(-300);
     await advance(400);
     expect(request).toHaveBeenCalledTimes(1);
-    await act(async () => pending[0]?.({ ...artifact, width: 1024 }));
+    await act(async () => pending[0]?.({ ...baseDetail, width: 1024 }));
     expect(
       container.querySelector<HTMLImageElement>(detailSelector)?.style.width,
     ).toBe("1024px");
     expect(request).toHaveBeenCalledTimes(2);
     act(() => button("Fit").click());
-    await act(async () => pending[1]?.(artifact));
+    await act(async () => pending[1]?.(baseDetail));
     expect(container.querySelector(detailSelector)).toBeNull();
     expect(refining).toHaveBeenLastCalledWith(false);
   });
@@ -181,7 +196,12 @@ describe("interactive CAD viewport", () => {
       wheel(-5000);
       expect(zoom()).toBe(input.kind === "diff" ? "1200%" : "4800%");
       await advance(500);
-      expect(api.previewDrawing).not.toHaveBeenCalled();
+      expect(api.openDrawingSession).not.toHaveBeenCalled();
+      expect(
+        vi
+          .mocked(api.viewerQuery)
+          .mock.calls.filter(([q]) => q.kind === "rasterViewport"),
+      ).toHaveLength(0);
       wheel(5000);
       expect(zoom()).toBe("25%");
       act(() => button("Fit").click());
@@ -240,7 +260,7 @@ describe("interactive CAD viewport", () => {
       select.value = "3";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(api.previewDrawing).toHaveBeenCalledWith(
+    expect(api.openDrawingSession).toHaveBeenCalledWith(
       expect.objectContaining({ sheet: 3 }),
     );
   });
@@ -278,13 +298,12 @@ describe("interactive CAD viewport", () => {
     await click("Apply");
     expect(transform()).toBe(before);
     await advance(180);
-    expect(api.previewDrawing).toHaveBeenLastCalledWith(
+    expect(api.viewerQuery).toHaveBeenCalledWith(
       expect.objectContaining({
+        kind: "rasterViewport",
         theme: "light",
         hideLayers: ["pipes"],
         dimLayers: ["walls"],
-        includeMetadata: false,
-        viewportOnly: true,
         width: 600,
         height: 300,
         requestKey: expect.any(String),
@@ -294,7 +313,7 @@ describe("interactive CAD viewport", () => {
     await click("#0");
     expect(container.querySelector("output")?.textContent).toBe("100%");
     await advance(500);
-    expect(api.previewDrawing).toHaveBeenLastCalledWith(
+    expect(api.openDrawingSession).toHaveBeenLastCalledWith(
       expect.objectContaining({
         sheet: 0,
         theme: "light",

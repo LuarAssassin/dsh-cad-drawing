@@ -1,6 +1,6 @@
-import type { FetchLike } from "./host/binary-manager.ts";
-import type { DesktopAppManagerOptions } from "./host/desktop-app.ts";
-import type { SessionCwdResolver } from "./host/session-cwd.ts";
+import type { FetchLike } from "./host/bootstrap/binary-manager.ts";
+import type { DesktopAppManagerOptions } from "./host/bootstrap/desktop-app.ts";
+import type { SessionCwdResolver } from "./host/bridge/session-cwd.ts";
 import type {
   DshPluginContext,
   DshToolDefinition,
@@ -9,39 +9,49 @@ import type {
   PluginSettingsState,
   PluginStateSnapshot,
 } from "./shared/types.ts";
-import { BinaryManager, resolveDshHome } from "./host/binary-manager.ts";
-import { CliRunner } from "./host/cli-runner.ts";
-import { DesktopAppManager } from "./host/desktop-app.ts";
+import {
+  BinaryManager,
+  resolveDshHome,
+} from "./host/bootstrap/binary-manager.ts";
+import { DesktopAppManager } from "./host/bootstrap/desktop-app.ts";
+import { PluginSettingsStore } from "./host/bootstrap/settings.ts";
+import {
+  BinaryAssetService,
+  mountBinaryRoutes,
+} from "./host/bridge/binary-routes.ts";
 import {
   CAD_PROMPT_CONTEXT_NAME,
   CAD_PROMPT_SECTION_NAME,
   CAD_SYSTEM_PROMPT_TEXT,
   formatActiveViewerContext,
   registerCadSystemPrompt,
-} from "./host/prompt-context.ts";
-import { createMiaotuRpc } from "./host/rpc.ts";
+} from "./host/bridge/prompt-context.ts";
+import { createMiaotuRpc } from "./host/bridge/rpc.ts";
+import { CadSessionCoordinator } from "./host/bridge/session-coordinator.ts";
 import {
+  assertLocalExecutionHost,
   createSessionCwdResolver,
   expandHomePath,
   resolveDesktopTargetPath,
   resolvePathWithCwd,
-} from "./host/session-cwd.ts";
-import { PluginSettingsStore } from "./host/settings.ts";
+} from "./host/bridge/session-cwd.ts";
 import {
   createMiaotuSkillProvider,
   loadBuiltinSkillMarkdown,
   registerMiaotuSkill,
   SKILL_DESCRIPTION,
-} from "./host/skill.ts";
+} from "./host/bridge/skill.ts";
+import { CliRunner } from "./host/kernel/cli-runner.ts";
+import { CadDocumentKernel } from "./host/kernel/document-kernel.ts";
 import {
   CAD_ENTRY_TOOL_NAMES,
   CAD_SPECIALIST_TOOL_NAMES,
   CAD_TOOL_NAMES,
   createMiaotuTools,
+  enforceLosslessToolBoundary,
   registerMiaotuTools,
 } from "./host/tools/index.ts";
-import { mountVectorRoute } from "./host/vector-service.ts";
-import { ViewerStateTracker } from "./host/viewer-state.ts";
+import { DshCadWorkspaceStore } from "./host/workspace/dsh-cad-store.ts";
 import {
   DEFAULT_CLI_VERSION,
   PLUGIN_ID,
@@ -61,6 +71,8 @@ export * from "./shared/file-resource.ts";
 export * from "./shared/schema-whitelist.ts";
 export * from "./shared/types.ts";
 export {
+  assertLocalExecutionHost,
+  BinaryAssetService,
   BinaryManager,
   CAD_ENTRY_TOOL_NAMES,
   CAD_PROMPT_CONTEXT_NAME,
@@ -68,11 +80,15 @@ export {
   CAD_SPECIALIST_TOOL_NAMES,
   CAD_SYSTEM_PROMPT_TEXT,
   CAD_TOOL_NAMES,
+  CadDocumentKernel,
+  CadSessionCoordinator,
   CliRunner,
   createMiaotuSkillProvider,
   createMiaotuTools,
   createSessionCwdResolver,
   DesktopAppManager,
+  DshCadWorkspaceStore,
+  enforceLosslessToolBoundary,
   expandHomePath,
   formatActiveViewerContext,
   loadBuiltinSkillMarkdown,
@@ -88,7 +104,6 @@ export {
   TYPERT,
   TYPERT_INVOCATIONS,
   TYPERT_REMOTE,
-  ViewerStateTracker,
 };
 
 export const name = PLUGIN_ID;
@@ -114,9 +129,12 @@ export interface MiaotuPluginController {
   readonly rpc: MiaotuRpcApi;
   readonly binaryManager: BinaryManager;
   readonly cliRunner: CliRunner;
+  readonly kernel: CadDocumentKernel;
+  readonly workspaceStore: DshCadWorkspaceStore;
+  readonly coordinator: CadSessionCoordinator;
+  readonly assets: BinaryAssetService;
   readonly desktopAppManager: DesktopAppManager;
   readonly settingsStore: PluginSettingsStore;
-  readonly viewerState: ViewerStateTracker;
   readonly tools: readonly DshToolDefinition[];
   init: () => Promise<PluginStateSnapshot>;
   dispose: () => Promise<void>;
@@ -218,41 +236,43 @@ export function createMiaotuPlugin(
     env: options.env,
   });
 
-  const viewerState = new ViewerStateTracker();
+  const kernel = new CadDocumentKernel(cliRunner);
+  const workspaceStore = new DshCadWorkspaceStore({ dshHome, pluginVersion });
+  const coordinator = new CadSessionCoordinator();
   let injectedWorkingDir: DshWorkingDirectoryService | undefined;
-
-  const rpcController = createMiaotuRpc({
-    dshHome,
-    cliRunner,
-    pluginVersion,
-    settingsStore,
-    binaryManager,
-    desktopAppManager,
-    viewerState,
-  });
 
   const resolveSessionCwd = createSessionCwdResolver(
     ctx,
     () => injectedWorkingDir,
   );
 
+  const rpcController = createMiaotuRpc({
+    pluginVersion,
+    settingsStore,
+    binaryManager,
+    desktopAppManager,
+    kernel,
+    workspaceStore,
+    coordinator,
+    resolveSessionCwd,
+  });
+
   const tools = createMiaotuTools({
     ctx,
     dshHome,
-    pool: rpcController.pool,
-    viewerState,
-    cliRunner,
+    kernel,
+    workspaceStore,
+    coordinator,
+    assets: rpcController.assets,
     desktopAppManager,
     getSettings: () => settingsStore.get(),
     resolveSessionCwd,
-    onPreviewArtifact: (artifact, sessionId) => {
-      rpcController.recordPreview(artifact, sessionId);
-    },
   });
 
   const disposers: Array<() => void> = [
+    () => kernel.dispose(),
     rpcController.dispose,
-    () => viewerState.clear(),
+    () => coordinator.clear(),
   ];
 
   attachOptionalService(ctx, "workingDirectory", disposers, (targetCtx) => {
@@ -268,10 +288,10 @@ export function createMiaotuPlugin(
     registerMiaotuSkill(targetCtx),
   );
   attachOptionalService(ctx, "systemPrompt", disposers, (targetCtx) =>
-    registerCadSystemPrompt(targetCtx, viewerState),
+    registerCadSystemPrompt(targetCtx, coordinator),
   );
   attachOptionalService(ctx, "connection", disposers, (targetCtx) =>
-    mountVectorRoute(targetCtx, rpcController.vector),
+    mountBinaryRoutes(targetCtx, rpcController.assets),
   );
 
   const serviceWithTypert = Object.assign(rpcController.api, {
@@ -355,9 +375,12 @@ export function createMiaotuPlugin(
     rpc: rpcController.api,
     binaryManager,
     cliRunner,
+    kernel,
+    workspaceStore,
+    coordinator,
+    assets: rpcController.assets,
     desktopAppManager,
     settingsStore,
-    viewerState,
     tools,
     init,
     dispose,

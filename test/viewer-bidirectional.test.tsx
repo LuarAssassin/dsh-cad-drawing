@@ -15,6 +15,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { resetAutoFocusedToolViews } from "../src/client/cards/tool-view.tsx";
 import {
   apply as applyClient,
   MiaotuSidebarPreview,
@@ -23,8 +24,7 @@ import {
 import {
   clearActivePreviewArtifacts,
   emitActivePreviewArtifact,
-} from "../src/client/preview-bus.ts";
-import { resetAutoFocusedToolViews } from "../src/client/tool-view.tsx";
+} from "../src/client/shell/preview-bus.ts";
 import { mount, artifact as sampleArtifact } from "./helpers/canvas.tsx";
 import { createMockApi, createMockSnapshot } from "./helpers/client-mocks.ts";
 
@@ -69,22 +69,16 @@ afterEach(() => {
 });
 
 describe("bidirectional Agent <-> Sidebar viewer loop", () => {
-  it("isolates preview bus per sessionId and prevents fresh sessions from hijacking another session's lastPreview", async () => {
+  it("isolates preview bus and session restore per sessionId without cross-session hijacking", async () => {
     const snap = createMockSnapshot(true);
     const api = createMockApi(snap);
-    const artA: PreviewArtifact = {
-      ...sampleArtifact,
-      title: "SessionA.dwg",
-      sourceDrawing: "/tmp/session-a.dwg",
-      filePath: "/tmp/session-a.png",
-    };
-    vi.mocked(api.getLastPreview).mockResolvedValue(artA);
-    vi.mocked(api.getViewerState!).mockImplementation(async (q) =>
+    vi.mocked(api.getSessionViewer).mockImplementation(async (q) =>
       q?.sessionId === "sess-A"
         ? {
             sessionId: "sess-A",
+            bridgeRevision: 1,
             open: true,
-            filePath: "/tmp/session-a.dwg",
+            filePath: "/tmp/SessionA.dwg",
             updatedAt: new Date().toISOString(),
           }
         : null,
@@ -103,14 +97,14 @@ describe("bidirectional Agent <-> Sidebar viewer loop", () => {
     const hostA = mountElement(
       <MiaotuSidebarPreview api={api} locale="en" sessionId="sess-A" />,
     );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(hostA.querySelector("img")?.alt).toBe("SessionA.dwg");
+    await vi.waitFor(() =>
+      expect(hostA.querySelector("img")?.alt).toBe("SessionA.dwg"),
+    );
 
     const artA2: PreviewArtifact = {
-      ...artA,
+      ...sampleArtifact,
       title: "SessionA-Sheet2.dwg",
+      sourceDrawing: "/tmp/SessionA.dwg",
       activeSheet: 1,
     };
     act(() => {
@@ -122,103 +116,162 @@ describe("bidirectional Agent <-> Sidebar viewer loop", () => {
     ).not.toBeNull();
   });
 
-  it("auto-opens and focuses the session sidebar on live cad_viewer open, but ignores stale historical replay cards", async () => {
-    const api = createMockApi(createMockSnapshot(true));
-    const openTab = vi.fn();
-    const slotsMap = new Map<string, React.ComponentType<SlotViewProps>>();
-    const clientCtx: DshClientContext = {
-      locale: { getLocale: () => "zh" },
-      remote: { miaotu: api },
-      sidebarRight: { openTab },
-      slots: {
-        inject(_name, factory) {
-          return factory();
+  it("auto-opens unified dsh-resource tab on live cad_viewer card or PTC bridgeRevision, ignoring stale history cards", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi(createMockSnapshot(true));
+      const openTab = vi.fn();
+      const openResourceIn = vi.fn();
+      const slotsMap = new Map<string, React.ComponentType<SlotViewProps>>();
+      const clientCtx: DshClientContext = {
+        locale: { getLocale: () => "zh" },
+        remote: { miaotu: api },
+        sidebarRight: { openTab, openResourceIn },
+        slots: {
+          inject(_name, factory) {
+            return factory();
+          },
+          register(opts, comp) {
+            slotsMap.set(`${opts.name}:${opts.key ?? ""}`, comp);
+            return () => {};
+          },
         },
-        register(opts, comp) {
-          slotsMap.set(`${opts.name}:${opts.key ?? ""}`, comp);
-          return () => {};
-        },
-      },
-    };
-    const dispose = await applyClient(clientCtx);
-    const ViewerToolSlot = slotsMap.get("tool.call.toolview:cad_viewer")!;
-    const SidebarSlot = slotsMap.get(
-      "sidebar.right.pane.tab:dsh-cad-drawing#preview",
-    )!;
+      };
+      const dispose = await applyClient(clientCtx);
+      const ViewerToolSlot = slotsMap.get("tool.call.toolview:cad_viewer")!;
+      const SidebarSlot = slotsMap.get(
+        "sidebar.right.pane.tab:dsh-cad-drawing#preview",
+      )!;
 
-    const sidebarHost = mountElement(<SidebarSlot sessionId="sess-live" />);
-    expect(
-      sidebarHost.querySelector('[data-testid="miaotu-sidebar-empty"]'),
-    ).not.toBeNull();
+      const sidebarHost = mountElement(<SidebarSlot sessionId="sess-live" />);
+      expect(
+        sidebarHost.querySelector('[data-testid="miaotu-sidebar-empty"]'),
+      ).not.toBeNull();
 
-    const staleArtifact: PreviewArtifact = {
-      ...sampleArtifact,
-      title: "OldHistory.dwg",
-      sourceDrawing: "/tmp/old.dwg",
-      updatedAt: "2020-01-01T00:00:00.000Z",
-    };
-    mountElement(
-      <ViewerToolSlot
-        toolName="cad_viewer"
-        phase="result"
-        sessionId="sess-live"
-        block={{ callId: "old-call-1", phase: "result" }}
-        presentationMeta={{
-          tool: "cad_viewer",
-          title: "OldHistory.dwg",
-          kpiLine: "layout Model",
-          offline: true,
-          details: [],
-          autoFocusSidebar: true,
-          previewArtifact: staleArtifact,
-        }}
-      />,
-    );
-    expect(openTab).not.toHaveBeenCalled();
-
-    const freshArtifact: PreviewArtifact = {
-      ...sampleArtifact,
-      title: "LiveFocused.dwg",
-      sourceDrawing: "/tmp/live.dwg",
-      updatedAt: new Date().toISOString(),
-    };
-    vi.mocked(api.setLastPreview).mockResolvedValue(freshArtifact);
-    await act(async () => {
+      const staleArtifact: PreviewArtifact = {
+        ...sampleArtifact,
+        title: "OldHistory.dwg",
+        sourceDrawing: "/tmp/old.dwg",
+        updatedAt: "2020-01-01T00:00:00.000Z",
+      };
       mountElement(
         <ViewerToolSlot
           toolName="cad_viewer"
           phase="result"
           sessionId="sess-live"
-          block={{ callId: "live-call-1", phase: "result" }}
+          block={{ callId: "old-call-1", phase: "result" }}
           presentationMeta={{
             tool: "cad_viewer",
-            title: "LiveFocused.dwg",
-            kpiLine: "layout Model · sheet #0",
-            offline: true,
+            title: "OldHistory.dwg",
+            kpiLine: "layout Model",
             details: [],
             autoFocusSidebar: true,
-            previewArtifact: freshArtifact,
+            previewArtifact: staleArtifact,
           }}
         />,
       );
-      await Promise.resolve();
-    });
+      expect(openResourceIn).not.toHaveBeenCalled();
 
-    expect(openTab).toHaveBeenCalledTimes(1);
-    expect(openTab).toHaveBeenCalledWith(PREVIEW_SIDEBAR_TAB_KIND);
-    expect(sidebarHost.querySelector("img")?.alt).toBe("LiveFocused.dwg");
+      const freshArtifact: PreviewArtifact = {
+        ...sampleArtifact,
+        title: "LiveFocused.dwg",
+        sourceDrawing: "/tmp/live.dwg",
+        updatedAt: new Date().toISOString(),
+      };
+      await act(async () => {
+        mountElement(
+          <ViewerToolSlot
+            toolName="cad_viewer"
+            phase="result"
+            sessionId="sess-live"
+            block={{ callId: "live-call-1", phase: "result" }}
+            presentationMeta={{
+              tool: "cad_viewer",
+              title: "LiveFocused.dwg",
+              kpiLine: "layout Model · sheet #0",
+              details: [],
+              autoFocusSidebar: true,
+              previewArtifact: freshArtifact,
+            }}
+          />,
+        );
+        await Promise.resolve();
+      });
 
-    await dispose();
+      expect(openResourceIn).toHaveBeenCalledTimes(1);
+      expect(openResourceIn).toHaveBeenCalledWith(
+        "sess-live",
+        "dsh-resource://file/session/sess-live//tmp/live.dwg",
+        { kind: PREVIEW_SIDEBAR_TAB_KIND },
+      );
+      expect(sidebarHost.querySelector("img")?.alt).toBe("LiveFocused.dwg");
+
+      vi.mocked(api.getSessionViewer).mockImplementation(async (q) =>
+        q?.sessionId
+          ? null
+          : {
+              sessionId: "sess-A-high",
+              bridgeRevision: 10,
+              open: true,
+              filePath: "/tmp/sess-a-10.dwg",
+              updatedAt: new Date().toISOString(),
+              command: {
+                revision: 10,
+                filePath: "/tmp/sess-a-10.dwg",
+                requestedAt: new Date().toISOString(),
+              },
+            },
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+      expect(openResourceIn).toHaveBeenCalledWith(
+        "sess-A-high",
+        "dsh-resource://file/session/sess-A-high//tmp/sess-a-10.dwg",
+        { kind: PREVIEW_SIDEBAR_TAB_KIND },
+      );
+
+      vi.mocked(api.getSessionViewer).mockResolvedValue({
+        sessionId: "sess-ptc",
+        bridgeRevision: 1,
+        open: true,
+        filePath: "/tmp/ptc-repl.dwg",
+        updatedAt: new Date().toISOString(),
+        command: {
+          revision: 1,
+          filePath: "/tmp/ptc-repl.dwg",
+          requestedAt: new Date().toISOString(),
+        },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+      expect(openResourceIn).toHaveBeenCalledWith(
+        "sess-ptc",
+        "dsh-resource://file/session/sess-ptc//tmp/ptc-repl.dwg",
+        { kind: PREVIEW_SIDEBAR_TAB_KIND },
+      );
+
+      await dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("syncs human canvas measurements (active + recorded) and redline markups with world coordinates to Host", async () => {
+  it("syncs human canvas measurements (active + recorded) and redlines to Host and persists to .dsh-cad ledger", async () => {
     vi.useFakeTimers();
     try {
       const api = createMockApi(createMockSnapshot(false));
       const synced: SyncViewerStateInput[] = [];
-      vi.mocked(api.syncViewerState!).mockImplementation(async (payload) => {
+      vi.mocked(api.syncSessionViewer).mockImplementation(async (payload) => {
         synced.push(payload);
-        return null;
+        return {
+          ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
+          bridgeRevision: 0,
+          open: payload.open,
+          filePath: payload.filePath ?? null,
+          updatedAt: new Date().toISOString(),
+        };
       });
 
       const view = mount(
@@ -263,7 +316,7 @@ describe("bidirectional Agent <-> Sidebar viewer loop", () => {
         view.button("Add to list").click();
       });
       await act(async () => {
-        vi.advanceTimersByTime(250);
+        vi.advanceTimersByTime(350);
       });
       const recordedSync = synced.at(-1);
       expect(recordedSync?.measurements).toEqual([
@@ -275,6 +328,20 @@ describe("bidirectional Agent <-> Sidebar viewer loop", () => {
       ]);
       expect(recordedSync?.measurements?.[0]?.active).toBeUndefined();
       expect(recordedSync?.measurements?.[0]?.points).toHaveLength(2);
+      expect(api.mutateLedger).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/tmp/sample.dwg",
+          sessionId: "sess-draw",
+          author: "human",
+          measurements: [
+            expect.objectContaining({
+              category: "General",
+              kind: "distance",
+              value: 5,
+            }),
+          ],
+        }),
+      );
 
       await act(async () => {
         view.button("Markup").click();
@@ -283,7 +350,7 @@ describe("bidirectional Agent <-> Sidebar viewer loop", () => {
       view.pointer("pointermove", 150, 90);
       view.pointer("pointerup", 150, 90);
       await act(async () => {
-        vi.advanceTimersByTime(250);
+        vi.advanceTimersByTime(350);
       });
 
       const markupSync = synced.at(-1);
@@ -291,6 +358,14 @@ describe("bidirectional Agent <-> Sidebar viewer loop", () => {
       expect(markupSync?.marks).toEqual([
         expect.objectContaining({ kind: "cloud" }),
       ]);
+      expect(api.mutateLedger).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          path: "/tmp/sample.dwg",
+          sessionId: "sess-draw",
+          author: "human",
+          annotations: [expect.objectContaining({ kind: "cloud" })],
+        }),
+      );
     } finally {
       vi.useRealTimers();
     }

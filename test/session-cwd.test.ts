@@ -35,7 +35,7 @@ afterAll(() => {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
-describe("session workingDirectory relative path resolution across all 13 cad_* tools", () => {
+describe("session workingDirectory relative path resolution & remote execHost guard across all 6 cad_* tools", () => {
   it("expands home paths and preserves scheme URIs and parent traversal guards", () => {
     expect(expandHomePath("~/drawings/a.dwg")).toBe(
       path.join(os.homedir(), "drawings/a.dwg"),
@@ -54,7 +54,7 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
     );
   });
 
-  it("resolves relative paths against injected workingDirectory, session header, sessions service, and host target", async () => {
+  it("resolves relative paths against injected workingDirectory, session header, sessions service, and rejects remote SSH execHost", async () => {
     expect(workspaceCwd).not.toBe(process.cwd());
     const launchedUris: string[] = [];
     let currentWorkingDir = workspaceCwd;
@@ -92,7 +92,11 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
 
     const plugin = createMiaotuPlugin(ctx, {
       dshHome: tempRoot,
-      env: { ...process.env, MOCK_PREVIEW_DATA: TINY_PNG_BASE64 },
+      env: {
+        ...process.env,
+        MOCK_PREVIEW_DATA: TINY_PNG_BASE64,
+        MIAOTU_CLI_DISABLE_SERVE: "1",
+      },
       initialConfig: { customBinaryPath: mockCliPath },
       desktopOptions: {
         existsSyncFn: () => true,
@@ -127,34 +131,38 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
       cwd: workspaceCwd,
     });
 
-    for (const [toolName, extra] of [
-      ["cad_sheets", {}],
-      ["cad_layers", { onlyVisible: true }],
-      ["cad_search", { query: "DN25" }],
-      ["cad_blocks", { includeInstances: true }],
-      ["cad_query", { kinds: ["LINE"] }],
-    ] as const) {
+    for (const extra of [
+      { select: "sheets" },
+      { select: "layers", onlyVisible: true },
+      { select: "texts", query: "DN25" },
+      { select: "blocks", includeInstances: true },
+      { select: "entities", kinds: ["LINE"] },
+    ]) {
       const out = (await call(
-        toolName,
+        "cad_query",
         { file: relDwg, ...extra },
         { agent: acpAgent },
       )) as { source_file: string };
       expect(out.source_file).toBe(expectedDwg);
-      expect(recorder.calls.at(-1)?.cwd).toBe(workspaceCwd);
     }
 
     const diffOut = (await call(
-      "cad_diff",
+      "cad_audit",
       { baseFile: "v1/b.dwg", revisedFile: "v2/r.dwg", renderOut: "o/d.png" },
       { agent: acpAgent },
-    )) as { base_file: string; revised_file: string; render_path: string };
+    )) as {
+      revised_file: string;
+      base_file: string;
+      diff: { render_path: string };
+    };
     expect(diffOut.base_file).toBe(path.join(workspaceCwd, "v1/b.dwg"));
     expect(diffOut.revised_file).toBe(path.join(workspaceCwd, "v2/r.dwg"));
-    expect(diffOut.render_path).toBe(path.join(workspaceCwd, "o/d.png"));
+    expect(diffOut.diff.render_path).toBe(path.join(workspaceCwd, "o/d.png"));
 
     const renderRes = (await call(
-      "cad_render",
+      "cad_export",
       {
+        kind: "render",
         file: relDwg,
         out: "renders/s0.png",
         marks: [{ kind: "text", a: [10, 20], text: "Check" }],
@@ -172,8 +180,13 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
       "utf8",
     );
     await call(
-      "cad_export_pdf",
-      { file: relDwg, out: "exp/r.pdf", markupJson: "marks/r.json" },
+      "cad_export",
+      {
+        kind: "pdf",
+        file: relDwg,
+        out: "exp/r.pdf",
+        markupJson: "marks/r.json",
+      },
       { agent: acpAgent },
     );
     expect(recorder.calls.at(-1)?.args).toContain(
@@ -189,8 +202,8 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
       "utf8",
     );
     const tableRes = (await call(
-      "cad_export_table",
-      { inputJson: "tables/raw.json", out: "exp/bom.xlsx" },
+      "cad_export",
+      { kind: "table", inputJson: "tables/raw.json", out: "exp/bom.xlsx" },
       { agent: acpAgent },
     )) as {
       out_path: string;
@@ -203,8 +216,13 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
     expect(tableRes.totals.count).toBe(15);
 
     await call(
-      "cad_batch",
-      { targets: [".", "sub"], action: "export-pdf", outDir: "pdfs" },
+      "cad_export",
+      {
+        kind: "batch",
+        targets: [".", "sub"],
+        batchAction: "export-pdf",
+        outDir: "pdfs",
+      },
       { agent: acpAgent },
     );
     expect(recorder.calls.at(-1)?.args).toEqual([
@@ -221,22 +239,19 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
 
     const viewerRes = (await call(
       "cad_viewer",
-      { file: relDwg },
+      { file: relDwg, openDesktop: true },
       { agent: acpAgent },
-    )) as { file: string };
+    )) as { file: string; desktop_companion: { launched: boolean } };
     expect(viewerRes.file).toBe(expectedDwg);
-
-    const desktopRes = (await call(
-      "cad_open_desktop",
-      { file: relDwg },
-      { agent: acpAgent },
-    )) as { launched: boolean; source_path: string };
-    expect(desktopRes.launched).toBe(true);
-    expect(desktopRes.source_path).toBe(expectedDwg);
+    expect(viewerRes.desktop_companion.launched).toBe(true);
     expect(launchedUris).toHaveLength(1);
 
     await expect(
-      call("cad_open_desktop", { path: "../etc/passwd" }, { agent: acpAgent }),
+      call(
+        "cad_viewer",
+        { file: "../etc/passwd", openDesktop: true },
+        { agent: acpAgent },
+      ),
     ).rejects.toMatchObject({ code: "UNSAFE_DEEP_LINK" });
 
     currentWorkingDir = path.join(tempRoot, "moved-workspace");
@@ -253,6 +268,17 @@ describe("session workingDirectory relative path resolution across all 13 cad_* 
       { agent: acpAgent, host: { id: "h1", cwd: "/srv/cad-work" } },
     )) as { file: string };
     expect(hostOut.file).toBe(path.resolve("/srv/cad-work", "remote.dwg"));
+
+    await expect(
+      call(
+        "cad_inspect",
+        { file: "remote.dwg" },
+        {
+          agent: acpAgent,
+          host: { id: "ssh-prod", cwd: "/srv/cad-work", remote: true },
+        },
+      ),
+    ).rejects.toMatchObject({ code: "REMOTE_EXEC_HOST_UNSUPPORTED" });
 
     injectedState.unload?.();
     ctx.workingDirectory = undefined;

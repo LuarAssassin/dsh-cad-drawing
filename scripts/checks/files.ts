@@ -9,6 +9,7 @@ const IGNORED_DIRS = new Set([
   "dist",
   "target",
   ".cache",
+  "dev-data",
 ]);
 
 export function readSource(relPath: string): string {

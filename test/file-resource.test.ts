@@ -17,6 +17,7 @@ describe("local DSH resources", () => {
     ["session/id/%2Ftmp%2Ffile%2520.dwg", "/tmp/file%20.dwg", "id"],
     ["absolute/%2Ftmp%2Fa.dwg", "/tmp/a.dwg", undefined],
     ["session/id/C%3A%5CPlan.dxf", "C:/Plan.dxf", "id"],
+    ["session/id/sub%20dir/Plan%20A.dwg", "sub dir/Plan A.dwg", "id"],
     ["absolute/C:/Plan.dxf", "C:/Plan.dxf", undefined],
     ["absolute//server/share/a.ncad", "//server/share/a.ncad", undefined],
     ["session/id///nas/a.dwg", "//nas/a.dwg", "id"],

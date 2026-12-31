@@ -2,14 +2,16 @@ import type * as React from "react";
 import type { PreviewArtifact } from "../../src/shared/types.ts";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeAll, expect, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
+
 export const artifact: PreviewArtifact = {
   kind: "render",
   updatedAt: "today",
   filePath: "/tmp/sample.png",
   sourceDrawing: "/tmp/sample.dwg",
+  layout: "Model",
   title: "sample.dwg",
-  imageDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+  assetUrl: "data:image/png;base64,iVBORw0KGgo=",
   width: 800,
   height: 400,
   viewportBounds: { min_x: 0, min_y: 0, max_x: 400, max_y: 200 },
@@ -24,6 +26,7 @@ export const artifact: PreviewArtifact = {
     { name: "walls", visible: true, entityCount: 4 },
   ],
 };
+
 function wheelEvent(deltaY: number, clientX: number, clientY: number) {
   return Object.assign(
     new MouseEvent("wheel", { clientX, clientY, cancelable: true }),
@@ -31,7 +34,10 @@ function wheelEvent(deltaY: number, clientX: number, clientY: number) {
   );
 }
 
+const originalGetBoundingClientRect =
+  HTMLElement.prototype.getBoundingClientRect;
 const cleanups: Array<() => void> = [];
+
 export function mount(element: React.ReactElement) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -45,12 +51,8 @@ export function mount(element: React.ReactElement) {
     container.remove();
   };
   cleanups.push(unmount);
-  const canvas = container.querySelector<HTMLDivElement>(
-    '[data-testid="miaotu-canvas"]',
-  )!;
-  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
-    new DOMRect(10, 20, 400, 200),
-  );
+  const getCanvas = () =>
+    container.querySelector<HTMLDivElement>('[data-testid="miaotu-canvas"]')!;
   const button = (label: string) =>
     Array.from(container.querySelectorAll("button")).find(
       (item) =>
@@ -59,7 +61,7 @@ export function mount(element: React.ReactElement) {
   function wheel(deltaY: number, clientX = 210, clientY = 120) {
     const event = wheelEvent(deltaY, clientX, clientY);
     act(() => {
-      canvas.dispatchEvent(event);
+      getCanvas().dispatchEvent(event);
     });
     expect(event.defaultPrevented).toBe(true);
   }
@@ -68,14 +70,16 @@ export function mount(element: React.ReactElement) {
     clientX: number,
     clientY: number,
     mouseButton = 0,
+    shiftKey = false,
   ) {
     act(() => {
-      canvas.dispatchEvent(
+      getCanvas().dispatchEvent(
         new PointerEvent(type, {
           clientX,
           clientY,
           pointerId: 1,
           button: mouseButton,
+          shiftKey,
           bubbles: true,
         }),
       );
@@ -84,7 +88,9 @@ export function mount(element: React.ReactElement) {
   return {
     unmount,
     container,
-    canvas,
+    get canvas() {
+      return getCanvas();
+    },
     button,
     wheel,
     pointer,
@@ -96,7 +102,18 @@ beforeAll(() => {
   (
     globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    if (this.getAttribute("data-testid") === "miaotu-canvas") {
+      return new DOMRect(10, 20, 400, 200);
+    }
+    return originalGetBoundingClientRect.call(this);
+  };
 });
+
+afterAll(() => {
+  HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+});
+
 afterEach(() => {
   while (cleanups.length) cleanups.pop()?.();
   vi.useRealTimers();

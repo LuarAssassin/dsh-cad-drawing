@@ -3,6 +3,8 @@ export const VECTOR_TRIANGLE_STRIDE = 16;
 export const VECTOR_TILE_HEADER = 32;
 export const VECTOR_ROUTE_PATH = "/api/miaotu/vector";
 export const VECTOR_ROUTE_URL = "api/miaotu/vector";
+export const ASSET_ROUTE_PATH = "/api/miaotu/asset";
+export const ASSET_ROUTE_URL = "api/miaotu/asset";
 export const VECTOR_MAX_TILES_PER_REQUEST = 256;
 
 export type VectorTileRecord = [
@@ -49,6 +51,7 @@ export interface VectorSceneMeta {
   layers: VectorLayerMeta[];
   patterns: VectorPatternMeta[];
   indexMs?: number;
+  docRev?: number;
 }
 
 export interface OpenVectorInput {
@@ -70,8 +73,7 @@ export interface VectorTilesInput {
   ids: number[];
 }
 
-export interface VectorRpcApi {
-  openVector: (input: OpenVectorInput) => Promise<OpenVectorResult>;
-  readVectorTiles: (input: VectorTilesInput) => Promise<{ data: string }>;
-  closeVector: (input: { token: string }) => Promise<{ closed: boolean }>;
-}
+export type VectorTileFallbackReader = (
+  token: string,
+  ids: number[],
+) => Promise<string>;

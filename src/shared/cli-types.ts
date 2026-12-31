@@ -19,6 +19,8 @@ export interface CliBaseEnvelope {
   ok: true;
   schema_version: number;
   elapsed_ms: number;
+  id?: number | string;
+  doc_rev?: number;
 }
 
 export interface CliErrorEnvelope {
@@ -26,6 +28,7 @@ export interface CliErrorEnvelope {
   schema_version: number;
   code: string;
   message: string;
+  id?: number | string;
 }
 
 export interface CliVersionResult extends CliBaseEnvelope {
@@ -33,6 +36,7 @@ export interface CliVersionResult extends CliBaseEnvelope {
   platform: string;
   gpu_offscreen: boolean;
   serve?: boolean;
+  serve_protocol?: number;
   vector?: number;
 }
 
@@ -242,4 +246,10 @@ export interface CliBatchResult extends CliBaseEnvelope {
   failed: number;
   items: Array<Record<string, unknown>>;
   errors: CliBatchErrorItem[];
+}
+
+export interface CliServeOpenResult extends CliBaseEnvelope {
+  inspect: Omit<CliInspectResult, keyof CliBaseEnvelope>;
+  sheets: Omit<CliSheetsResult, keyof CliBaseEnvelope>;
+  layers: Omit<CliLayersResult, keyof CliBaseEnvelope>;
 }

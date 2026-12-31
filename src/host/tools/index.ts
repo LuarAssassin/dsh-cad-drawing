@@ -1,124 +1,90 @@
 import type {
   DshPluginContext,
   DshToolDefinition,
-  DshToolExecuteContext,
   PluginSettingsState,
-  PreviewArtifact,
 } from "../../shared/types.ts";
-import type { CliRunner } from "../cli-runner.ts";
-import type { DesktopAppManager } from "../desktop-app.ts";
-import type { RenderSessionPool } from "../render-session.ts";
-import type { SessionCwdResolver } from "../session-cwd.ts";
-import type { ViewerStateTracker } from "../viewer-state.ts";
-import * as os from "node:os";
-import * as path from "node:path";
-import { toLosslessJson } from "../../shared/lossless-json.ts";
+import type { DesktopAppManager } from "../bootstrap/desktop-app.ts";
+import type { SessionCwdResolver } from "../bridge/session-cwd.ts";
+import type { CliRunner } from "../kernel/cli-runner.ts";
+import type { CadToolDeps } from "./shared.ts";
 import {
   CAD_ENTRY_TOOL_NAMES,
   CAD_SPECIALIST_TOOL_NAMES,
   CAD_TOOL_NAMES,
+  DEFAULT_PLUGIN_SETTINGS,
   readCtxService,
 } from "../../shared/types.ts";
-import { createSessionCwdResolver } from "../session-cwd.ts";
-import { extractExecSessionId } from "../viewer-state.ts";
-import { createBatchOpenTools } from "./batch-open-tools.ts";
-import { createDeliverTools } from "./deliver-tools.ts";
-import { createGeometryTools } from "./geometry-tools.ts";
-import { createInspectTools } from "./inspect-tools.ts";
-import { createViewerTool } from "./viewer-tool.ts";
+import { BinaryAssetService } from "../bridge/binary-routes.ts";
+import { CadSessionCoordinator } from "../bridge/session-coordinator.ts";
+import { createSessionCwdResolver } from "../bridge/session-cwd.ts";
+import { CadDocumentKernel } from "../kernel/document-kernel.ts";
+import { DshCadWorkspaceStore } from "../workspace/dsh-cad-store.ts";
+import { createCadAnnotateTool } from "./annotate.ts";
+import { createCadAuditTool } from "./audit.ts";
+import { createCadExportTool } from "./export.ts";
+import { createCadInspectTool } from "./inspect.ts";
+import { createCadQueryTool } from "./query.ts";
+import { enforceLosslessToolBoundary } from "./shared.ts";
+import { createCadViewerTool } from "./viewer.ts";
 
-export { CAD_ENTRY_TOOL_NAMES, CAD_SPECIALIST_TOOL_NAMES, CAD_TOOL_NAMES };
+export {
+  CAD_ENTRY_TOOL_NAMES,
+  CAD_SPECIALIST_TOOL_NAMES,
+  CAD_TOOL_NAMES,
+  enforceLosslessToolBoundary,
+};
 
 export interface CreateMiaotuToolsOptions {
   ctx?: DshPluginContext;
-  dshHome?: string;
-  pool?: RenderSessionPool;
-  viewerState?: ViewerStateTracker;
-  cliRunner: CliRunner;
+  dshHome: string;
+  kernel?: CadDocumentKernel;
+  cliRunner?: CliRunner;
+  workspaceStore?: DshCadWorkspaceStore;
+  coordinator?: CadSessionCoordinator;
+  assets?: BinaryAssetService;
   desktopAppManager: DesktopAppManager;
-  getSettings: () => PluginSettingsState;
+  getSettings?: () => PluginSettingsState;
   resolveSessionCwd?: SessionCwdResolver;
-  onPreviewArtifact?: (artifact: PreviewArtifact, sessionId?: string) => void;
-}
-
-export function enforceLosslessToolBoundary(
-  tool: DshToolDefinition,
-): DshToolDefinition {
-  const { output } = tool;
-  const originalMeta = output.presentationMeta;
-  return {
-    ...tool,
-    output: {
-      ...output,
-      ...(originalMeta
-        ? {
-            presentationMeta(args, value) {
-              return toLosslessJson(originalMeta(args, value));
-            },
-          }
-        : {}),
-    },
-    async execute(args, ctx) {
-      const result = await tool.execute(args, ctx);
-      return toLosslessJson(result);
-    },
-  };
 }
 
 export function createMiaotuTools(
   options: CreateMiaotuToolsOptions,
-): DshToolDefinition[] {
-  const resolveActiveFile = (exec?: DshToolExecuteContext): string | null =>
-    options.viewerState?.resolveOpenFile(extractExecSessionId(exec)) ?? null;
-  const resolveSessionCwd =
-    options.resolveSessionCwd ?? createSessionCwdResolver(options.ctx);
-  const dshHome = options.dshHome ?? path.join(os.tmpdir(), "dsh-cad");
+): readonly DshToolDefinition[] {
+  const kernel =
+    options.kernel ??
+    (() => {
+      if (!options.cliRunner) {
+        throw new Error(
+          "createMiaotuTools requires either `kernel` or `cliRunner`.",
+        );
+      }
+      return new CadDocumentKernel(options.cliRunner);
+    })();
+  const workspaceStore =
+    options.workspaceStore ??
+    new DshCadWorkspaceStore({ dshHome: options.dshHome });
+  const coordinator = options.coordinator ?? new CadSessionCoordinator();
+  const assets = options.assets ?? new BinaryAssetService(kernel);
+  const deps: CadToolDeps = {
+    ctx: options.ctx,
+    kernel,
+    workspaceStore,
+    coordinator,
+    assets,
+    desktopAppManager: options.desktopAppManager,
+    getSettings: options.getSettings ?? (() => DEFAULT_PLUGIN_SETTINGS),
+    resolveSessionCwd:
+      options.resolveSessionCwd ?? createSessionCwdResolver(options.ctx),
+  };
 
-  const viewerTool = options.viewerState
-    ? [
-        createViewerTool({
-          cliRunner: options.cliRunner,
-          dshHome,
-          pool: options.pool,
-          viewerState: options.viewerState,
-          getSettings: options.getSettings,
-          resolveSessionCwd,
-          onPreviewArtifact: options.onPreviewArtifact,
-        }),
-      ]
-    : [];
-
-  return [
-    ...viewerTool,
-    ...createInspectTools({
-      cliRunner: options.cliRunner,
-      resolveActiveFile,
-      resolveSessionCwd,
-    }),
-    ...createGeometryTools({
-      cliRunner: options.cliRunner,
-      getSettings: options.getSettings,
-      resolveActiveFile,
-      resolveSessionCwd,
-      onPreviewArtifact: options.onPreviewArtifact,
-    }),
-    ...createDeliverTools({
-      cliRunner: options.cliRunner,
-      dshHome,
-      getSettings: options.getSettings,
-      resolveActiveFile,
-      resolveSessionCwd,
-      onPreviewArtifact: options.onPreviewArtifact,
-    }),
-    ...createBatchOpenTools({
-      ctx: options.ctx,
-      cliRunner: options.cliRunner,
-      desktopAppManager: options.desktopAppManager,
-      getSettings: options.getSettings,
-      resolveActiveFile,
-      resolveSessionCwd,
-    }),
-  ].map(enforceLosslessToolBoundary);
+  return Object.freeze([
+    createCadViewerTool(deps),
+    createCadInspectTool(deps),
+    createCadQueryTool(deps),
+    createCadAuditTool(deps),
+    createCadAnnotateTool(deps),
+    createCadExportTool(deps),
+  ]);
 }
 
 export function registerMiaotuTools(
@@ -130,14 +96,12 @@ export function registerMiaotuTools(
     return () => {};
   }
   const disposers: Array<() => void> = [];
-
   for (const tool of tools) {
-    const dispose = toolsSvc.register(tool);
-    if (typeof dispose === "function") {
-      disposers.push(dispose);
+    const off = toolsSvc.register(tool);
+    if (typeof off === "function") {
+      disposers.push(off);
     }
   }
-
   return () => {
     while (disposers.length > 0) {
       const fn = disposers.pop();

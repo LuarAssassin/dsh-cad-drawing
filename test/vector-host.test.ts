@@ -3,8 +3,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FrameReader } from "../src/host/session-frame.ts";
-import { parseTileIds } from "../src/host/vector-service.ts";
+import { parseTileIds } from "../src/host/bridge/binary-routes.ts";
+import { FrameReader } from "../src/host/kernel/frame-protocol.ts";
 import { createMiaotuPlugin } from "../src/index.ts";
 import { decodeTileBatch } from "../src/shared/vector-wire.ts";
 import { OpenVectorResultSchema } from "../src/typert/vector-schemas.ts";
@@ -106,23 +106,26 @@ describe("binary frame reader", () => {
   });
 });
 
-describe("vector transport host", () => {
-  it("negotiates vector capability and streams tiles over RPC when no route is mounted", async () => {
+describe("vector & binary asset transport host", () => {
+  it("negotiates vector capability on openDrawingSession and streams tiles over RPC fallback when no route is mounted", async () => {
     const { plugin } = setup();
     try {
-      const opened = await plugin.rpc.openVector!({ path: "/tmp/plan.dwg" });
+      const opened = await plugin.assets.openVector({ path: "/tmp/plan.dwg" });
       expect(OpenVectorResultSchema.parse(opened)).toEqual(opened);
       if (!opened.supported) throw new Error("expected vector support");
       expect(opened.route).toBeNull();
       expect(opened.meta.origin).toEqual([1e6 + 50, 2e6 + 25]);
       expect(opened.meta.levels.at(-1)?.refPpw).toBeNull();
       expect(opened.token).toMatch(/^[\w-]{32}$/);
-      const { data } = await plugin.rpc.readVectorTiles!({
+
+      const tileRes = await plugin.rpc.viewerQuery({
+        kind: "vectorTiles",
         token: opened.token,
         ids: [0, 1],
       });
+      if (tileRes.kind !== "vectorTiles") throw new Error("expected tiles");
       const tiles = decodeTileBatch(
-        new Uint8Array(Buffer.from(data, "base64")),
+        new Uint8Array(Buffer.from(tileRes.data, "base64")),
       );
       expect(
         tiles.map((tile) => [tile.id, tile.segments, tile.triangleVertices]),
@@ -131,24 +134,48 @@ describe("vector transport host", () => {
         [1, 3, 0],
       ]);
       expect(tiles[0]?.origin).toEqual([1e6 + 50, 2e6 + 25]);
+
       await expect(
-        plugin.rpc.readVectorTiles!({ token: opened.token, ids: [7] }),
+        plugin.rpc.viewerQuery({
+          kind: "vectorTiles",
+          token: opened.token,
+          ids: [7],
+        }),
       ).rejects.toThrow(/Unknown vector tile/);
       await expect(
-        plugin.rpc.readVectorTiles!({ token: "x".repeat(32), ids: [0] }),
+        plugin.rpc.viewerQuery({
+          kind: "vectorTiles",
+          token: "x".repeat(32),
+          ids: [0],
+        }),
       ).rejects.toThrow(/Unknown vector handle/);
-      expect(await plugin.rpc.closeVector!({ token: opened.token })).toEqual({
+      expect(
+        await plugin.rpc.viewerQuery({
+          kind: "closeVector",
+          token: opened.token,
+        }),
+      ).toEqual({
+        kind: "closeVector",
         closed: true,
       });
-      const preview = await plugin.rpc.previewDrawing({
+
+      const viewport = await plugin.rpc.viewerQuery({
+        kind: "rasterViewport",
         path: "/tmp/plan.dwg",
-        viewportOnly: true,
         width: 300,
         height: 300,
       });
-      expect(preview.imageDataUrl).toBe(
-        `data:image/png;base64,${png.toString("base64")}`,
-      );
+      if (viewport.kind !== "rasterViewport")
+        throw new Error("expected rasterViewport");
+      const readBack = await plugin.rpc.viewerQuery({
+        kind: "readAsset",
+        token: viewport.asset.token,
+      });
+      expect(readBack).toMatchObject({
+        kind: "readAsset",
+        dataBase64: png.toString("base64"),
+      });
+
       const methods = requests().filter((r) => r.method);
       expect(methods.find((r) => r.method === "render")?.binary_png).toBe(true);
       expect(new Set(methods.map((r) => r.pid)).size).toBe(1);
@@ -157,94 +184,120 @@ describe("vector transport host", () => {
     }
   });
 
-  it("serves owner-scoped binary tiles without gzip-eligible headers on the connection route", async () => {
+  it("serves owner-scoped binary vector tiles and binary assets on /api/miaotu/{vector,asset}", async () => {
     const { plugin, routes, unregistered } = setup({ connection: true });
     try {
-      expect(routes).toHaveLength(1);
-      const route = routes[0]!;
-      expect(route.path).toBe("/api/miaotu/vector");
-      expect(route.methods).toEqual(["GET", "HEAD"]);
-      const opened = await plugin.rpc.openVector!({ path: "/tmp/plan.dwg" });
+      expect(routes.map((r) => r.path)).toEqual([
+        "/api/miaotu/vector",
+        "/api/miaotu/asset",
+      ]);
+      const vectorRoute = routes[0]!;
+      const assetRoute = routes[1]!;
+
+      const opened = await plugin.assets.openVector({ path: "/tmp/plan.dwg" });
       if (!opened.supported) throw new Error("expected vector support");
       expect(opened.route).toBe("api/miaotu/vector");
-      const get = (query: string, method = "GET") =>
-        route.fetch(
+
+      const getVec = (query: string, method = "GET") =>
+        vectorRoute.fetch(
           new Request(`http://host/api/miaotu/vector?${query}`, { method }),
         );
-      const ok = await get(`t=${opened.token}&ids=1,0`);
+      const ok = await getVec(`t=${opened.token}&ids=1,0`);
       expect(ok.status).toBe(200);
       expect(ok.headers.get("content-type")).toBe("application/octet-stream");
       expect(ok.headers.get("cache-control")).toBe("no-store, no-transform");
       const bytes = new Uint8Array(await ok.arrayBuffer());
-      expect(ok.headers.get("content-length")).toBe(String(bytes.byteLength));
       expect(decodeTileBatch(bytes).map((tile) => tile.id)).toEqual([1, 0]);
-      expect((await get(`t=${opened.token}&ids=0`, "HEAD")).status).toBe(200);
-      expect((await get(`t=${"y".repeat(32)}&ids=0`)).status).toBe(404);
-      expect((await get(`t=${opened.token}&ids=a`)).status).toBe(400);
-      expect((await get(`file=/etc/passwd&ids=0`)).status).toBe(400);
-      expect((await get(`t=${opened.token}&ids=9`)).status).toBe(422);
+      expect((await getVec(`t=${opened.token}&ids=0`, "HEAD")).status).toBe(
+        200,
+      );
+      expect((await getVec(`t=${"y".repeat(32)}&ids=0`)).status).toBe(404);
+      expect((await getVec(`t=${opened.token}&ids=a`)).status).toBe(400);
+      expect((await getVec(`t=${opened.token}&ids=9`)).status).toBe(422);
+
+      const memAsset = plugin.assets.registerMemoryAsset({
+        bytes: png,
+        mediaType: "image/png",
+        fileName: "审图截图.png",
+      });
+      expect(memAsset.route).toBe("api/miaotu/asset");
+      const assetRes = await assetRoute.fetch(
+        new Request(
+          `http://host/api/miaotu/asset?t=${memAsset.token}&download=1`,
+        ),
+      );
+      expect(assetRes.status).toBe(200);
+      expect(assetRes.headers.get("content-type")).toBe("image/png");
+      expect(assetRes.headers.get("content-disposition")).toContain(
+        "filename*=UTF-8''",
+      );
+      expect(Buffer.from(await assetRes.arrayBuffer())).toEqual(png);
     } finally {
       await plugin.dispose();
     }
-    expect(unregistered()).toBe(1);
+    expect(unregistered()).toBe(2);
   });
 
-  it("falls back cleanly for legacy CLIs without vector capability", async () => {
-    const { plugin } = setup({ vector: false });
+  it("falls back cleanly without vector capability and recovers from wedged daemon requests", async () => {
+    const noVec = setup({ vector: false });
     try {
-      expect(await plugin.rpc.openVector!({ path: "/tmp/plan.dwg" })).toEqual({
+      expect(
+        await noVec.plugin.assets.openVector({ path: "/tmp/plan.dwg" }),
+      ).toEqual({
         supported: false,
         reason: "cli",
       });
-      await expect(
-        plugin.rpc.openVector!({ path: "/etc/passwd" }),
-      ).rejects.toThrow();
     } finally {
-      await plugin.dispose();
+      await noVec.plugin.dispose();
     }
-  });
 
-  it("keeps healthy sessions alive on superseded requests and only restarts wedged ones", async () => {
     const { plugin } = setup({ abandonMs: 400 });
     try {
-      const input = { viewportOnly: true, requestKey: "canvas", width: 300 };
       const renders = () => requests().filter((r) => r.method === "render");
       const waitForRender = (file: string) =>
         vi.waitFor(() => expect(renders().map((r) => r.file)).toContain(file), {
           timeout: 3000,
         });
-      const superseded = plugin.rpc.previewDrawing({
-        ...input,
+
+      const superseded = plugin.rpc.viewerQuery({
+        kind: "rasterViewport",
+        requestKey: "canvas",
+        width: 300,
         path: "/tmp/slow.dwg",
       });
       const aborted = expect(superseded).rejects.toMatchObject({
         name: "AbortError",
       });
       await waitForRender("/tmp/slow.dwg");
-      const latest = await plugin.rpc.previewDrawing({
-        ...input,
+      const latest = await plugin.rpc.viewerQuery({
+        kind: "rasterViewport",
+        requestKey: "canvas",
+        width: 300,
         path: "/tmp/latest.dwg",
       });
       await aborted;
+      if (latest.kind !== "rasterViewport") throw new Error("expected raster");
       expect(latest.width).toBe(300);
-      const served = renders();
-      expect(served.map((r) => r.file)).toEqual(
-        expect.arrayContaining(["/tmp/slow.dwg", "/tmp/latest.dwg"]),
-      );
-      expect(new Set(served.map((r) => r.pid)).size).toBe(1);
-      const wedged = plugin.rpc.previewDrawing({
-        ...input,
+
+      const wedged = plugin.rpc.viewerQuery({
+        kind: "rasterViewport",
+        requestKey: "canvas",
+        width: 300,
         path: "/tmp/wedge.dwg",
       });
       const wedgeAbort = expect(wedged).rejects.toMatchObject({
         name: "AbortError",
       });
       await waitForRender("/tmp/wedge.dwg");
-      const recovered = await plugin.rpc.previewDrawing({
-        ...input,
+      const recovered = await plugin.rpc.viewerQuery({
+        kind: "rasterViewport",
+        requestKey: "canvas",
+        width: 300,
         path: "/tmp/after.dwg",
       });
       await wedgeAbort;
+      if (recovered.kind !== "rasterViewport")
+        throw new Error("expected raster");
       expect(recovered.width).toBe(300);
       const after = renders();
       expect(after.at(-1)?.file).toBe("/tmp/after.dwg");

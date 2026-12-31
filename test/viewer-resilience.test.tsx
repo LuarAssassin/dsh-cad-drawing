@@ -15,6 +15,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { resetAutoFocusedToolViews } from "../src/client/cards/tool-view.tsx";
 import {
   apply as applyClient,
   MiaotuSidebarPreview,
@@ -22,8 +23,7 @@ import {
 import {
   clearActivePreviewArtifacts,
   emitActivePreviewArtifact,
-} from "../src/client/preview-bus.ts";
-import { resetAutoFocusedToolViews } from "../src/client/tool-view.tsx";
+} from "../src/client/shell/preview-bus.ts";
 import { mount, artifact as sampleArtifact } from "./helpers/canvas.tsx";
 import { createMockApi, createMockSnapshot } from "./helpers/client-mocks.ts";
 
@@ -67,15 +67,21 @@ afterEach(() => {
   resetAutoFocusedToolViews();
 });
 
-describe("viewer live markups projection, handle highlight overlay, and reconnect resilience", () => {
-  it("projects Agent markups and handle highlight onto an already-open drawing without duplication and syncs Clear back to Host", async () => {
+describe("viewer live markups projection, named highlight overlay, and reconnect resilience", () => {
+  it("projects Agent markups, named highlights, and handle highlight onto an open drawing and syncs Clear back to Host", async () => {
     vi.useFakeTimers();
     try {
       const api = createMockApi(createMockSnapshot(false));
       const synced: SyncViewerStateInput[] = [];
-      vi.mocked(api.syncViewerState!).mockImplementation(async (payload) => {
+      vi.mocked(api.syncSessionViewer).mockImplementation(async (payload) => {
         synced.push(payload);
-        return null;
+        return {
+          ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
+          bridgeRevision: 1,
+          open: payload.open,
+          filePath: payload.filePath ?? null,
+          updatedAt: new Date().toISOString(),
+        };
       });
 
       emitActivePreviewArtifact(
@@ -106,6 +112,14 @@ describe("viewer live markups projection, handle highlight overlay, and reconnec
         snapSupported: false,
         highlightHandle: "A80",
         highlightBounds: { min_x: 40, min_y: 50, max_x: 120, max_y: 90 },
+        highlights: [
+          {
+            name: "audit-hotspots",
+            color: "#ef4444",
+            handles: ["A80"],
+            bounds: { min_x: 60, min_y: 70, max_x: 110, max_y: 95 },
+          },
+        ],
         marks: [
           { kind: "cloud", a: [30, 40], b: [140, 100] },
           { kind: "text", a: [35, 105], height: 14, text: "核对导气槽" },
@@ -124,6 +138,10 @@ describe("viewer live markups projection, handle highlight overlay, and reconnec
         '[data-testid="miaotu-search-highlight"]',
       );
       expect(highlightRect?.getAttribute("data-highlight-handle")).toBe("A80");
+      const namedGroup = view.canvas.querySelector(
+        '[data-highlight-group="audit-hotspots"]',
+      );
+      expect(namedGroup).not.toBeNull();
       expect(synced.at(-1)).toMatchObject({
         open: true,
         highlightHandle: "A80",
@@ -144,8 +162,9 @@ describe("viewer live markups projection, handle highlight overlay, and reconnec
       await act(async () => {
         view.button("Export vector PDF").click();
       });
-      expect(api.exportDrawingPdf).toHaveBeenCalledWith(
+      expect(api.exportFromViewer).toHaveBeenCalledWith(
         expect.objectContaining({
+          kind: "pdf",
           marks: projected.marks,
         }),
       );
@@ -167,15 +186,22 @@ describe("viewer live markups projection, handle highlight overlay, and reconnec
     }
   });
 
-  it("restores open drawing on F5 refresh without 0ms null clobber and falls back to re-rendering from ActiveViewerState when PNG cache evicted", async () => {
+  it("restores open drawing on F5 refresh without 0ms null clobber via openDrawingSession", async () => {
     const api = createMockApi(createMockSnapshot(false));
     const synced: SyncViewerStateInput[] = [];
-    vi.mocked(api.syncViewerState!).mockImplementation(async (payload) => {
+    vi.mocked(api.syncSessionViewer).mockImplementation(async (payload) => {
       synced.push(payload);
-      return null;
+      return {
+        ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
+        bridgeRevision: 1,
+        open: payload.open,
+        filePath: payload.filePath ?? null,
+        updatedAt: new Date().toISOString(),
+      };
     });
-    vi.mocked(api.getViewerState!).mockResolvedValue({
+    vi.mocked(api.getSessionViewer).mockResolvedValue({
       sessionId: "sess-refresh",
+      bridgeRevision: 1,
       open: true,
       filePath: "/tmp/evicted-cache.dwg",
       layout: "Model",
@@ -186,36 +212,40 @@ describe("viewer live markups projection, handle highlight overlay, and reconnec
       marks: [{ kind: "cloud", a: [5100, 3400], b: [6000, 4200] }],
       updatedAt: new Date().toISOString(),
     });
-    vi.mocked(api.getLastPreview).mockResolvedValue(null);
 
     const host = mountElement(
       <MiaotuSidebarPreview api={api} locale="en" sessionId="sess-refresh" />,
     );
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await vi.waitFor(() =>
+      expect(host.querySelector("img")?.alt).toBe("evicted-cache.dwg"),
+    );
 
     expect(synced.some((s) => s.open === false)).toBe(false);
-    expect(api.previewDrawing).toHaveBeenCalledWith(
+    expect(api.openDrawingSession).toHaveBeenCalledWith(
       expect.objectContaining({
         path: "/tmp/evicted-cache.dwg",
+        sessionId: "sess-refresh",
         bbox: [5000, 3300, 6650, 4800],
         theme: "light",
         highlightHandle: "A80",
       }),
     );
-    expect(host.querySelector("img")?.alt).toBe("evicted-cache.dwg");
   });
 
-  it("preserves Host state across background-lazy tab unmount and re-pushes snapshot on connection reset until tab.signal aborts", async () => {
+  it("preserves Host state across background-hidden tab and re-pushes snapshot on connection reset until tab.signal aborts", async () => {
     vi.useFakeTimers();
     try {
       const api = createMockApi(createMockSnapshot(true));
       const synced: SyncViewerStateInput[] = [];
-      vi.mocked(api.syncViewerState!).mockImplementation(async (payload) => {
+      vi.mocked(api.syncSessionViewer).mockImplementation(async (payload) => {
         synced.push(payload);
-        return null;
+        return {
+          ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
+          bridgeRevision: 1,
+          open: payload.open,
+          filePath: payload.filePath ?? null,
+          updatedAt: new Date().toISOString(),
+        };
       });
       const resetListeners = new Set<() => void>();
       const slotsMap = new Map<string, React.ComponentType<SlotViewProps>>();

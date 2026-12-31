@@ -11,16 +11,16 @@
 ## 第一性原理协作准则
 
 1. **宿主真值优先**：绝不臆测 DSH 运行机制。涉及 `systemPrompt`、`output.render()`、PTC `scoped-repl`、右侧栏生命周期、附件块或远程桥接时，必须核对本机实装 `@deepseek-ai/dsh` 源码与真实运行时行为。
-2. **面向 Agent 注意力与人机同屏设计**：
+2. **面向 AGI / ASI Agent 赋能与人机同屏设计**：
+   - 假定接入的 DSH Agent 具备 AGI / ASI 级规划与编码能力，坚持**「赋能而非设卡」**：不设教条前置调用锁或人为阻碍，采用渐进式披露按需调用；原地改图与持久化状态统一通过工作区 `.dsh-cad/backups/` 首触只读原图备份 + `.dsh-cad/INDEX.md` 自解释索引与原子写盘兜底（工作区外散落图纸自动收进 `<dshHome>/workspaces/`）。
    - 统一暴露直觉化通用领域命名（`cad_*` 工具、`cad-drawing` Skill），`miaotu` 仅保留用于内部 RPC 通道、`miaotu-cli` 二进制与 `miaotu://open` 桌面深链。
    - 维护会话隔离的人 ↔ Agent 右侧栏双向状态同步与反 `cua` 截屏负向路由；相对路径一律按会话 `workingDirectory` 解析（严禁回退 `process.cwd()`）；`output.render()` 必须输出有界结构化工程明细与完整路径。
-   - 涉及标注、改图、绘图等变更操作时，坚持幂等标识与非破坏性事务安全。
 3. **人类 UI 奥卡姆剃刀**：高频画布动作与核心事实前置，技术诊断收纳至信息浮层或高级折叠区；遵循宿主明暗语义 Token，模态深度 `<= 1`。
 
 ## 机械工程护栏（零妥协）
 
 1. **单一总检入口**：`bun run check`（串联 `dprint check`、`bun run structure`、`bun run typecheck`、`bun run lint`、`bun run test`、`bun run knip`）。
-2. **零注释 · 行数上限 · 零逃生口**：`.ts/.tsx/.js/.mjs/.cjs/.css` 源码零注释；单文件 `<= 400` 行按职责拆分；严禁 `any`、`as unknown as`、`@ts-ignore`、`.skip/.only` 及跨层违规导入（`shared` / `typert` / `host` / `client`）。
+2. **零注释 · 行数上限 · 零逃生口**：`.ts/.tsx/.js/.mjs/.cjs/.css` 源码零注释；单文件 `<= 500` 行按职责纵向高内聚拆分；严禁 `any`、`as unknown as`、`@ts-ignore`、`.skip/.only` 及跨层违规导入（`shared` / `typert` / `host` / `client`）。
 3. **DSH 抗升级硬边界**：
    - `package.json` 严禁任何 `@deepseek-ai/*` 进入 `dependencies` 或 `peerDependencies`，宿主服务一律动态探测并优雅降级。
    - 工具 JSON Schema 严格锁定 `dsh-tools` 官方白名单关键字，细粒度校验放 `execute()` 内由 Zod 执行。
@@ -34,6 +34,6 @@
   - [项目说明（README.md）](README.md) · [中文插件详情页](docs/DETAIL.zh.md) · [英文插件详情页](docs/DETAIL.md)
   - [现行架构说明](docs/architecture.md) · [UI 设计简报](docs/design-brief.md) · [内置 Skill SOP](docs/SKILL.md)
 - **下一代架构、竞品与全能力规划（`dev-data/`）**：
-  - [架构客观评估、生态对标与 v2.0 方案](dev-data/01架构/02-架构客观评估、生态对标与下一代架构方案.md) · [v1.1.3 架构中文基线](dev-data/01架构/01-现有架构设计文档（v1.1.3中文版）.md)
+  - [架构设计总览与四大公理](dev-data/01架构/README.md) · [v1 现状与代码审计](dev-data/01架构/01-v1现状基线与代码审计.md) · [v2 总体架构设计](dev-data/01架构/02-v2总体架构设计.md) · [.dsh-cad 与 INDEX 协议](dev-data/01架构/03-工作区存储与INDEX协议.md) · [内核与双表面接口契约](dev-data/01架构/04-内核通信与双表面接口契约.md)
   - [竞品分析：优秀的 AI-CAD 产品](dev-data/00竞品分析/优秀的AI-CAD产品.md) · [竞品分析：优秀 DSH 插件与防崩实践](dev-data/00竞品分析/优秀DSH插件.md)
   - [算量能力规划（15 模块 / 365 项）](dev-data/02功能规划/03给Agent的能力/03算量能力分析/算量能力规划.md) · [宣传口径草稿](dev-data/04宣传口径/草稿.md)

@@ -2,8 +2,12 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import GithubSlugger from "github-slugger";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { CAD_TOOL_NAMES, SKILL_NAME } from "../../src/shared/types.ts";
 import { readSource, root, walk } from "./files.ts";
 import { report } from "./report.ts";
+
+export const SKILL_DOC_REL_PATH = "docs/SKILL.md";
+export const SKILL_DOC_MAX_BYTES = 8000;
 
 interface MarkdownNode {
   type: string;
@@ -150,6 +154,58 @@ function checkMarkdownFile(relPath: string): void {
   });
 }
 
+export function inspectSkillDoc(
+  content: string,
+  expectedSkillName: string = SKILL_NAME,
+  registeredTools: readonly string[] = CAD_TOOL_NAMES,
+): string[] {
+  const errors: string[] = [];
+  const frontMatch = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(content);
+  if (!frontMatch) {
+    errors.push("SKILL.md must begin with YAML frontmatter (--- ... ---).");
+  } else {
+    const front = frontMatch[1] ?? "";
+    if (!new RegExp(`^name:\\s*${expectedSkillName}\\s*$`, "m").test(front)) {
+      errors.push(
+        `SKILL.md frontmatter must declare "name: ${expectedSkillName}".`,
+      );
+    }
+    if (!/^description:\s*.{40,}/m.test(front)) {
+      errors.push(
+        "SKILL.md frontmatter description must be at least 40 characters.",
+      );
+    }
+  }
+
+  const byteLength = Buffer.byteLength(content, "utf8");
+  if (byteLength >= SKILL_DOC_MAX_BYTES) {
+    errors.push(
+      `SKILL.md is ${byteLength} bytes (limit: < ${SKILL_DOC_MAX_BYTES} bytes); move detailed domain specs to docs/references/.`,
+    );
+  }
+
+  const allowed = new Set(registeredTools);
+  const mentioned = new Set<string>();
+  for (const match of content.matchAll(/\bcad_[a-z0-9_]+\b/g)) {
+    const name = match[0];
+    mentioned.add(name);
+    if (!allowed.has(name)) {
+      errors.push(
+        `SKILL.md references unknown tool "${name}" not in CAD_TOOL_NAMES.`,
+      );
+    }
+  }
+  for (const toolName of registeredTools) {
+    if (!mentioned.has(toolName)) {
+      errors.push(
+        `SKILL.md omits registered tool "${toolName}" from CAD_TOOL_NAMES.`,
+      );
+    }
+  }
+
+  return errors;
+}
+
 export function checkDocs(): void {
   cache.clear();
   for (const topDoc of ["AGENTS.md", "README.md"]) {
@@ -171,4 +227,12 @@ export function checkDocs(): void {
       }
     },
   );
+  if (existsSync(join(root, SKILL_DOC_REL_PATH))) {
+    const skillSource = readSource(SKILL_DOC_REL_PATH);
+    for (const err of inspectSkillDoc(skillSource)) {
+      report(SKILL_DOC_REL_PATH, skillSource, 0, err);
+    }
+  } else {
+    report(SKILL_DOC_REL_PATH, "", 0, "Missing required docs/SKILL.md.");
+  }
 }

@@ -1,44 +1,50 @@
-import type { MiaotuRpcApi } from "../src/shared/types.ts";
+import type { VectorScene } from "../src/client/vector/vector-loader.ts";
 import { describe, expect, it, vi } from "vitest";
-import { base64ToBytes, TileLoader } from "../src/client/vector-loader.ts";
+import {
+  base64ToBytes,
+  TileLoader,
+} from "../src/client/vector/vector-loader.ts";
 import { sceneMeta } from "./helpers/vector-meta.ts";
 
-function scene(
+function createScene(
   route: string | null,
-  read = vi.fn(async () => ({ data: "TVRWMQAAAAA=" })),
-) {
+  viewerQuery = vi.fn(async () => ({
+    kind: "vectorTiles",
+    data: "TVRWMQAAAAA=",
+  })),
+): { scene: VectorScene; viewerQuery: typeof viewerQuery } {
   return {
     scene: {
-      api: { readVectorTiles: read } as Partial<MiaotuRpcApi> as MiaotuRpcApi,
+      api: { viewerQuery },
       token: "k".repeat(32),
       route,
       meta: sceneMeta(),
     },
-    read,
+    viewerQuery,
   };
 }
 
 describe("vector tile transport", () => {
   it("fetches uncompressed binary batches from the scoped route", async () => {
-    const { scene: s, read } = scene("api/miaotu/vector");
+    const { scene, viewerQuery } = createScene("/api/miaotu/vector");
     const fetcher = vi.fn(
       async () =>
         new Response(new Uint8Array([77, 84, 86, 49, 0, 0, 0, 0]), {
           headers: { "content-type": "application/octet-stream" },
         }),
     );
-    const loader = new TileLoader(s, fetcher);
+    const loader = new TileLoader(scene, fetcher);
     const bytes = await loader.fetch([3, 1], new AbortController().signal);
     expect([...bytes]).toEqual([77, 84, 86, 49, 0, 0, 0, 0]);
     expect(fetcher).toHaveBeenCalledWith(
-      `api/miaotu/vector?t=${"k".repeat(32)}&ids=3,1`,
+      `/api/miaotu/vector?t=${"k".repeat(32)}&ids=3,1`,
       expect.objectContaining({
         method: "GET",
         cache: "no-store",
         credentials: "same-origin",
       }),
     );
-    expect(read).not.toHaveBeenCalled();
+    expect(viewerQuery).not.toHaveBeenCalled();
     expect(loader.transport).toBe("binary");
     expect(loader.stats).toMatchObject({
       requests: 1,
@@ -47,7 +53,7 @@ describe("vector tile transport", () => {
     });
   });
 
-  it("falls back to Typert once the route is missing or unreachable", async () => {
+  it("falls back to viewerQuery vectorTiles once the route is missing or unreachable", async () => {
     for (const fetcher of [
       vi.fn(
         async () =>
@@ -60,11 +66,15 @@ describe("vector tile transport", () => {
         throw new TypeError("network down");
       }),
     ]) {
-      const { scene: s, read } = scene("api/miaotu/vector");
-      const loader = new TileLoader(s, fetcher);
+      const { scene, viewerQuery } = createScene("/api/miaotu/vector");
+      const loader = new TileLoader(scene, fetcher);
       const bytes = await loader.fetch([0], new AbortController().signal);
       expect([...bytes.subarray(0, 4)]).toEqual([77, 84, 86, 49]);
-      expect(read).toHaveBeenCalledWith({ token: "k".repeat(32), ids: [0] });
+      expect(viewerQuery).toHaveBeenCalledWith({
+        kind: "vectorTiles",
+        token: "k".repeat(32),
+        ids: [0],
+      });
       expect(loader.transport).toBe("rpc");
       await loader.fetch([1], new AbortController().signal);
       expect(fetcher).toHaveBeenCalledTimes(1);
@@ -73,9 +83,9 @@ describe("vector tile transport", () => {
   });
 
   it("surfaces tile rejections and aborts without silently switching transports", async () => {
-    const { scene: s } = scene("api/miaotu/vector");
+    const { scene } = createScene("/api/miaotu/vector");
     const rejected = new TileLoader(
-      s,
+      scene,
       vi.fn(async () => new Response(null, { status: 422 })),
     );
     await expect(
@@ -85,7 +95,7 @@ describe("vector tile transport", () => {
     const controller = new AbortController();
     controller.abort();
     const aborted = new TileLoader(
-      s,
+      scene,
       vi.fn(async () => {
         throw new DOMException("aborted", "AbortError");
       }),
@@ -95,9 +105,9 @@ describe("vector tile transport", () => {
     );
     expect(aborted.transport).toBe("binary");
     expect([...base64ToBytes("AAEC/w==")]).toEqual([0, 1, 2, 255]);
-    const { scene: none } = scene(
+    const { scene: none } = createScene(
       null,
-      vi.fn(async () => ({ data: "" })),
+      vi.fn(async () => ({ kind: "vectorTiles", data: "" })),
     );
     expect(new TileLoader(none).transport).toBe("rpc");
   });

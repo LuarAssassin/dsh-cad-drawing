@@ -74,7 +74,7 @@ for (const entry of [".", "./remote", "./typert"]) {
     assert.equal(mod.TYPERT?.face, "host");
     assert.equal(Array.isArray(mod.TYPERT?.schemas), true);
     assert.equal(Array.isArray(mod.TYPERT?.invocations), true);
-    assert.equal(mod.TYPERT.invocations.length, 20);
+    assert.equal(mod.TYPERT.invocations.length, 10);
     assert.equal(Array.isArray(mod.TYPERT?.model?.services), true);
     assert.equal(Array.isArray(mod.TYPERT?.model?.events), true);
     assert.equal(Array.isArray(mod.TYPERT?.model?.objects), true);

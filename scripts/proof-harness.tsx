@@ -6,9 +6,11 @@ import type {
 } from "../src/shared/types.ts";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { MiaotuResultCard } from "../src/client/result-card.tsx";
-import { MiaotuSettingsPage } from "../src/client/settings-page.tsx";
-import { MiaotuSidebarPreview } from "../src/client/sidebar-preview.tsx";
+import {
+  MiaotuResultCard,
+  MiaotuSettingsPage,
+  MiaotuSidebarPreview,
+} from "../src/client/index.tsx";
 import {
   DEFAULT_PLUGIN_SETTINGS,
   MIAOTU_INSTALL_PROMPT,
@@ -33,7 +35,7 @@ const DIFF_ARTIFACT: PreviewArtifact = {
   title: "Diff · 建施-02-施工图.dwg",
   filePath: "/Users/engineer/project/out/A-102-diff.png",
   sourceDrawing: "/Users/engineer/project/A-102-v2.dwg",
-  imageDataUrl: SAMPLE_DIFF_DATA_URL,
+  assetUrl: SAMPLE_DIFF_DATA_URL,
   width: 1920,
   height: 1080,
   bytes: 184320,
@@ -59,7 +61,6 @@ const INSPECT_META: ToolPresentationMeta = {
   tool: "cad_inspect",
   title: "建施-02-施工图.dwg",
   kpiLine: "128,420 entities · 34 layers · 3 sheets · mm",
-  offline: true,
   elapsedMs: 4.8,
   warning: {
     missingXrefs: ["GRID_BASE.dwg"],
@@ -76,10 +77,9 @@ const INSPECT_META: ToolPresentationMeta = {
 };
 
 const DIFF_META: ToolPresentationMeta = {
-  tool: "cad_diff",
+  tool: "cad_audit",
   title: "双版比对 V1 → V2",
   kpiLine: "+18 added · -14 removed · 2 hotspots",
-  offline: true,
   elapsedMs: 9.2,
   details: [
     { label: "Unchanged", value: "9,420" },
@@ -95,7 +95,6 @@ const PDF_META: ToolPresentationMeta = {
   tool: "cad_export_pdf",
   title: "PDF · 建施-02-审图批注.pdf",
   kpiLine: "3 pages · 209.0 KB · paper",
-  offline: true,
   elapsedMs: 18.5,
   details: [
     { label: "Output", value: PDF_ARTIFACT.filePath },
@@ -114,8 +113,8 @@ function ProofWorkspace(): React.ReactElement {
     },
     binary: {
       state: "ready",
-      binaryPath: "/Users/engineer/.dsh/cache/miaotu-cli/1.0.1/miaotu-cli",
-      version: "1.0.1",
+      binaryPath: "/Users/engineer/.dsh/cache/miaotu-cli/1.0.5/miaotu-cli",
+      version: "1.0.5",
       source: "cache",
       sha256:
         "9b74c9897bac770ffc029102a200c5de9b74c9897bac770ffc029102a200c5de",
@@ -131,7 +130,6 @@ function ProofWorkspace(): React.ReactElement {
       installUrl: MIAOTU_INSTALL_URL,
       installPrompt: MIAOTU_INSTALL_PROMPT,
     },
-    lastPreview: DIFF_ARTIFACT,
   });
 
   const [activeArtifact, setActiveArtifact] =
@@ -140,6 +138,7 @@ function ProofWorkspace(): React.ReactElement {
   const unavailable = async (): Promise<never> => {
     throw new Error("Requires a live host");
   };
+
   const api = React.useMemo<MiaotuRpcApi>(() => {
     let current = snapshot;
     const commit = (next: PluginStateSnapshot) => {
@@ -148,31 +147,49 @@ function ProofWorkspace(): React.ReactElement {
       return next;
     };
     return {
-      getState: async () => current,
-      updateSettings: async (patch) =>
-        commit({ ...current, settings: { ...current.settings, ...patch } }),
-      addFontDir: async (dir) =>
-        commit({
+      getPluginState: async () => current,
+      updatePluginSettings: async (patch) => {
+        let fontDirs = current.settings.fontDirs;
+        if (patch.fontDirs) fontDirs = patch.fontDirs;
+        if (patch.addFontDir && !fontDirs.includes(patch.addFontDir)) {
+          fontDirs = [...fontDirs, patch.addFontDir];
+        }
+        if (patch.removeFontDir) {
+          fontDirs = fontDirs.filter((item) => item !== patch.removeFontDir);
+        }
+        return commit({
           ...current,
           settings: {
             ...current.settings,
-            fontDirs: current.settings.fontDirs.includes(dir)
-              ? current.settings.fontDirs
-              : [...current.settings.fontDirs, dir],
+            ...(patch.customBinaryPath !== undefined
+              ? { customBinaryPath: patch.customBinaryPath }
+              : {}),
+            ...(patch.releaseBaseUrl !== undefined
+              ? { releaseBaseUrl: patch.releaseBaseUrl }
+              : {}),
+            ...(patch.defaultPdfColor !== undefined
+              ? { defaultPdfColor: patch.defaultPdfColor }
+              : {}),
+            ...(patch.defaultRenderTheme !== undefined
+              ? { defaultRenderTheme: patch.defaultRenderTheme }
+              : {}),
+            fontDirs,
           },
-        }),
-      removeFontDir: async (dir) =>
-        commit({
-          ...current,
-          settings: {
-            ...current.settings,
-            fontDirs: current.settings.fontDirs.filter((item) => item !== dir),
-          },
-        }),
-      checkBinary: async () => current,
-      downloadBinary: async () => current,
-      detectDesktopApp: async () => current,
-      openInDesktop: async (input) => ({
+        });
+      },
+      manageBinary: async () => current,
+      syncSessionViewer: async (input) => ({
+        bridgeRevision: 1,
+        open: input.open,
+        filePath: input.filePath ?? null,
+        updatedAt: new Date().toISOString(),
+      }),
+      getSessionViewer: async () => null,
+      openDrawingSession: unavailable,
+      viewerQuery: unavailable,
+      mutateLedger: unavailable,
+      exportFromViewer: unavailable,
+      openDesktopCompanion: async (input) => ({
         installed: false,
         launched: false,
         uri: `miaotu://open?path=${encodeURIComponent(input.path)}`,
@@ -181,20 +198,8 @@ function ProofWorkspace(): React.ReactElement {
         installPrompt: MIAOTU_INSTALL_PROMPT,
         message: `Follow ${MIAOTU_INSTALL_URL}`,
       }),
-      searchDrawing: unavailable,
-      snapDrawing: unavailable,
-      exportDrawingPdf: unavailable,
-      exportMeasurements: unavailable,
-      previewDrawing: async () => {
-        throw new Error("Use the live DSH profile to open local drawings.");
-      },
-      getLastPreview: async () => activeArtifact,
-      setLastPreview: async (artifact) => {
-        setActiveArtifact(artifact);
-        return artifact;
-      },
     };
-  }, [snapshot, activeArtifact]);
+  }, [snapshot]);
 
   return React.createElement(
     "div",

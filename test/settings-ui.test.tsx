@@ -120,7 +120,7 @@ describe("dsh-miaotu settings UI", () => {
         )!
         .click();
     });
-    expect(api.updateSettings).toHaveBeenCalledWith({
+    expect(api.updatePluginSettings).toHaveBeenCalledWith({
       defaultPdfColor: "mono",
     });
 
@@ -131,6 +131,8 @@ describe("dsh-miaotu settings UI", () => {
         )!
         .click();
     });
-    expect(api.removeFontDir).toHaveBeenCalledWith("/Library/Fonts/CAD");
+    expect(api.updatePluginSettings).toHaveBeenCalledWith({
+      removeFontDir: "/Library/Fonts/CAD",
+    });
   });
 });

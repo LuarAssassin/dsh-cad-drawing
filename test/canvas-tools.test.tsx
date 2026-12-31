@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { MiaotuSidebarPreview } from "../src/client/sidebar-preview.tsx";
+import { MiaotuSidebarPreview } from "../src/client/index.tsx";
 import { artifact, mount } from "./helpers/canvas.tsx";
 import { createMockApi, createMockSnapshot } from "./helpers/client-mocks.ts";
 
@@ -47,7 +47,7 @@ function open(serve: boolean) {
 
 describe("sidebar CAD gestures", () => {
   for (const serve of [true, false]) {
-    it(`records distance, polyline and area and exports both tables (serve=${serve})`, async () => {
+    it(`records distance, polyline and area, persists to ledger and exports both tables (serve=${serve})`, async () => {
       const { click, point, api, container, canvas } = open(serve);
       await click("Measure");
       expect(canvas.style.cursor).toBe("crosshair");
@@ -73,10 +73,11 @@ describe("sidebar CAD gestures", () => {
         container.querySelector('[data-testid="miaotu-measure-total"]')
           ?.textContent,
       ).toContain("14 mm · 6 mm²");
-      for (const format of ["xlsx", "csv"]) {
+      for (const format of ["xlsx", "csv"] as const) {
         await click(format === "xlsx" ? "Export Excel" : "Export CSV");
-        expect(api.exportMeasurements).toHaveBeenLastCalledWith(
+        expect(api.exportFromViewer).toHaveBeenLastCalledWith(
           expect.objectContaining({
+            kind: "table",
             format,
             records: [
               expect.objectContaining({ kind: "distance", value: 5 }),
@@ -94,7 +95,10 @@ describe("sidebar CAD gestures", () => {
             ?.textContent,
         ).toContain(format);
       }
-      expect(vi.mocked(api.snapDrawing).mock.calls.length).toBe(serve ? 8 : 0);
+      const snapCalls = vi
+        .mocked(api.viewerQuery)
+        .mock.calls.filter(([q]) => q.kind === "snap");
+      expect(snapCalls.length).toBe(serve ? 8 : 0);
       await click("Remove");
       expect(
         container.querySelector('[data-testid="miaotu-measure-total"]')
@@ -121,8 +125,9 @@ describe("sidebar CAD gestures", () => {
       await click("Export marked PDF");
       expect(container.querySelectorAll(".mt-drawer")).toHaveLength(1);
       await click("Export vector PDF");
-      expect(api.exportDrawingPdf).toHaveBeenCalledWith(
+      expect(api.exportFromViewer).toHaveBeenCalledWith(
         expect.objectContaining({
+          kind: "pdf",
           mode: "view",
           color: "paper",
           bbox: [100, 50, 300, 150],
@@ -143,12 +148,20 @@ describe("sidebar CAD gestures", () => {
       expect(canvas.querySelectorAll("[data-mark]")).toHaveLength(0);
     });
   }
+
   it("snaps the pointer at 12 CSS pixels, keeps middle pan and releases tools with Escape", async () => {
     vi.useFakeTimers();
     const { api, canvas, click, pointer, transform, wheel } = open(true);
-    vi.mocked(api.snapDrawing).mockResolvedValue({
-      hit: { kind: "intersection", x: 200, y: 100, distance: 0 },
-      elapsedMs: 1,
+    const baseQuery = api.viewerQuery;
+    vi.mocked(api.viewerQuery).mockImplementation(async (input) => {
+      if (input.kind === "snap") {
+        return {
+          kind: "snap",
+          hit: { kind: "intersection", x: 200, y: 100, distance: 0 },
+          elapsedMs: 1,
+        };
+      }
+      return baseQuery(input);
     });
     await click("Measure");
     wheel(-Math.log(2) * 500);
@@ -157,9 +170,16 @@ describe("sidebar CAD gestures", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(35);
     });
-    expect(api.snapDrawing).toHaveBeenCalledTimes(1);
-    expect(api.snapDrawing).toHaveBeenCalledWith(
-      expect.objectContaining({ tolerance: 6, hideLayers: ["A"] }),
+    const snapCalls = vi
+      .mocked(api.viewerQuery)
+      .mock.calls.filter(([q]) => q.kind === "snap");
+    expect(snapCalls).toHaveLength(1);
+    expect(snapCalls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        kind: "snap",
+        tolerance: 6,
+        hideLayers: ["A"],
+      }),
     );
     expect(canvas.querySelector('[data-kind="intersection"]')).toBeTruthy();
     const before = transform();
@@ -173,5 +193,39 @@ describe("sidebar CAD gestures", () => {
       );
     });
     expect(canvas.style.cursor).toBe("grab");
+  });
+
+  it("supports Shift+drag marquee entity picking and status bar selection clearing", async () => {
+    const { api, canvas, container, pointer } = open(true);
+    pointer("pointerdown", 30, 40, 0, true);
+    pointer("pointermove", 120, 100, 0, true);
+    expect(
+      canvas.querySelector('[data-testid="miaotu-select-marquee"]'),
+    ).toBeTruthy();
+    pointer("pointerup", 120, 100, 0, true);
+    await vi.waitFor(() =>
+      expect(api.viewerQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "pick",
+          path: "/tmp/sample.dwg",
+          hideLayers: ["A"],
+        }),
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(
+        canvas
+          .querySelector('[data-testid="miaotu-selected-entity"]')
+          ?.getAttribute("data-selected-handle"),
+      ).toBe("3F9A"),
+    );
+    const pill = container.querySelector<HTMLButtonElement>(
+      '[data-testid="miaotu-selected-pill"]',
+    )!;
+    expect(pill.textContent).toContain("1");
+    act(() => pill.click());
+    expect(
+      canvas.querySelector('[data-testid="miaotu-selected-entity"]'),
+    ).toBeNull();
   });
 });

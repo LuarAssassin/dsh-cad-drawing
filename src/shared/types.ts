@@ -1,13 +1,17 @@
 import type { Diagnostics } from "./cli-types.ts";
-import type { VectorRpcApi } from "./vector-types.ts";
 import type {
   ActiveViewerState,
+  DrawingSessionDescriptor,
+  ExportFromViewerInput,
+  MutateLedgerInput,
+  MutateLedgerResult,
+  OpenDrawingSessionInput,
   PdfColorMode,
-  PreviewArtifact,
-  PreviewDrawingInput,
   RenderThemeMode,
   SyncViewerStateInput,
-  ViewerActions,
+  ViewerExportResult,
+  ViewerQueryInput,
+  ViewerQueryResult,
 } from "./viewer-types.ts";
 
 export * from "./dsh-services.ts";
@@ -15,18 +19,30 @@ export * from "./viewer-types.ts";
 
 export const PLUGIN_ID = "dsh-cad-drawing";
 export const LEGACY_PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "1.1.3";
+export const PLUGIN_VERSION = "2.0.0";
+export const CURRENT_SETTINGS_SCHEMA_VERSION = 2;
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "cad-drawing";
 export const SKILL_RANK = 600;
 export const DEFAULT_CLI_VERSION = "1.0.5";
+
 export const CAD_ENTRY_TOOL_NAMES = ["cad_viewer", "cad_inspect"] as const;
 export const CAD_SPECIALIST_TOOL_NAMES = [
+  "cad_query",
+  "cad_audit",
+  "cad_annotate",
+  "cad_export",
+] as const;
+export const CAD_TOOL_NAMES = [
+  ...CAD_ENTRY_TOOL_NAMES,
+  ...CAD_SPECIALIST_TOOL_NAMES,
+] as const;
+
+export const LEGACY_CAD_TOOL_NAMES = [
   "cad_sheets",
   "cad_layers",
   "cad_search",
   "cad_blocks",
-  "cad_query",
   "cad_diff",
   "cad_render",
   "cad_export_pdf",
@@ -34,10 +50,7 @@ export const CAD_SPECIALIST_TOOL_NAMES = [
   "cad_batch",
   "cad_open_desktop",
 ] as const;
-export const CAD_TOOL_NAMES = [
-  ...CAD_ENTRY_TOOL_NAMES,
-  ...CAD_SPECIALIST_TOOL_NAMES,
-] as const;
+
 export const LEGACY_MIAOTU_TOOL_NAMES = [
   "miaotu_inspect",
   "miaotu_sheets",
@@ -52,6 +65,13 @@ export const LEGACY_MIAOTU_TOOL_NAMES = [
   "miaotu_batch",
   "miaotu_open",
 ] as const;
+
+export const ALL_SUPPORTED_TOOLVIEW_NAMES = [
+  ...CAD_TOOL_NAMES,
+  ...LEGACY_CAD_TOOL_NAMES,
+  ...LEGACY_MIAOTU_TOOL_NAMES,
+] as const;
+
 export const PRIMARY_RELEASE_BASE_URL = "https://miaotu.x3yun.com/releases/cli";
 export const FALLBACK_RELEASE_BASE_URL =
   "https://github.com/LuarAssassin/dsh-cad-drawing/releases/download";
@@ -80,6 +100,7 @@ export interface BinaryStatus {
 }
 
 export interface PluginSettingsState {
+  schemaVersion: number;
   customBinaryPath: string;
   releaseBaseUrl: string;
   fontDirs: string[];
@@ -87,7 +108,18 @@ export interface PluginSettingsState {
   defaultRenderTheme: RenderThemeMode;
 }
 
+export interface PluginSettingsPatch {
+  customBinaryPath?: string;
+  releaseBaseUrl?: string;
+  fontDirs?: string[];
+  addFontDir?: string;
+  removeFontDir?: string;
+  defaultPdfColor?: PdfColorMode;
+  defaultRenderTheme?: RenderThemeMode;
+}
+
 export const DEFAULT_PLUGIN_SETTINGS: PluginSettingsState = {
+  schemaVersion: CURRENT_SETTINGS_SCHEMA_VERSION,
   customBinaryPath: "",
   releaseBaseUrl: "",
   fontDirs: [],
@@ -108,8 +140,18 @@ export interface PluginStateSnapshot {
   settings: PluginSettingsState;
   binary: BinaryStatus;
   desktopApp: DesktopAppStatus;
-  lastPreview: PreviewArtifact | null;
-  activeViewer?: ActiveViewerState | null;
+}
+
+export interface ManageBinaryInput {
+  action: "check" | "download" | "detectDesktop";
+}
+
+export interface OpenDesktopInput {
+  path: string;
+  layout?: string;
+  sheet?: number;
+  handle?: string;
+  isRemoteClient?: boolean;
 }
 
 export interface OpenDesktopResult {
@@ -134,7 +176,8 @@ export type MiaotuErrorCode =
   | "BINARY_DOWNLOAD_FAILED"
   | "BINARY_CHECKSUM_MISMATCH"
   | "UNSAFE_DEEP_LINK"
-  | "DESKTOP_LAUNCH_FAILED";
+  | "DESKTOP_LAUNCH_FAILED"
+  | "REMOTE_EXEC_HOST_UNSUPPORTED";
 
 export class MiaotuPluginError extends Error {
   readonly code: MiaotuErrorCode;
@@ -148,36 +191,27 @@ export class MiaotuPluginError extends Error {
   }
 }
 
-export interface MiaotuRpcApi extends ViewerActions, Partial<VectorRpcApi> {
-  getState: () => Promise<PluginStateSnapshot>;
-  updateSettings: (
-    patch: Partial<PluginSettingsState>,
+export interface MiaotuRpcApi {
+  getPluginState: () => Promise<PluginStateSnapshot>;
+  updatePluginSettings: (
+    patch: PluginSettingsPatch,
   ) => Promise<PluginStateSnapshot>;
-  addFontDir: (dir: string) => Promise<PluginStateSnapshot>;
-  removeFontDir: (dir: string) => Promise<PluginStateSnapshot>;
-  checkBinary: () => Promise<PluginStateSnapshot>;
-  downloadBinary: () => Promise<PluginStateSnapshot>;
-  detectDesktopApp: () => Promise<PluginStateSnapshot>;
-  openInDesktop: (input: {
-    path: string;
-    layout?: string;
-    sheet?: number;
-    handle?: string;
-  }) => Promise<OpenDesktopResult>;
-  previewDrawing: (input: PreviewDrawingInput) => Promise<PreviewArtifact>;
-  getLastPreview: (input?: {
-    sessionId?: string;
-  }) => Promise<PreviewArtifact | null>;
-  setLastPreview: (
-    artifact: PreviewArtifact | null,
-    input?: { sessionId?: string },
-  ) => Promise<PreviewArtifact | null>;
-  getViewerState?: (input?: {
+  manageBinary: (input: ManageBinaryInput) => Promise<PluginStateSnapshot>;
+  syncSessionViewer: (
+    input: SyncViewerStateInput,
+  ) => Promise<ActiveViewerState>;
+  getSessionViewer: (input?: {
     sessionId?: string;
   }) => Promise<ActiveViewerState | null>;
-  syncViewerState?: (
-    input: SyncViewerStateInput,
-  ) => Promise<ActiveViewerState | null>;
+  openDrawingSession: (
+    input: OpenDrawingSessionInput,
+  ) => Promise<DrawingSessionDescriptor>;
+  viewerQuery: (input: ViewerQueryInput) => Promise<ViewerQueryResult>;
+  mutateLedger: (input: MutateLedgerInput) => Promise<MutateLedgerResult>;
+  exportFromViewer: (
+    input: ExportFromViewerInput,
+  ) => Promise<ViewerExportResult>;
+  openDesktopCompanion: (input: OpenDesktopInput) => Promise<OpenDesktopResult>;
 }
 
 export function hasDiagnosticsWarning(

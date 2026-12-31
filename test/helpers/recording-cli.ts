@@ -1,7 +1,7 @@
 import type { CliBaseEnvelope } from "../../src/index.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { parseCliOutput } from "../../src/host/cli-runner.ts";
+import { parseCliOutput } from "../../src/host/kernel/cli-runner.ts";
 import { CliRunner } from "../../src/index.ts";
 
 export interface RecordedCliCall {

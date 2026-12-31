@@ -1,53 +1,61 @@
 ---
 name: cad-drawing
-description: Use when the user works with CAD drawings, DWG/DXF blueprints, or the DSH sidebar CAD viewer (图纸、CAD、看图、施工图、图层、图框、算量、审图、图纸对比、导PDF/表格). Guides all 13 deterministic cad_* tools for structured CAD inspection, takeoff, diff, cropped rendering, and PDF/XLSX export. Do not use cua/screenshots for CAD drawings.
+description: Use when working with DWG/DXF/NCAD CAD drawings or the DSH right-sidebar WebGL2 CAD canvas (图纸、CAD、看图、施工图、图层、图框、算量、审图、红线批注、图纸对比、导PDF/表格). Orchestrates the 6 deterministic cad_* tools and `.dsh-cad/INDEX.md` workspace ledger. Never use cua screenshots for CAD drawings.
 ---
 
 # CAD Drawing Engineering Workflow (`cad-drawing`)
 
-All DWG/DXF parsing, quantity takeoff, geometric diffing, cropped rendering, and PDF/XLSX export run **locally on the user's machine** without uploading drawings to external services.
+All DWG/DXF parsing, entity & block queries, geometric diffing, redline annotation persistence, cropped rendering, and vector PDF / XLSX delivery run locally on the host machine via `miaotu-cli` and share one hot in-memory drawing session with the right-sidebar WebGL2 canvas.
 
-## Routing & Anti-Hallucination Rules
+## Core Principles & Routing Rules
 
-1. **Check the active sidebar viewer first — NEVER use Computer Use (`cua` / `cua_run_code`) on CAD drawings.**
-   - DSH includes a built-in right-sidebar CAD viewer. When a drawing is open there, its path, layout, active sheet, hidden/dimmed layers, highlighted entity handle, visible viewport bbox, and any **redline markups (`cloud` / `arrow` / `text` world coordinates) or canvas measurements** appear automatically live per turn in runtime context and via `cad_viewer({})`.
-   - Calling `cad_viewer({ file?, layout?, sheet?, bbox?, handle?, hideLayers?, dimLayers?, theme?, marks?, clearMarks?, appendMarks? })` automatically opens or focuses that session's right-sidebar viewer, highlights `handle` (echoing `highlighted_handle` and `highlighted_bounds`), and projects or clears live redline `marks` directly on the interactive canvas without overwriting another session's tab.
-   - Every single-drawing `cad_*` tool (`cad_viewer`, `cad_inspect`, `cad_sheets`, `cad_layers`, `cad_search`, `cad_blocks`, `cad_query`, `cad_render`, `cad_export_pdf`, `cad_open_desktop`) allows omitting `file` to target the active open sidebar drawing directly, and relative paths passed to any `cad_*` tool resolve automatically against the session working directory.
-   - Do **not** use `cad_*` tools on non-CAD source code, Office documents, or ordinary raster images.
-2. **NEVER upload drawings** to external websites or third-party converters.
-3. **NEVER estimate counts, lengths, areas, or coordinates by eyeballing a rendered PNG.** Every count, dimension, layer total, BOM quantity, and diff metric MUST come from `cad_*` structured outputs (`cad_layers`, `cad_blocks`, `cad_search`, `cad_query`, `cad_diff`).
-4. **Always run `cad_inspect` FIRST** on every new drawing before calculating quantities or issuing review comments. Report any `missing_xrefs`, `missing_font_count > 0`, `truncated: true`, or unexpected `units` before proceeding.
+1. **Bidirectional Human ↔ Agent Canvas Bridge — NEVER use `cua` / `cua_run_code` screenshots on CAD drawings.**
+   - Whenever a drawing is open in the right-sidebar CAD viewer, its path, layout, active sheet, visible viewport `bbox`, user-selected entity handles (`selected_handles`), persistent redline annotations, and measurements appear live per turn in `cad:active-drawing` runtime context and via `cad_viewer({})`.
+   - Every `cad_*` tool allows omitting `file` to target the active open viewer drawing directly; relative paths resolve against the session working directory.
+   - Do not use `cad_*` tools on non-CAD source code, Office documents, or ordinary raster images.
+2. **Deterministic Geometry Over Eyeballing**:
+   - Never guess counts, lengths, areas, or coordinates by eyeballing a rendered PNG. Obtain exact geometric facts from `cad_inspect`, `cad_query`, and `cad_audit`; use cropped PNGs (`cad_export` with `kind: "render"`) for visual layout confirmation alongside multimodal reasoning.
+3. **Empowering Progressive Composition (Native Calls & PTC `run_code`)**:
+   - Call only the tools you need in any order—no artificial prerequisites. When orchestrating multi-sheet scans, multi-layer takeoffs, or batch filtering in DSH's `run_code` REPL, compose `await tools.cad_query(...)` loops directly in code and project highlight groups onto the user's canvas via `await tools.cad_viewer({ highlights: [...] })`.
+4. **Workspace Persistence (`.dsh-cad/INDEX.md`)**:
+   - Pure inspection and queries leave zero files on disk.
+   - Persistent annotations (`cad_annotate`), audit issues (`cad_audit`), exports (`cad_export`), and first-touch `0o444` read-only original backups (`.dsh-cad/backups/`) are automatically indexed in `.dsh-cad/INDEX.md` inside the session workspace (or `<dshHome>/workspaces/<hash>/.dsh-cad/` for external/read-only folders).
 
-## Standard 4-Stage Workflow
+## The 6 `cad_*` Engineering Tools
 
-### Stage 1 — Active Viewer Check & Inspection Risk Gate
+### 1. `cad_viewer` — Read or Drive the Right-Sidebar WebGL2 Canvas
 
-- If the user refers to "the drawing I opened" (`我打开的图纸` / `这张图`), read the active CAD runtime context or call `cad_viewer({})`; to open or focus a drawing in the right sidebar for the user, call `cad_viewer({ file, layout?, sheet?, bbox?, handle? })`.
-- Call `cad_inspect({ file? })` (supports `.dwg`, `.dxf`, and `.dwg..octet-stream`).
-- Verify `units`, `layouts`, `sheet_count`, `entity_count`, and risk diagnostics:
-  - `missing_xrefs`: warn that external base drawings are missing so totals may be incomplete.
-  - `missing_font_count > 0`: remind the user they can add local SHX/TTF font folders in CAD Drawings plugin settings.
+- **Inspect human focus**: `cad_viewer({})` returns `open`, `file`, `layout`, `active_sheet`, `visible_bbox`, `selected_handles`, `selected_entities`, `highlights`, `marks`, and `measurements`.
+- **Focus, highlight, or project**: `cad_viewer({ file?, layout?, sheet?, bbox?, handle?, highlights?: [{ name, color?, handles }], hideLayers?, dimLayers?, theme?, marks?, appendMarks?, clearMarks?, persistMarks?, openDesktop? })` opens or focuses the unified `dsh-resource://file/...` CAD tab (including from inside `run_code`) and optionally launches the local desktop companion (`openDesktop: true`).
 
-### Stage 2 — Extract Structured Engineering Facts
+### 2. `cad_inspect` — Drawing Metadata, Diagnostics & Ledger Status
 
-Pick only the minimal `cad_*` tools needed:
+- `cad_inspect({ file?, layout?, includeSheets? })` returns format (`DWG`/`DXF`/`NCAD`), `dwg_version`, `sha256`, `units`, `layouts`, world `bounds`, entity/layer/sheet/text/block counts, `workspace_state` (backup & ledger counts), and `diagnostics` (`missing_xrefs`, `missing_font_count`, `truncated`). Surface any missing XREFs or missing SHX/TTF fonts clearly to the user.
 
-- **Multi-sheet catalog & title blocks**: `cad_sheets` + `cad_blocks` (`includeInstances: true` extracts structured title-block attributes such as drawing number, title, material, scale, and revision).
-- **Pipe / cable / wall quantity takeoff**: `cad_layers` (exact `total_length` and `closed_area` per layer).
-- **Door / window / equipment BOM & text annotations**: `cad_blocks` + `cad_search` (decodes Chinese SHX text and GB/T 50105 steel symbols). Broad regex scans (`query: "."` or `".{2,}"`, `regex: true`) automatically rank Chinese and engineering annotations ahead of 1–2 character border grid labels (`1`–`10`, `A`–`H`) and return `next_offset` for pagination.
-- **Spatial & entity geometry queries**: `cad_query` (filter by `handles`, `bbox`, `layers`, `kinds`, plus `nearTextRadius`).
-- **Revision comparison**: `cad_diff` (`baseFile`, `revisedFile`, optional `alignSheets: true` returning `aligned_sheets` shift vectors, `tolerance`, and `renderOut` red/blue overlay PNG + `hotspots`).
-- **Directory-scale batch work**: `cad_batch` (`inspect`, `search`, `sheets`, or `export-pdf`, with `runInBackground: true` when background jobs are available).
+### 3. `cad_query` — Unified In-Memory CAD Query (`select`)
 
-### Stage 3 — Cropped Visual Confirmation
+Query any slice of the hot drawing session via `select`:
 
-- When visual context helps (interpreting a diff hotspot or checking spatial layout around an entity handle), call `cad_render` cropped to a `sheet`, `bbox`, or `handle` (omit `out` to save automatically to the render cache).
-- Inspect the returned `out_path` PNG using `read_image`. Never substitute visual reading for structured counts or measurements.
+- `select: "sheets"` — Detect sheet title-block frames (`index`, `title`, `bounds`, `width`, `height`, `entity_count`).
+- `select: "layers"` — Exact per-layer `entity_count`, `total_length`, and `closed_area` (`onlyVisible?: true`).
+- `select: "blocks"` — Block definitions, INSERT counts, attribute tags, and `includeInstances: true` coordinates/attributes (title blocks, doors/windows, equipment BOM).
+- `select: "texts"` — Literal or `regex: true` engineering text & dimension search (`query`, `layers?`, `sheet?`, `offset?`, `limit?`), automatically ranking Chinese/engineering annotations ahead of short border grid labels.
+- `select: "entities"` — Exact geometry & spatial lookup by `handles` (e.g. `selected_handles` from `cad_viewer`), `bbox`, `layers`, `kinds` (`LINE`, `LWPOLYLINE`, `CIRCLE`, `ARC`, `INSERT`, `DIMENSION`, `HATCH`), and `nearTextRadius`.
 
-### Stage 4 — Verifiable Delivery & Handoff
+### 4. `cad_audit` — Precision Revision Diff & Persistent Audit Ledger
 
-- **Vector review PDF**: `cad_export_pdf` (`mode: "all" | "sheets" | "view"`, `color: "paper" | "mono" | "color"`, optional world-coordinate `marks: [{ "kind": "cloud", "a": [1600, 1620], "b": [2050, 1900] }, { "kind": "arrow", "a": [2400, 2200], "b": [1990, 1850] }, { "kind": "text", "a": [2420, 2220], "text": "Check", "height": 60 }]` — identical to `cad_viewer` markups; `raster_images: 0`).
-- **Schedule / BOM / takeoff spreadsheet**: `cad_export_table` (`format: "xlsx" | "csv"`, with any relational `records: [{ "category": "导线夹", "item": "Φ22 固定孔", "count": 15, "perimeter_mm": 1036.05, "area_mm2": 5686.95 }]`, multi-worksheet `sheets: [{ "name": "图纸目录", "records": [...] }]`, or canonical viewer measurement records).
-- **In-app vs. external viewer handoff**:
-  - Use `cad_viewer({ file?, sheet?, bbox?, handle?, hideLayers?, dimLayers?, marks?, clearMarks?, appendMarks? })` to display, focus, highlight an entity handle, or project live redline markups (`cloud` / `arrow` / `text`) inside DSH's built-in right-sidebar viewer.
-  - Use `cad_open_desktop({ file?, layout?, sheet?, handle? })` only when the user wants to launch the external desktop CAD app (`miaotu://open`).
+- **Dual-drawing geometric diff**: `cad_audit({ baseFile?, revisedFile?, alignSheets?: true, tolerance?, focusDiff?: true, renderOverlay?: true })` computes exact `added_segments`, `removed_segments`, `aligned_sheets` shift vectors, and changed `hotspots`. If `baseFile` is omitted and a `.dsh-cad/backups/` baseline exists, it automatically diffs against the original backup. Setting `renderOverlay: true` generates a diff PNG and attaches it directly to multimodal turns.
+- **Persistent audit findings**: Pass `issues: [{ id?, severity: "error" | "warning" | "info", kind, summary, bbox?, handles?, status? }]` or `clearIssues: true` to persist review findings to `.dsh-cad/ledgers/` and `.dsh-cad/INDEX.md`.
+
+### 5. `cad_annotate` — Persistent Non-Destructive Redline Ledger
+
+- `cad_annotate({ file?, action?: "add" | "replace" | "remove" | "clear" | "list", layer?, marks?, markupJson?, linkedHandles?, removeIds?, focusViewer? })` stores world-coordinate `cloud`, `arrow`, and `text` redlines in `.dsh-cad/ledgers/*.ledger.json`, updates `.dsh-cad/INDEX.md`, and hot-syncs them onto the WebGL2 viewer without altering original DWG/DXF bytes.
+
+### 6. `cad_export` — Cropped Render, Vector PDF, XLSX/CSV Table & Directory Batch
+
+Select deliverable `kind`:
+
+- `kind: "render"` — Crop a local PNG by `sheet`, `bbox`, or `handle` (`padRatio?`, `theme?`, `hideLayers?`, `dimLayers?`, `includeLedgerMarks?`). Stores in `.dsh-cad/renders/` (32-image / 64 MiB LRU) and attaches `{ type: "image" }` directly on multimodal routes.
+- `kind: "pdf"` — 0-bitmap vector PDF (`mode: "all" | "sheets" | "view"`, `color: "paper" | "mono" | "color"`, automatic ledger redline overlay, `raster_images: 0`), recorded in `.dsh-cad/INDEX.md`.
+- `kind: "table"` — Pure-Node `.xlsx` / `.csv` schedule, BOM, quantity takeoff, or `fromLedger: "measurements" | "annotations" | "issues" | "all"` export (`records`, multi-sheet `sheets`, or `inputJson`), recorded in `.dsh-cad/INDEX.md`.
+- `kind: "batch"` — Multi-drawing directory batch (`targets`, `batchAction: "inspect" | "search" | "sheets" | "export-pdf"`, optional `runInBackground: true`).

@@ -13,6 +13,7 @@ import {
   MiaotuSidebarPreview,
   PREVIEW_SIDEBAR_TAB_KIND,
 } from "../src/client/index.tsx";
+import { clearActivePreviewArtifacts } from "../src/client/shell/preview-bus.ts";
 import { PLUGIN_ID } from "../src/shared/types.ts";
 import { createMockApi, createMockSnapshot } from "./helpers/client-mocks.ts";
 
@@ -48,6 +49,7 @@ afterEach(() => {
   while (cleanups.length > 0) {
     cleanups.pop()?.();
   }
+  clearActivePreviewArtifacts();
 });
 
 describe("dsh-cad-drawing client UI", () => {
@@ -65,10 +67,9 @@ describe("dsh-cad-drawing client UI", () => {
       updatedAt: "2026-12-28T06:00:00Z",
     };
     const meta: ToolPresentationMeta = {
-      tool: "cad_diff",
+      tool: "cad_audit",
       title: "Diff A-101.dwg → A-102.dwg",
       kpiLine: "+18 added · -14 removed · 2 hotspots",
-      offline: true,
       elapsedMs: 9,
       warning: {
         missingXrefs: ["GRID_BASE.dwg"],
@@ -130,7 +131,7 @@ describe("dsh-cad-drawing client UI", () => {
     expect(onOpenDesktop).toHaveBeenCalledWith(meta);
   });
 
-  it("renders sidebar preview for PDF and mounts plugins.bundle.config, sidebar, and 12 tool.call.toolview slots", async () => {
+  it("mounts keepMounted unified dsh-resource sidebar tab, config slot, and all 28 current + legacy toolview slots", async () => {
     const snap = createMockSnapshot(true);
     const api = createMockApi(snap);
     const pdfArtifact: PreviewArtifact = {
@@ -164,6 +165,7 @@ describe("dsh-cad-drawing client UI", () => {
     let registeredTabKind = "";
     const address = "dsh-resource://file/session/abc//tmp/A%201.dwg";
     const openTab = vi.fn();
+    const openResourceIn = vi.fn();
     const clientCtx: DshClientContext = {
       locale: {
         register: vi.fn(),
@@ -173,16 +175,19 @@ describe("dsh-cad-drawing client UI", () => {
         $mount: vi.fn(async () => () => {}),
         miaotu: api,
       },
-      sidebarRight: { openTab },
+      sidebarRight: { openTab, openResourceIn },
       sidebarRightTabs: {
         register(tab) {
           registeredTabKind = String(tab.kind ?? "");
+          expect(tab.keepMounted).toBe(true);
+          expect(tab.multiple).toBe(false);
           expect(tab.priority).toBe("extension");
           expect(tab.patterns).toEqual([
             "*.dwg",
             "*.dxf",
             "*.ncad",
             "*.dwg..octet-stream",
+            "dsh-resource://file/[\\s\\S]+",
           ]);
           expect(tab.canOpen(address)).toBe(true);
           expect(tab.canOpen(`${address}?host=vm`)).toBe(false);
@@ -212,9 +217,13 @@ describe("dsh-cad-drawing client UI", () => {
     expect(registeredSlots.has("plugins.bundle.config")).toBe(true);
     expect(registeredSlots.has("sidebar.right.pane.tab")).toBe(true);
     expect(registeredSlots.has("tool.call.toolview")).toBe(true);
-    expect(registeredToolKeys).toHaveLength(25);
+    expect(registeredToolKeys).toHaveLength(28);
     expect(registeredToolKeys).toContain("cad_viewer");
     expect(registeredToolKeys).toContain("cad_inspect");
+    expect(registeredToolKeys).toContain("cad_query");
+    expect(registeredToolKeys).toContain("cad_audit");
+    expect(registeredToolKeys).toContain("cad_annotate");
+    expect(registeredToolKeys).toContain("cad_export");
     expect(registeredToolKeys).toContain("cad_open_desktop");
     expect(registeredToolKeys).toContain("miaotu_inspect");
     expect(registeredToolKeys).toContain("miaotu_open");
@@ -244,8 +253,15 @@ describe("dsh-cad-drawing client UI", () => {
         />,
       );
     });
-    expect(api.previewDrawing).toHaveBeenCalledWith({ path: "/tmp/A 1.dwg" });
-    expect(treeHost?.querySelector("img")?.alt).toBe("A 1.dwg");
+    expect(api.openDrawingSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/tmp/A 1.dwg",
+        sessionId: "abc",
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(treeHost?.querySelector("img")?.alt).toBe("A 1.dwg"),
+    );
     for (const name of ["search", "measure", "markup", "export"]) {
       const trigger = treeHost!.querySelector<HTMLButtonElement>(
         `[data-testid="miaotu-btn-${name}"]`,
@@ -265,50 +281,54 @@ describe("dsh-cad-drawing client UI", () => {
         );
     });
     expect(treeHost!.querySelector(".mt-drawer")).toBeNull();
-    let guide: HTMLDivElement | undefined;
-    await act(async () => {
-      guide = mountElement(<SidebarSlot />);
-    });
+
+    const guide = mountElement(<SidebarSlot sessionId="abc" />);
     expect(
-      guide?.querySelector('[data-testid="miaotu-drawing-path"]'),
+      guide.querySelector('[data-testid="miaotu-drawing-path"]'),
     ).not.toBeNull();
-    const previewArtifact: PreviewArtifact = {
-      kind: "render",
-      title: "A",
-      sourceDrawing: "/tmp/A.dwg",
-      filePath: "/tmp/A.png",
-      viewportBounds: { min_x: 0, min_y: 0, max_x: 10, max_y: 5 },
-      updatedAt: "today",
-    };
-    const hydrated = {
-      ...previewArtifact,
-      imageDataUrl: "data:image/png;base64,iVBORw0KGgo=",
-    };
-    vi.mocked(api.setLastPreview).mockResolvedValueOnce(hydrated);
-    const resultHost = mountElement(
+
+    const legacyResultHost = mountElement(
       <ToolSlot
         phase="result"
-        presentationMeta={{
-          tool: "cad_render",
-          title: "Rendered",
-          offline: true,
-          kpiLine: "10×5",
-          details: [],
-          previewArtifact,
+        sessionId="abc"
+        block={{
+          phase: "result",
+          meta: {
+            tool: "cad_render",
+            title: "Rendered",
+            offline: true,
+            kpiLine: "10×5",
+            details: [],
+            previewArtifact: {
+              kind: "render",
+              title: "A.dwg",
+              sourceDrawing: "/tmp/A.dwg",
+              filePath: "/tmp/A.png",
+              imageDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+              viewportBounds: { min_x: 0, min_y: 0, max_x: 10, max_y: 5 },
+              updatedAt: "2020-01-01T00:00:00Z",
+            },
+          },
         }}
       />,
     );
     await act(async () => {
-      resultHost
+      legacyResultHost
         .querySelector<HTMLButtonElement>(
           '[data-testid="miaotu-card-preview-btn"]',
         )!
         .click();
     });
-    expect(openTab).toHaveBeenCalledWith(PREVIEW_SIDEBAR_TAB_KIND);
-    expect(api.setLastPreview).toHaveBeenCalledWith(previewArtifact);
-    expect(guide?.querySelector("img")?.src).toBe(hydrated.imageDataUrl);
-    expect(treeHost?.querySelector("img")?.alt).toBe("A 1.dwg");
+    expect(openResourceIn).toHaveBeenCalledWith(
+      "abc",
+      "dsh-resource://file/session/abc//tmp/A.dwg",
+      { kind: PREVIEW_SIDEBAR_TAB_KIND },
+    );
+    expect(openTab).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(guide.querySelector("img")?.alt).toBe("A.dwg"),
+    );
+
     const ConfigSlot = registeredSlots.get("plugins.bundle.config")!;
     const summaryHost = mountElement(
       React.createElement(ConfigSlot, { view: "summary", locale: "zh" }),

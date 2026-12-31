@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { VECTOR_SHADER_SOURCES } from "../src/client/vector-shaders.ts";
-import { clipToDevice } from "../src/client/vector-viewport.ts";
+import { VECTOR_SHADER_SOURCES } from "../src/client/vector/vector-shaders.ts";
+import { clipToDevice } from "../src/client/vector/vector-viewport.ts";
 import {
   batchTiles,
   chooseLevel,

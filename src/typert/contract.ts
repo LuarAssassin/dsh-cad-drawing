@@ -1,37 +1,23 @@
 import { z } from "zod";
 import { PLUGIN_ID, TYPERT_NAMESPACE } from "../shared/types.ts";
-
 import {
   ActiveViewerStateSchema,
+  DrawingSessionDescriptorSchema,
+  ExportFromViewerInputSchema,
+  MutateLedgerInputSchema,
+  MutateLedgerResultSchema,
+  OpenDrawingSessionInputSchema,
   PdfColorModeSchema,
-  PdfInput,
-  PdfResult,
   PreviewArtifactSchema,
-  PreviewDrawingInputSchema,
   RenderThemeModeSchema,
-  SearchInput,
-  SearchResult,
-  SnapInput,
-  SnapResult,
   SyncViewerStateInputSchema,
-  TableInput,
-  TableResult,
+  ViewerExportResultSchema,
+  ViewerQueryInputSchema,
+  ViewerQueryResultSchema,
   ViewerSessionQuerySchema,
 } from "./schemas.ts";
-import {
-  CloseVectorInputSchema,
-  CloseVectorResultSchema,
-  OpenVectorInputSchema,
-  OpenVectorResultSchema,
-  VectorTilesInputSchema,
-  VectorTilesResultSchema,
-} from "./vector-schemas.ts";
 
-export {
-  PreviewArtifactSchema,
-  PreviewDrawingInputSchema,
-  RenderThemeModeSchema,
-};
+export { PreviewArtifactSchema, RenderThemeModeSchema };
 
 export const BinaryStatusSchema = z.strictObject({
   state: z.enum([
@@ -53,6 +39,7 @@ export const BinaryStatusSchema = z.strictObject({
 });
 
 export const PluginSettingsStateSchema = z.strictObject({
+  schemaVersion: z.number().int().min(1),
   customBinaryPath: z.string(),
   releaseBaseUrl: z.string(),
   fontDirs: z.array(z.string()),
@@ -64,6 +51,8 @@ export const PluginSettingsPatchSchema = z.strictObject({
   customBinaryPath: z.string().optional(),
   releaseBaseUrl: z.string().optional(),
   fontDirs: z.array(z.string()).optional(),
+  addFontDir: z.string().optional(),
+  removeFontDir: z.string().optional(),
   defaultPdfColor: PdfColorModeSchema.optional(),
   defaultRenderTheme: RenderThemeModeSchema.optional(),
 });
@@ -81,8 +70,10 @@ export const PluginStateSnapshotSchema = z.strictObject({
   settings: PluginSettingsStateSchema,
   binary: BinaryStatusSchema,
   desktopApp: DesktopAppStatusSchema,
-  lastPreview: PreviewArtifactSchema.nullable(),
-  activeViewer: ActiveViewerStateSchema.nullable().optional(),
+});
+
+export const ManageBinaryInputSchema = z.strictObject({
+  action: z.enum(["check", "download", "detectDesktop"]),
 });
 
 export const OpenDesktopInputSchema = z.strictObject({
@@ -90,6 +81,7 @@ export const OpenDesktopInputSchema = z.strictObject({
   layout: z.string().optional(),
   sheet: z.number().int().min(0).optional(),
   handle: z.string().optional(),
+  isRemoteClient: z.boolean().optional(),
 });
 
 export const OpenDesktopResultSchema = z.strictObject({
@@ -179,108 +171,57 @@ function defineDirectInvocation(
 
 export const TYPERT_INVOCATIONS: readonly TypertInvocationDescriptor[] =
   Object.freeze([
-    defineDirectInvocation("getState", [], PluginStateSnapshotSchema),
+    defineDirectInvocation("getPluginState", [], PluginStateSnapshotSchema),
     defineDirectInvocation(
-      "updateSettings",
+      "updatePluginSettings",
       [{ name: "patch", schema: PluginSettingsPatchSchema }],
       PluginStateSnapshotSchema,
     ),
     defineDirectInvocation(
-      "addFontDir",
-      [{ name: "dir", schema: z.string() }],
+      "manageBinary",
+      [{ name: "input", schema: ManageBinaryInputSchema }],
       PluginStateSnapshotSchema,
     ),
     defineDirectInvocation(
-      "removeFontDir",
-      [{ name: "dir", schema: z.string() }],
-      PluginStateSnapshotSchema,
+      "syncSessionViewer",
+      [{ name: "input", schema: SyncViewerStateInputSchema }],
+      ActiveViewerStateSchema,
     ),
-    defineDirectInvocation("checkBinary", [], PluginStateSnapshotSchema),
-    defineDirectInvocation("downloadBinary", [], PluginStateSnapshotSchema),
-    defineDirectInvocation("detectDesktopApp", [], PluginStateSnapshotSchema),
     defineDirectInvocation(
-      "openInDesktop",
+      "getSessionViewer",
+      [
+        {
+          name: "input",
+          schema: ViewerSessionQuerySchema,
+          acceptsUndefined: true,
+        },
+      ],
+      ActiveViewerStateSchema.nullable(),
+    ),
+    defineDirectInvocation(
+      "openDrawingSession",
+      [{ name: "input", schema: OpenDrawingSessionInputSchema }],
+      DrawingSessionDescriptorSchema,
+    ),
+    defineDirectInvocation(
+      "viewerQuery",
+      [{ name: "input", schema: ViewerQueryInputSchema }],
+      ViewerQueryResultSchema,
+    ),
+    defineDirectInvocation(
+      "mutateLedger",
+      [{ name: "input", schema: MutateLedgerInputSchema }],
+      MutateLedgerResultSchema,
+    ),
+    defineDirectInvocation(
+      "exportFromViewer",
+      [{ name: "input", schema: ExportFromViewerInputSchema }],
+      ViewerExportResultSchema,
+    ),
+    defineDirectInvocation(
+      "openDesktopCompanion",
       [{ name: "input", schema: OpenDesktopInputSchema }],
       OpenDesktopResultSchema,
-    ),
-    defineDirectInvocation(
-      "previewDrawing",
-      [{ name: "input", schema: PreviewDrawingInputSchema }],
-      PreviewArtifactSchema,
-    ),
-    defineDirectInvocation(
-      "searchDrawing",
-      [{ name: "input", schema: SearchInput }],
-      SearchResult,
-    ),
-    defineDirectInvocation(
-      "snapDrawing",
-      [{ name: "input", schema: SnapInput }],
-      SnapResult,
-    ),
-    defineDirectInvocation(
-      "exportDrawingPdf",
-      [{ name: "input", schema: PdfInput }],
-      PdfResult,
-    ),
-    defineDirectInvocation(
-      "exportMeasurements",
-      [{ name: "input", schema: TableInput }],
-      TableResult,
-    ),
-    defineDirectInvocation(
-      "openVector",
-      [{ name: "input", schema: OpenVectorInputSchema }],
-      OpenVectorResultSchema,
-    ),
-    defineDirectInvocation(
-      "readVectorTiles",
-      [{ name: "input", schema: VectorTilesInputSchema }],
-      VectorTilesResultSchema,
-    ),
-    defineDirectInvocation(
-      "closeVector",
-      [{ name: "input", schema: CloseVectorInputSchema }],
-      CloseVectorResultSchema,
-    ),
-    defineDirectInvocation(
-      "getLastPreview",
-      [
-        {
-          name: "input",
-          schema: ViewerSessionQuerySchema,
-          acceptsUndefined: true,
-        },
-      ],
-      PreviewArtifactSchema.nullable(),
-    ),
-    defineDirectInvocation(
-      "setLastPreview",
-      [
-        { name: "artifact", schema: PreviewArtifactSchema.nullable() },
-        {
-          name: "input",
-          schema: ViewerSessionQuerySchema,
-          acceptsUndefined: true,
-        },
-      ],
-      PreviewArtifactSchema.nullable(),
-    ),
-    defineDirectInvocation(
-      "getViewerState",
-      [
-        {
-          name: "input",
-          schema: ViewerSessionQuerySchema,
-          acceptsUndefined: true,
-        },
-      ],
-      ActiveViewerStateSchema.nullable(),
-    ),
-    defineDirectInvocation(
-      "syncViewerState",
-      [{ name: "input", schema: SyncViewerStateInputSchema }],
-      ActiveViewerStateSchema.nullable(),
     ),
   ]);
 

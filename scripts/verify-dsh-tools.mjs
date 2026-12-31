@@ -32,7 +32,8 @@ export async function verifyLiveToolsPipeline(
 ) {
   await invokeLiveTool(toolsSvc, "cad_viewer", {});
   const smokeXlsx = path.join(tempHome, "smoke-bom.xlsx");
-  await invokeLiveTool(toolsSvc, "cad_export_table", {
+  await invokeLiveTool(toolsSvc, "cad_export", {
+    kind: "table",
     out: smokeXlsx,
     records: [
       { category: "导线夹", item: "Φ22 固定孔", count: 15, length_mm: 1036.05 },
@@ -77,14 +78,25 @@ export async function verifyLiveToolsPipeline(
   });
   await run("cad_viewer", { clearMarks: true });
   const inspectEntry = await run("cad_inspect", {});
-  await run("cad_sheets", {});
-  await run("cad_layers", { onlyVisible: true });
-  await run("cad_search", { query: ".{2,}", regex: true, limit: 10 });
-  await run("cad_blocks", { includeInstances: true });
-  await run("cad_query", { limit: 10 });
+
+  await run("cad_query", { select: "sheets" });
+  await run("cad_query", { select: "layers", onlyVisible: true });
+  await run("cad_query", {
+    select: "texts",
+    query: ".{2,}",
+    regex: true,
+    limit: 10,
+  });
+  await run("cad_query", { select: "blocks", includeInstances: true });
+  await run("cad_query", { select: "entities", limit: 10 });
+
+  await run("cad_annotate", {
+    action: "add",
+    marks: [{ kind: "cloud", a: [0, 0], b: [180, 120] }],
+  });
 
   const diffPng = path.join(tempHome, "live-diff.png");
-  await run("cad_diff", {
+  await run("cad_audit", {
     baseFile: testDwg,
     revisedFile: testDwg,
     alignSheets: true,
@@ -93,7 +105,8 @@ export async function verifyLiveToolsPipeline(
   });
   assert.ok(fs.existsSync(diffPng), "Expected live diff overlay PNG on disk");
 
-  await run("cad_render", {
+  await run("cad_export", {
+    kind: "render",
     theme: "dark",
     marks: [
       { kind: "cloud", a: [0, 0], b: [200, 150] },
@@ -103,7 +116,8 @@ export async function verifyLiveToolsPipeline(
   });
 
   const livePdf = path.join(tempHome, "live-markup.pdf");
-  await run("cad_export_pdf", {
+  await run("cad_export", {
+    kind: "pdf",
     out: livePdf,
     mode: "all",
     color: "paper",
@@ -112,7 +126,8 @@ export async function verifyLiveToolsPipeline(
   assert.ok(fs.existsSync(livePdf), "Expected live markup PDF on disk");
 
   const liveTable = path.join(tempHome, "live-table.xlsx");
-  await run("cad_export_table", {
+  await run("cad_export", {
+    kind: "table",
     out: liveTable,
     records: [
       { category: "管线", label: "DN50", count: 12, total_length: 142.5 },
@@ -120,8 +135,11 @@ export async function verifyLiveToolsPipeline(
   });
   assert.ok(fs.existsSync(liveTable), "Expected live table XLSX on disk");
 
-  await run("cad_batch", { targets: [testDwg], action: "inspect" });
-  await run("cad_open_desktop", {});
+  await run("cad_export", {
+    kind: "batch",
+    targets: [testDwg],
+    batchAction: "inspect",
+  });
 
   for (const name of expectedTools) {
     assert.ok(

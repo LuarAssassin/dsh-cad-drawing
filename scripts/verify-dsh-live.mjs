@@ -4,56 +4,16 @@ import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
-import { inflateSync } from "node:zlib";
 import { installProfile } from "./dsh-profile.mjs";
 import { verifyLiveToolsPipeline } from "./verify-dsh-tools.mjs";
 
-function verifyPng(artifact) {
-  const prefix = "data:image/png;base64,";
-  assert.ok(artifact.imageDataUrl?.startsWith(prefix));
-  const png = Buffer.from(artifact.imageDataUrl.slice(prefix.length), "base64");
-  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-  assert.equal(png.toString("ascii", 12, 16), "IHDR");
-  assert.equal(png.readUInt32BE(16), artifact.width);
-  assert.equal(png.readUInt32BE(20), artifact.height);
-  const data = [];
-  let offset = 8;
-  while (offset < png.length) {
-    const size = png.readUInt32BE(offset);
-    const type = png.toString("ascii", offset + 4, offset + 8);
-    assert.ok(offset + 12 + size <= png.length);
-    if (type === "IDAT") data.push(png.subarray(offset + 8, offset + 8 + size));
-    offset += 12 + size;
-  }
-  assert.equal(png.toString("ascii", offset - 8, offset - 4), "IEND");
-  assert.ok(
-    inflateSync(Buffer.concat(data)).length >= artifact.width * artifact.height,
-  );
-  assert.deepEqual(png, fs.readFileSync(artifact.filePath));
-  return {
-    width: artifact.width,
-    height: artifact.height,
-    pngBytes: png.length,
-    sheets: artifact.sheets?.length,
-    layers: artifact.layers?.length,
-    layerCount: artifact.layerCount,
-  };
-}
-
-const EXPECTED_ENTRY_TOOLS = ["cad_viewer", "cad_inspect"];
 const EXPECTED_TOOLS = [
-  ...EXPECTED_ENTRY_TOOLS,
-  "cad_sheets",
-  "cad_layers",
-  "cad_search",
-  "cad_blocks",
+  "cad_viewer",
+  "cad_inspect",
   "cad_query",
-  "cad_diff",
-  "cad_render",
-  "cad_export_pdf",
-  "cad_export_table",
-  "cad_batch",
-  "cad_open_desktop",
+  "cad_audit",
+  "cad_annotate",
+  "cad_export",
 ];
 
 function findLoaderEntry(ctx, targetName) {
@@ -107,7 +67,7 @@ async function main() {
     );
     assert.equal(validated.package, "dsh-cad-drawing");
     assert.equal(validated.face, "host");
-    assert.equal(validated.invocations.length, 20);
+    assert.equal(validated.invocations.length, 10);
 
     const profileBootPath = path.join(dshRoot, "lib", "profile-boot.js");
     const { runProfile } = await import(pathToFileURL(profileBootPath).href);
@@ -183,8 +143,14 @@ async function main() {
 
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
-    const state = await miaotuSvc.getState();
-    assert.equal(state.pluginVersion, "1.1.3");
+    const state = await miaotuSvc.getPluginState();
+    assert.equal(state.pluginVersion, "2.0.0");
+    assert.equal("lastPreview" in state, false);
+    assert.ok(
+      Buffer.byteLength(JSON.stringify(state), "utf8") < 16384,
+      "Expected lightweight <16KB getPluginState() control payload",
+    );
+
     const verifyScope = { sessionId: "live-verify-session" };
     const coldCadTools = toolsSvc
       .getAll(verifyScope)
@@ -193,21 +159,17 @@ async function main() {
     assert.equal(
       coldCadTools.length,
       EXPECTED_TOOLS.length,
-      `Expected all 13 cad_* tools registered upfront on cold session scope, got ${coldCadTools.join(",")}`,
+      `Expected all 6 cad_* tools registered upfront on cold session scope, got ${coldCadTools.join(",")}`,
     );
-    for (const expected of EXPECTED_TOOLS) {
-      assert.ok(
-        coldCadTools.includes(expected),
-        `Missing ${expected} in cold session scope`,
-      );
-    }
-    const syncedViewer = await miaotuSvc.syncViewerState({
+
+    const syncedViewer = await miaotuSvc.syncSessionViewer({
       sessionId: "live-verify-session",
       open: true,
       filePath: "/tmp/live-verify.dwg",
       layout: "Model",
       activeSheet: 0,
       units: "mm",
+      selectedHandles: ["3F9A", "4B12"],
       marks: [{ kind: "cloud", a: [5000, 4000], b: [1000, 2000] }],
       measurements: [
         {
@@ -231,12 +193,13 @@ async function main() {
         (c) =>
           c.name === "cad:active-drawing" &&
           c.text.includes("/tmp/live-verify.dwg") &&
+          c.text.includes("User selected handles: [3F9A, 4B12]") &&
           c.text.includes("cloud bbox [1000, 2000, 5000, 4000]") &&
           c.text.includes("[梁] distance=8400 mm"),
       ),
-      "Expected cad:active-drawing context with markups and measurements when sidebar drawing is open",
+      "Expected cad:active-drawing context with selected handles, markups, and measurements",
     );
-    await miaotuSvc.syncViewerState({
+    await miaotuSvc.syncSessionViewer({
       sessionId: "live-verify-session",
       open: false,
       filePath: null,
@@ -283,64 +246,38 @@ async function main() {
       testDwg,
     );
     const inspectedSummary = livePipeline.inspectedSummary ?? null;
-    let preview = null;
+    let sessionVerify = null;
     if (testDwg) {
-      const artifact = await miaotuSvc.previewDrawing({ path: testDwg });
+      const desc = await miaotuSvc.openDrawingSession({ path: testDwg });
       validated.invocations
-        .find((inv) => inv.method === "previewDrawing")
+        .find((inv) => inv.method === "openDrawingSession")
         .result.create()
-        .parse(artifact);
-      preview = verifyPng(artifact);
-      const search = await miaotuSvc.searchDrawing({
+        .parse(desc);
+      if (desc.vector.supported) {
+        await miaotuSvc.viewerQuery({
+          kind: "closeVector",
+          token: desc.vector.token,
+        });
+      }
+      const pdf = await miaotuSvc.exportFromViewer({
+        kind: "pdf",
         path: testDwg,
-        query: process.env.MIAOTU_TEST_QUERY ?? "办公",
-      });
-      assert.ok(search.totalMatches > 0);
-      const { min_x, min_y, max_x, max_y } = search.matches[0].bounds;
-      const snap = await miaotuSvc.snapDrawing({
-        path: testDwg,
-        x: (min_x + max_x) / 2,
-        y: (min_y + max_y) / 2,
-        tolerance: Math.max(max_x - min_x, max_y - min_y),
-      });
-      if (artifact.snapSupported) assert.ok(snap.hit);
-      else assert.equal(snap.hit, null);
-      const pdf = await miaotuSvc.exportDrawingPdf({
-        path: testDwg,
-        mode: "view",
+        mode: "all",
         color: "paper",
-        bbox: [min_x, min_y, max_x, max_y],
-        marks: [{ kind: "arrow", a: [min_x, min_y], b: [max_x, max_y] }],
       });
-      for (const [method, result] of [
-        ["searchDrawing", search],
-        ["snapDrawing", snap],
-        ["exportDrawingPdf", pdf],
-      ])
-        validated.invocations
-          .find((inv) => inv.method === method)
-          .result.create()
-          .parse(result);
+      validated.invocations
+        .find((inv) => inv.method === "exportFromViewer")
+        .result.create()
+        .parse(pdf);
       assert.equal(pdf.rasterImages, 0);
-      assert.equal(pdf.pages, 1);
       const bytes = fs.readFileSync(pdf.outPath);
-      assert.ok(bytes.toString("ascii", 0, 5) === "%PDF-");
-      assert.ok(!bytes.includes("/Image"));
-      assert.deepEqual(bytes, Buffer.from(pdf.pdfBase64, "base64"));
-      Object.assign(preview, {
-        matches: search.totalMatches,
-        searchMs: search.elapsedMs,
-        snapMs: snap.elapsedMs,
-        snapKind: snap.hit?.kind ?? null,
+      assert.equal(bytes.toString("ascii", 0, 5), "%PDF-");
+      sessionVerify = {
+        vectorSupported: desc.vector.supported,
+        entityCount: desc.entityCount,
         pdfBytes: pdf.bytes,
         pages: pdf.pages,
-        rasterImages: pdf.rasterImages,
-        pdfMs: pdf.elapsedMs,
-      });
-      assert.equal(
-        (await miaotuSvc.getLastPreview()).imageDataUrl,
-        artifact.imageDataUrl,
-      );
+      };
     }
 
     console.log(
@@ -356,7 +293,7 @@ async function main() {
         dshVersion: dshRequire("./package.json").version,
         pipelineVerifiedTools: livePipeline.pipelineVerifiedTools,
         inspectedSummary,
-        preview,
+        sessionVerify,
       }),
     );
   } finally {

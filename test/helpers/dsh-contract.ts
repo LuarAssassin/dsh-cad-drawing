@@ -5,7 +5,7 @@ import type {
   DshToolExecuteContext,
 } from "../../src/shared/types.ts";
 import { inflateRawSync } from "node:zlib";
-import { crc32Buffer } from "../../src/host/zip-writer.ts";
+import { crc32Buffer } from "../../src/host/exporters/zip-writer.ts";
 import { findNonLosslessPath } from "../../src/shared/lossless-json.ts";
 import { validateWhitelistSchema } from "../../src/shared/schema-whitelist.ts";
 

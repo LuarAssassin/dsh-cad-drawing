@@ -1,7 +1,60 @@
 import type { MiaotuRpcApi } from "./types.ts";
 
+export type DshImageMediaType =
+  | "image/png"
+  | "image/jpeg"
+  | "image/webp"
+  | "image/gif";
+
+export interface DshImageDimensions {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface DshImageAttachmentRef {
+  readonly attachmentId: string;
+  readonly mediaType: DshImageMediaType;
+  readonly bytes: number;
+  readonly width: number;
+  readonly height: number;
+  readonly originalDimensions?: DshImageDimensions;
+  readonly name?: string;
+}
+
+export interface DshSaveImageInput {
+  readonly data: Uint8Array;
+  readonly mediaType: DshImageMediaType;
+  readonly name?: string;
+}
+
+export interface DshImageAttachmentLimits {
+  readonly maxImagesPerMessage: number;
+  readonly maxMessageImageBytes: number;
+  readonly maxImageBytes: number;
+  readonly maxImagePixels: number;
+  readonly maxImageDimension: number;
+  readonly mediaTypes?: readonly string[];
+}
+
+export interface DshAttachmentsService {
+  readonly imageLimits?: DshImageAttachmentLimits;
+  saveImages?: (
+    inputs: readonly DshSaveImageInput[],
+  ) => Promise<readonly DshImageAttachmentRef[]>;
+  isAttachmentError?: (error: unknown) => boolean;
+}
+
+export interface DshLlmService {
+  resolveModelInfo?: (
+    provider: string,
+    model: string,
+    signal?: AbortSignal,
+  ) => Promise<{ readonly inputModalities?: readonly string[] }>;
+}
+
 export type ContentBlock =
   | { type: "text"; text: string }
+  | { type: "image"; attachment: DshImageAttachmentRef }
   | { type: string; [key: string]: unknown };
 
 export interface DshToolOutputDefinition<TInput = unknown, TOutput = unknown> {
@@ -13,11 +66,13 @@ export interface DshToolOutputDefinition<TInput = unknown, TOutput = unknown> {
 export interface DshToolHostTarget {
   readonly id?: string;
   readonly cwd?: string;
+  readonly remote?: boolean;
 }
 
 export interface DshToolExecuteContext {
   signal?: AbortSignal;
   sessionId?: string;
+  callId?: string;
   agent?: unknown;
   cwd?: string;
   host?: DshToolHostTarget;
@@ -83,6 +138,10 @@ export interface DshSystemPromptService {
 export interface DshAgentsService {
   get?: (sessionId: string) => unknown;
   list?: () => unknown[];
+  turnBoundaryOf?: (session: unknown) => {
+    readonly openTurnStartSeq: number | null;
+    readonly lastTurn: number;
+  };
 }
 
 export interface DshSkillResourceBase {
@@ -144,20 +203,30 @@ export interface DshSettingsService {
   set?: (namespace: string, value: unknown) => void | Promise<void>;
 }
 
+export interface DshJobOutcome {
+  status: "completed" | "killed" | "failed";
+  detail?: string;
+  exitCode?: number;
+  result?: string;
+}
+
 export interface DshJobRunHandle {
+  readonly id?: string;
   append?: (chunk: string) => void;
+  updateProgress?: (line: string) => void;
   signal?: AbortSignal;
 }
 
 export interface DshJobSpec {
-  cancel: () => void;
-  done: Promise<void>;
+  cancel: (reason?: string) => void;
+  done: Promise<DshJobOutcome | void>;
 }
 
 export interface DshJobStartOptions {
   kind: string;
   label: string;
-  owner?: unknown;
+  description?: string;
+  owner?: string;
   run: (handle: DshJobRunHandle) => DshJobSpec;
 }
 
@@ -166,7 +235,7 @@ export interface DshJobStarted {
 }
 
 export interface DshJobsService {
-  start?: (options: DshJobStartOptions) => DshJobStarted;
+  start?: (options: DshJobStartOptions) => string | DshJobStarted;
 }
 
 export interface DshTypertService {
@@ -209,6 +278,8 @@ export interface DshHostServiceMap {
   agents: DshAgentsService;
   settings: DshSettingsService;
   jobs: DshJobsService;
+  attachments: DshAttachmentsService;
+  llm: DshLlmService;
   typert: DshTypertService;
   loader: unknown;
   logger: DshLoggerService;
@@ -226,6 +297,8 @@ export interface DshPluginContext {
   agents?: DshAgentsService;
   settings?: DshSettingsService;
   jobs?: DshJobsService;
+  attachments?: DshAttachmentsService;
+  llm?: DshLlmService;
   typert?: DshTypertService;
   loader?: unknown;
   logger?: DshLoggerService;

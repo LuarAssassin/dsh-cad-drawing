@@ -122,9 +122,10 @@ describe("dSH bundle manifest, locales, Skill, and official preview SVGs", () =>
     const skill = readRel("docs/SKILL.md");
     expect(skill).toContain("cad_viewer");
     expect(skill).toContain("cad_inspect");
-    expect(skill).toContain("cad_render");
-    expect(skill).toContain("cad_export_pdf");
-    expect(skill).toContain("cad_open_desktop");
+    expect(skill).toContain("cad_query");
+    expect(skill).toContain("cad_audit");
+    expect(skill).toContain("cad_annotate");
+    expect(skill).toContain("cad_export");
     expect(skill.toLowerCase()).not.toContain("100% offline");
   });
 });

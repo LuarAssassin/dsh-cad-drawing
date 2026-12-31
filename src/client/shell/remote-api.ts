@@ -1,0 +1,98 @@
+import type { MiaotuRpcApi } from "../../shared/types.ts";
+import type { DshClientContext, RawRemoteNamespace } from "./client-types.ts";
+import { TYPERT_NAMESPACE } from "../../shared/types.ts";
+import { unwrapRemoteResult } from "../../typert/contract.ts";
+
+export function readOptionalClientService<T>(
+  ctx: DshClientContext,
+  key: string,
+): T | undefined {
+  if (typeof ctx.get === "function") {
+    try {
+      const value = ctx.get(key);
+      if (value !== undefined) return value as T;
+    } catch {
+      return undefined;
+    }
+  }
+  try {
+    if (Object.hasOwn(ctx, key)) {
+      return Reflect.get(ctx, key) as T | undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export function isRemoteBrowserClient(): boolean {
+  if (typeof window === "undefined" || !window.location) return false;
+  const { protocol, hostname } = window.location;
+  if (protocol !== "http:" && protocol !== "https:") return false;
+  if (
+    !hostname ||
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]" ||
+    hostname === "::1" ||
+    hostname.endsWith(".localhost")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function wrapRemoteNamespace(raw: RawRemoteNamespace): MiaotuRpcApi {
+  return {
+    async getPluginState() {
+      return unwrapRemoteResult(await raw.getPluginState());
+    },
+    async updatePluginSettings(patch) {
+      return unwrapRemoteResult(await raw.updatePluginSettings(patch));
+    },
+    async manageBinary(input) {
+      return unwrapRemoteResult(await raw.manageBinary(input));
+    },
+    async syncSessionViewer(input) {
+      return unwrapRemoteResult(await raw.syncSessionViewer(input));
+    },
+    async getSessionViewer(input) {
+      return unwrapRemoteResult(
+        await (input === undefined
+          ? raw.getSessionViewer()
+          : raw.getSessionViewer(input)),
+      );
+    },
+    async openDrawingSession(input) {
+      return unwrapRemoteResult(await raw.openDrawingSession(input));
+    },
+    async viewerQuery(input) {
+      return unwrapRemoteResult(await raw.viewerQuery(input));
+    },
+    async mutateLedger(input) {
+      return unwrapRemoteResult(await raw.mutateLedger(input));
+    },
+    async exportFromViewer(input) {
+      return unwrapRemoteResult(await raw.exportFromViewer(input));
+    },
+    async openDesktopCompanion(input) {
+      return unwrapRemoteResult(await raw.openDesktopCompanion(input));
+    },
+  };
+}
+
+export function resolveRemoteApi(ctx: DshClientContext): MiaotuRpcApi | null {
+  const raw =
+    readOptionalClientService<RawRemoteNamespace>(
+      ctx,
+      `remote:${TYPERT_NAMESPACE}`,
+    ) ??
+    readOptionalClientService<RawRemoteNamespace>(
+      ctx,
+      `remote.${TYPERT_NAMESPACE}`,
+    ) ??
+    (ctx.remote && Object.hasOwn(ctx.remote, TYPERT_NAMESPACE)
+      ? ctx.remote.miaotu
+      : undefined);
+  return raw ? wrapRemoteNamespace(raw) : null;
+}

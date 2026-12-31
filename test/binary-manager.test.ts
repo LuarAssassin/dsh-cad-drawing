@@ -1,4 +1,4 @@
-import type { FetchLike } from "../src/host/binary-manager.ts";
+import type { FetchLike } from "../src/host/bootstrap/binary-manager.ts";
 import type { BinaryStatus } from "../src/shared/types.ts";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -10,7 +10,7 @@ import {
   getCachedBinaryPath,
   mapPlatformAssetName,
   parseSha256Sums,
-} from "../src/host/binary-manager.ts";
+} from "../src/host/bootstrap/binary-manager.ts";
 import {
   DEFAULT_CLI_VERSION,
   FALLBACK_RELEASE_BASE_URL,

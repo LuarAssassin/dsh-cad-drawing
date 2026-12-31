@@ -1,11 +1,6 @@
 import type { Bounds } from "./cli-types.ts";
 import type { WorldBbox } from "./file-resource.ts";
-import type {
-  Measurement,
-  MeasurementRecord,
-  MeasurementTotals,
-  Point,
-} from "./types.ts";
+import type { Measurement, MeasurementTotals, Point } from "./types.ts";
 import type { ViewportSize, WorldCamera } from "./viewport-camera.ts";
 import {
   fitCameraToBounds,
@@ -93,12 +88,13 @@ export function computeMeasurement(
     : null;
 }
 export function measurementTotals(
-  records: MeasurementRecord[],
+  records: ReadonlyArray<{ category: string; kind: string; value: number }>,
 ): MeasurementTotals {
   const totals: MeasurementTotals = Object.create(null);
   for (const { category, kind, value } of records) {
     const group = (totals[category] ??= { length: 0, area: 0, count: 0 });
-    group[kind === "area" ? "area" : "length"] += value;
+    if (kind === "area") group.area += value;
+    else if (kind !== "angle") group.length += value;
     group.count++;
   }
   return totals;
