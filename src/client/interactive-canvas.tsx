@@ -327,7 +327,8 @@ export function MiaotuInteractiveCanvas({
             tools={tools}
             paper={artifact.theme === "light"}
             units={artifact.units}
-            baseMarks={gl ? artifact.marks : undefined}
+            highlightBounds={artifact.highlightBounds}
+            highlightHandle={artifact.highlightHandle}
             draft={gesture.draft}
             snap={gesture.snap}
           />

@@ -1,3 +1,4 @@
+import type { Bounds } from "../shared/cli-types.ts";
 import type { ViewerMarkup } from "../shared/types.ts";
 import * as fs from "node:fs";
 import { z } from "zod";
@@ -75,13 +76,19 @@ export const ToolMarksJsonSchema: Record<string, unknown> = {
   },
 };
 
+function scaleFromSpan(span: number, ratio: number): number {
+  const scaled = Number((span * ratio).toFixed(3));
+  return scaled > 0 ? scaled : 0.25;
+}
+
 function inferDefaultTextHeight(
   marks: readonly ToolMarkInput[],
   bbox?: readonly [number, number, number, number],
+  fallbackBounds?: Bounds | null,
 ): number {
   if (bbox) {
     const span = Math.max(bbox[2] - bbox[0], bbox[3] - bbox[1]);
-    if (span > 0) return Math.max(1, Number((span * 0.03).toFixed(2)));
+    if (span > 0) return scaleFromSpan(span, 0.03);
   }
   let maxSpan = 0;
   for (const m of marks) {
@@ -91,7 +98,14 @@ function inferDefaultTextHeight(
     }
   }
   if (maxSpan > 0) {
-    return Math.max(1, Number((maxSpan * 0.08).toFixed(2)));
+    return scaleFromSpan(maxSpan, 0.08);
+  }
+  if (fallbackBounds) {
+    const span = Math.max(
+      fallbackBounds.max_x - fallbackBounds.min_x,
+      fallbackBounds.max_y - fallbackBounds.min_y,
+    );
+    if (span > 0) return scaleFromSpan(span, 0.022);
   }
   return 60;
 }
@@ -127,6 +141,7 @@ export function normalizeMarksInput(options: {
   markupJson?: string;
   sessionCwd?: string;
   bbox?: readonly [number, number, number, number];
+  fallbackBounds?: Bounds | null;
 }): ViewerMarkup[] {
   const combinedRaw: ToolMarkInput[] = [];
 
@@ -172,7 +187,11 @@ export function normalizeMarksInput(options: {
     );
   }
 
-  const defaultHeight = inferDefaultTextHeight(combinedRaw, options.bbox);
+  const defaultHeight = inferDefaultTextHeight(
+    combinedRaw,
+    options.bbox,
+    options.fallbackBounds,
+  );
   let totalChars = 0;
   const normalized: ViewerMarkup[] = combinedRaw.map((item) => {
     if (item.kind === "text") {
@@ -203,6 +222,7 @@ export async function withNormalizedMarkupFile<T>(
     markupJson?: string;
     sessionCwd?: string;
     bbox?: readonly [number, number, number, number];
+    fallbackBounds?: Bounds | null;
   },
   run: (markupPath?: string) => Promise<T>,
 ): Promise<T> {

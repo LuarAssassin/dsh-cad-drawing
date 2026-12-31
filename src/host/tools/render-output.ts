@@ -80,6 +80,12 @@ export function renderViewerOutput(
   if (state.dimmedLayers?.length) {
     lines.push(`Dimmed layers: ${state.dimmedLayers.join(", ")}`);
   }
+  if (state.highlightHandle) {
+    const boundsSuffix = state.highlightBounds
+      ? ` (bounds=${fmtBounds(state.highlightBounds)})`
+      : "";
+    lines.push(`Highlighted handle: ${state.highlightHandle}${boundsSuffix}`);
+  }
   if (state.marks?.length) {
     lines.push(`User markups (${state.marks.length}):`);
     for (const [idx, m] of state.marks.slice(0, 20).entries()) {

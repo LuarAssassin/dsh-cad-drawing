@@ -141,11 +141,12 @@ export function renderArtifact(
   result: CliRenderResult,
 ): PreviewArtifact {
   const warning = extractWarning(result.diagnostics);
+  const normalizedHandle = input.handle?.trim().toUpperCase() || undefined;
   const deepLinkUri = tryBuildDeepLink({
     path: input.file,
     layout: input.layout,
     sheet: input.sheet,
-    handle: input.handle,
+    handle: normalizedHandle,
   });
   return toLosslessJson({
     kind: "render",
@@ -161,6 +162,7 @@ export function renderArtifact(
     activeSheet: input.sheet ?? null,
     ...(input.hideLayers ? { hiddenLayers: input.hideLayers } : {}),
     ...(input.bbox ? { bbox: input.bbox } : {}),
+    ...(normalizedHandle ? { highlightHandle: normalizedHandle } : {}),
     entityCount: result.entity_count,
     elapsedMs: result.elapsed_ms,
     ...(warning ? { warning } : {}),

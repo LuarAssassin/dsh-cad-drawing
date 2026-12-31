@@ -114,6 +114,13 @@ export function formatActiveViewerContext(
   if (state.visibleBbox) {
     detailParts.push(`visible world bbox ${formatBbox(state.visibleBbox)}`);
   }
+  if (state.highlightHandle) {
+    const hb = state.highlightBounds;
+    const hbText = hb
+      ? ` (bounds ${formatBbox([hb.min_x, hb.min_y, hb.max_x, hb.max_y])})`
+      : "";
+    detailParts.push(`highlighted handle ${state.highlightHandle}${hbText}`);
+  }
   const marksTotal = state.marksCount ?? state.marks?.length ?? 0;
   if (marksTotal > 0) {
     detailParts.push(`${marksTotal} user markup(s)`);

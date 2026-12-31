@@ -1,5 +1,6 @@
 import type { PreviewArtifact, ToolPresentationMeta } from "../shared/types.ts";
 import type {
+  DshClientConnectionServiceLike,
   DshClientContext,
   DshSidebarRightServiceLike,
   DshSidebarRightTabsServiceLike,
@@ -27,6 +28,7 @@ import { MiaotuResultCard } from "./result-card.tsx";
 import { MiaotuSettingsPage } from "./settings-page.tsx";
 import { MiaotuSidebarPreview } from "./sidebar-preview.tsx";
 import { MiaotuToolView } from "./tool-view.tsx";
+import { buildSyncPayload } from "./use-viewer-sync.ts";
 
 export type { DshClientContext, SlotViewProps } from "./client-types.ts";
 
@@ -67,10 +69,43 @@ function useActiveLocale(ctx: DshClientContext, override?: string): string {
   return activeLocale;
 }
 
+function createReconnectSubscriber(
+  ctx: DshClientContext,
+): (listener: () => void) => () => void {
+  return (listener) => {
+    const cleanups: Array<() => void> = [];
+    const conn =
+      ctx.connection ??
+      readOptionalClientService<DshClientConnectionServiceLike>(
+        ctx,
+        "connection",
+      );
+    const gen = conn?.generation;
+    if (typeof gen?.subscribe === "function") {
+      let lastGen = gen.getSnapshot?.();
+      const offGen = gen.subscribe(() => {
+        const nextGen = gen.getSnapshot?.();
+        const becameReady = nextGen !== undefined && nextGen !== lastGen;
+        lastGen = nextGen;
+        if (becameReady) listener();
+      });
+      if (typeof offGen === "function") cleanups.push(offGen);
+    }
+    if (typeof ctx.on === "function") {
+      const offReset = ctx.on("connection/reset", listener);
+      if (typeof offReset === "function") cleanups.push(offReset);
+    }
+    return () => {
+      for (const fn of cleanups) fn();
+    };
+  };
+}
+
 export async function apply(
   ctx: DshClientContext,
 ): Promise<() => Promise<void>> {
   const disposers: Array<() => void | Promise<void>> = [];
+  const subscribeReconnect = createReconnectSubscriber(ctx);
 
   if (typeof ctx.locale?.register === "function") {
     const offEn = ctx.locale.register(PLUGIN_ID, "en", FLAT_LOCALE_BUNDLES.en);
@@ -121,6 +156,7 @@ export async function apply(
         : undefined;
     const sessionId = props.sessionId ?? drawing?.sessionId;
     const visible = tab?.visible ?? props.tab?.visible ?? true;
+    const tabSignal = tab?.signal ?? props.tab?.signal;
     const activeLocale = useActiveLocale(ctx, props.locale);
     const api = React.useMemo(
       () => props.api ?? resolveRemoteApi(ctx),
@@ -134,6 +170,8 @@ export async function apply(
       locale: activeLocale,
       sessionId,
       visible,
+      tabSignal,
+      subscribeReconnect,
     });
   };
 
@@ -149,25 +187,14 @@ export async function apply(
       sidebarRight?.openTab?.(PREVIEW_SIDEBAR_TAB_KIND);
       if (props.sessionId && artifact.kind !== "pdf") {
         void api
-          ?.syncViewerState?.({
-            sessionId: props.sessionId,
-            open: true,
-            filePath: artifact.sourceDrawing ?? artifact.filePath,
-            title: artifact.title,
-            layout: artifact.layout,
-            activeSheet: artifact.activeSheet ?? null,
-            units: artifact.units,
-            theme: artifact.theme,
-            entityCount: artifact.entityCount,
-            layerCount: artifact.layerCount,
-            sheetCount: artifact.sheets?.length,
-            hiddenLayers: artifact.hiddenLayers,
-            dimmedLayers: artifact.dimmedLayers,
-          })
+          ?.syncViewerState?.(buildSyncPayload(props.sessionId, artifact, null))
           .catch(() => {});
       }
       void api
-        ?.setLastPreview(artifact)
+        ?.setLastPreview(
+          artifact,
+          props.sessionId ? { sessionId: props.sessionId } : undefined,
+        )
         .then((hydrated) => {
           if (
             hydrated &&

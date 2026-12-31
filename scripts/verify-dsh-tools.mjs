@@ -67,7 +67,15 @@ export async function verifyLiveToolsPipeline(
   };
 
   await run("cad_viewer", {});
-  await run("cad_viewer", { file: testDwg, theme: "light" });
+  await run("cad_viewer", {
+    file: testDwg,
+    theme: "light",
+    marks: [
+      { kind: "cloud", a: [0, 0], b: [200, 150] },
+      { kind: "text", a: [10, 160], text: "Live Viewer Markup" },
+    ],
+  });
+  await run("cad_viewer", { clearMarks: true });
   const inspectEntry = await run("cad_inspect", {});
   await run("cad_sheets", {});
   await run("cad_layers", { onlyVisible: true });

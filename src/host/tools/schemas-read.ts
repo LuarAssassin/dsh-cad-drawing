@@ -58,17 +58,6 @@ export function resolveDrawingFileInput(
   );
 }
 
-export const ViewerInputZod = z.strictObject({
-  file: nonEmptyString.optional(),
-  layout: nonEmptyString.optional(),
-  sheet: nonNegativeInt.optional(),
-  bbox: bboxTupleSchema.optional(),
-  handle: hexHandleSchema.optional(),
-  theme: z.enum(["dark", "light"]).optional(),
-  hideLayers: z.array(nonEmptyString).optional(),
-  dimLayers: z.array(nonEmptyString).optional(),
-});
-
 export const InspectInputZod = z.strictObject({
   file: nonEmptyString.optional(),
   layout: nonEmptyString.optional(),
@@ -134,51 +123,6 @@ export const DiffInputZod = z.strictObject({
 const ACTIVE_FILE_DESC =
   "Path to a local DWG or DXF CAD drawing (absolute or relative to the session working directory). Omit to target the drawing currently open in the DSH right-sidebar viewer.";
 
-export const ViewerParamsSchema: Record<string, unknown> = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    file: {
-      type: "string",
-      description:
-        "Optional path to a local DWG or DXF drawing to open or focus in the DSH right-sidebar viewer. Omit to read what drawing is currently open.",
-    },
-    layout: {
-      type: "string",
-      description: "Optional layout name to display.",
-    },
-    sheet: {
-      type: "integer",
-      description: "Optional 0-based sheet index to focus.",
-    },
-    bbox: {
-      type: "array",
-      items: { type: "number" },
-      description:
-        "Optional world coordinate box [min_x, min_y, max_x, max_y] to frame.",
-    },
-    handle: {
-      type: "string",
-      description: "Optional hex entity handle to highlight.",
-    },
-    theme: {
-      type: "string",
-      enum: ["dark", "light"],
-      description: "Optional viewer rendering theme.",
-    },
-    hideLayers: {
-      type: "array",
-      items: { type: "string" },
-      description: "Optional layer names to hide in the viewer.",
-    },
-    dimLayers: {
-      type: "array",
-      items: { type: "string" },
-      description: "Optional layer names to dim in the viewer.",
-    },
-  },
-};
-
 export const InspectParamsSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
@@ -227,7 +171,7 @@ export const SearchParamsSchema: Record<string, unknown> = {
     query: {
       type: "string",
       description:
-        "Substring or regular expression to search across drawing text annotations. Matches sort by prefix match then text length ascending; for broad regex scans use '.{2,}' (with regex: true) to skip single-character border grid labels (1-9, A-H), and use cad_blocks({ includeInstances: true }) for structured title-block attributes.",
+        "Substring or regular expression to search across drawing text annotations. Broad regex scans (such as '.' or '.{2,}' with regex: true) automatically prioritize Chinese/engineering annotations ahead of 1-2 character border grid labels (1-10, A-H) and return next_offset for pagination; use cad_blocks({ includeInstances: true }) for structured title-block attributes.",
     },
     regex: {
       type: "boolean",

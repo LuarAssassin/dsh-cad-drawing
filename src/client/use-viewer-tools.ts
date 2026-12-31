@@ -26,6 +26,7 @@ export function useViewerTools(
   api: MiaotuRpcApi | null | undefined,
   panel: ViewerPanel | null,
   initialCategory: string,
+  externalRevision = 0,
 ) {
   const [focus, setFocus] = React.useState<{
     bounds: SearchMatch["bounds"];
@@ -71,6 +72,11 @@ export function useViewerTools(
     setText("");
     setFocus(undefined);
   }, [path, layout, clear]);
+  React.useLayoutEffect(() => {
+    if (externalRevision === 0) return;
+    setMarks(initialMarksRef.current ?? []);
+    setFocus(undefined);
+  }, [externalRevision]);
   React.useLayoutEffect(() => {
     setHover(undefined);
     if (panel !== "search") {

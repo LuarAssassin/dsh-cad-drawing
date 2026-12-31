@@ -269,7 +269,7 @@ export const BatchParamsSchema: Record<string, unknown> = {
     targets: {
       type: "array",
       items: { type: "string" },
-      description: "List of directories or CAD files to process read-only.",
+      description: "List of directories or CAD files to process.",
     },
     action: {
       type: "string",

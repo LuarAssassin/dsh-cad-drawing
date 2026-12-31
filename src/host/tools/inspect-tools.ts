@@ -10,6 +10,7 @@ import type {
 } from "../../shared/types.ts";
 import type { CliRunner } from "../cli-runner.ts";
 import type { SessionCwdResolver } from "../session-cwd.ts";
+import { executeRankedCadSearch } from "../search-rank.ts";
 import {
   InspectOutputSchema,
   LayersOutputSchema,
@@ -279,19 +280,10 @@ export function createInspectTools(
         exec,
         sessionCwd,
       );
-      const args = ["search", file, "--query", input.query];
-      if (input.regex) args.push("--regex");
-      for (const layer of input.layers ?? []) args.push("--layer", layer);
-      if (input.sheet !== undefined) args.push("--sheet", String(input.sheet));
-      if (input.offset !== undefined)
-        args.push("--offset", String(input.offset));
-      if (input.limit !== undefined) args.push("--limit", String(input.limit));
-      if (input.layout) args.push("--layout", input.layout);
-      const res = await cliRunner.runJson<CliSearchResult>(args, {
+      return executeRankedCadSearch(cliRunner, file, input, {
         signal: exec?.signal,
         cwd: sessionCwd,
       });
-      return { ...res, source_file: file };
     },
   };
 

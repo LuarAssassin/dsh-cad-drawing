@@ -96,7 +96,7 @@ export function createBatchOpenTools(
   const batchTool: DshToolDefinition = {
     name: "cad_batch",
     description:
-      "Batch-process directories or multiple DWG/DXF CAD drawings read-only (inspect, search, sheets, or export-pdf) with per-file error isolation and optional DSH background job tracking.",
+      "Batch-process directories or multiple DWG/DXF CAD drawings (inspect, search, sheets, or export-pdf) with per-file error isolation and optional DSH background job tracking.",
     parameters: BatchParamsSchema,
     output: {
       schema: BatchOutputSchema,

@@ -12,6 +12,66 @@ function formatSize(bytes?: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+export function SidebarEmptyHeader({
+  hasApi,
+  t,
+}: {
+  hasApi: boolean;
+  t: LocaleBundle;
+}) {
+  const labels = t.sidebar;
+  return (
+    <div style={{ padding: "20px 12px 0" }}>
+      <div className="mt-line">
+        <MiaotuMark />
+        <strong>{labels.emptyTitle}</strong>
+      </div>
+      <p className="mt-secondary">{hasApi ? labels.emptyHint : labels.noRpc}</p>
+    </div>
+  );
+}
+
+export function DrawingPathForm({
+  path,
+  busy,
+  t,
+  onChangePath,
+  onSubmitPath,
+}: {
+  path: string;
+  busy: boolean;
+  t: LocaleBundle;
+  onChangePath: (next: string) => void;
+  onSubmitPath: (trimmed: string) => void;
+}) {
+  const labels = t.sidebar;
+  return (
+    <form
+      className="mt-line mt-path"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (path.trim() && !busy) onSubmitPath(path.trim());
+      }}
+    >
+      <input
+        type="text"
+        aria-label={labels.pathPlaceholder}
+        placeholder={labels.pathPlaceholder}
+        value={path}
+        data-testid="miaotu-drawing-path"
+        onChange={(e) => onChangePath(e.target.value)}
+      />
+      <button
+        type="submit"
+        className="mt-primary"
+        disabled={busy || !path.trim()}
+      >
+        {labels.open}
+      </button>
+    </form>
+  );
+}
+
 export function PdfSummary({
   artifact,
   t,

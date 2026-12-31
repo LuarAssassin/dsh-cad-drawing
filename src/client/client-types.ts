@@ -91,13 +91,22 @@ export interface DshClientSlotsService {
   ) => (() => void) | void;
 }
 
+export interface DshClientConnectionServiceLike {
+  generation?: {
+    getSnapshot?: () => unknown;
+    subscribe?: (listener: () => void) => (() => void) | void;
+  };
+}
+
 export interface DshClientContext {
   locale?: DshClientLocaleService;
   remote?: DshClientRemoteService;
+  connection?: DshClientConnectionServiceLike;
   slots?: DshClientSlotsService;
   sidebarRight?: DshSidebarRightServiceLike;
   sidebarRightTabs?: DshSidebarRightTabsServiceLike;
   get?: (name: string) => unknown;
+  on?: (event: string, listener: () => void) => (() => void) | void;
   inject?: (
     deps: readonly string[],
     callback: (subCtx: DshClientContext) => (() => void) | void,
@@ -132,11 +141,12 @@ export interface SlotViewProps {
         tab?: {
           kind?: string;
           visible?: boolean;
+          signal?: AbortSignal;
           navigation?: { address?: string };
         };
       }
     | undefined;
-  tab?: { kind?: string; visible?: boolean };
+  tab?: { kind?: string; visible?: boolean; signal?: AbortSignal };
   kind?: string;
   toolName?: string;
   phase?: "preparing" | "start" | "result";

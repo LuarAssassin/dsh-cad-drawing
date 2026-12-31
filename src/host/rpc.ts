@@ -60,6 +60,7 @@ export function createMiaotuRpc(
     viewerState,
   } = options;
   let lastPreview: PreviewArtifact | null = null;
+  const previewBySession = new Map<string, PreviewArtifact>();
 
   const jobs = new Map<string, AbortController>();
   const pool = new RenderSessionPool(options.cliRunner);
@@ -70,9 +71,15 @@ export function createMiaotuRpc(
     sessionId?: string,
   ) => {
     revision += 1;
-    lastPreview = hydratePreview(artifact);
-    viewerState.recordFromArtifact(lastPreview, sessionId);
-    return lastPreview;
+    const cleanSid = sessionId?.trim() || undefined;
+    const hydrated = hydratePreview(artifact);
+    lastPreview = hydrated;
+    if (cleanSid) {
+      if (hydrated) previewBySession.set(cleanSid, hydrated);
+      else previewBySession.delete(cleanSid);
+    }
+    viewerState.recordFromArtifact(hydrated, cleanSid);
+    return hydrated;
   };
 
   const getSnapshot = (): PluginStateSnapshot => ({
@@ -195,15 +202,36 @@ export function createMiaotuRpc(
       }
     },
 
-    async getLastPreview(): Promise<PreviewArtifact | null> {
+    async getLastPreview(raw?: {
+      sessionId?: string;
+    }): Promise<PreviewArtifact | null> {
+      const query = parseToolInput(ViewerSessionQuerySchema, raw);
+      const sid = query?.sessionId?.trim();
+      if (sid) {
+        const sessionHit = previewBySession.get(sid);
+        if (sessionHit) {
+          const hydrated = hydratePreview(sessionHit);
+          if (hydrated) previewBySession.set(sid, hydrated);
+          return hydrated;
+        }
+        const state = viewerState.get(sid);
+        if (!state?.open || !state.filePath) return null;
+        lastPreview = hydratePreview(lastPreview);
+        return lastPreview &&
+          (lastPreview.sourceDrawing ?? lastPreview.filePath) === state.filePath
+          ? lastPreview
+          : null;
+      }
       lastPreview = hydratePreview(lastPreview);
       return lastPreview;
     },
 
     async setLastPreview(
       artifact: PreviewArtifact | null,
+      raw?: { sessionId?: string },
     ): Promise<PreviewArtifact | null> {
-      return recordPreview(artifact);
+      const query = parseToolInput(ViewerSessionQuerySchema, raw);
+      return recordPreview(artifact, query?.sessionId);
     },
 
     async getViewerState(raw?: {
@@ -230,6 +258,7 @@ export function createMiaotuRpc(
     dispose() {
       for (const controller of jobs.values()) controller.abort();
       jobs.clear();
+      previewBySession.clear();
       vector.dispose();
       pool.dispose();
     },

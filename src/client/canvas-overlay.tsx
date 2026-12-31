@@ -1,3 +1,4 @@
+import type { Bounds } from "../shared/cli-types.ts";
 import type { Point, SnapHit, ViewerMarkup } from "../shared/types.ts";
 import type { ViewportSize, WorldCamera } from "../shared/viewport-camera.ts";
 import type { ViewerTools } from "./use-viewer-tools.ts";
@@ -20,7 +21,8 @@ interface OverlayProps {
   tools: ViewerTools;
   snap?: SnapHit;
   draft?: ViewerMarkup;
-  baseMarks?: ViewerMarkup[];
+  highlightBounds?: Bounds | null;
+  highlightHandle?: string;
   paper: boolean;
   units?: string;
 }
@@ -30,19 +32,21 @@ export function CanvasOverlay({
   tools,
   snap,
   draft,
-  baseMarks = [],
+  highlightBounds,
+  highlightHandle,
   paper,
   units = "",
 }: OverlayProps) {
   const project = (point: Point) => worldToScreen(camera, size, ...point);
-  const bounds = tools.focus?.bounds;
+  const bounds = tools.focus?.bounds ?? highlightBounds ?? undefined;
+  const activeHandle = tools.focus?.bounds ? undefined : highlightHandle;
   const [x, y] = bounds ? project([bounds.min_x, bounds.max_y]) : [0, 0];
   const [right, bottom] = bounds
     ? project([bounds.max_x, bounds.min_y])
     : [0, 0];
   const ink = paper ? "#db3045" : "#ff5c6b";
   const cyan = paper ? "#036e95" : "#5ee7f8";
-  const marks = [...baseMarks, ...tools.marks, ...(draft ? [draft] : [])];
+  const marks = [...tools.marks, ...(draft ? [draft] : [])];
   const points = tools.measuring ? tools.livePoints.map(project) : [];
   const last = points.at(-1);
   const { reading, kind } = tools;
@@ -69,6 +73,7 @@ export function CanvasOverlay({
       {bounds && (
         <rect
           data-testid="miaotu-search-highlight"
+          data-highlight-handle={activeHandle}
           x={x - 5}
           y={y - 5}
           width={Math.max(0, right - x) + 10}

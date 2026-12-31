@@ -5,6 +5,7 @@ import type {
   SearchMatch,
 } from "../shared/types.ts";
 import type { DetailRequest } from "../shared/viewport-camera.ts";
+import type { ReconnectSubscribe } from "./use-viewer-sync.ts";
 import type { ViewerPanel } from "./use-viewer-tools.ts";
 import * as React from "react";
 import { getLocaleBundle } from "./i18n.ts";
@@ -14,14 +15,21 @@ import {
   getActivePreviewArtifact,
   subscribeActivePreviewArtifact,
 } from "./preview-bus.ts";
-import { PdfSummary, StatusBar } from "./sidebar-details.tsx";
-import { copyTextToClipboard, MiaotuMark, sharedStyles } from "./styles.ts";
+import {
+  DrawingPathForm,
+  PdfSummary,
+  SidebarEmptyHeader,
+  StatusBar,
+} from "./sidebar-details.tsx";
+import { copyTextToClipboard, sharedStyles } from "./styles.ts";
 import { useVectorScene } from "./use-vector-scene.ts";
 import {
+  applyWebglStyleChanges,
   buildCanvasResetKey,
   buildDetailPreviewInput,
   buildPreviewUpdateInput,
-  fetchSessionLastPreview,
+  mergePreviewMetadata,
+  restoreSessionViewer,
   useViewerSync,
 } from "./use-viewer-sync.ts";
 import { useViewerTools } from "./use-viewer-tools.ts";
@@ -36,6 +44,8 @@ export interface MiaotuSidebarPreviewProps {
   locale?: string;
   sessionId?: string;
   visible?: boolean;
+  tabSignal?: AbortSignal;
+  subscribeReconnect?: ReconnectSubscribe;
 }
 
 function messageOf(error: unknown) {
@@ -49,9 +59,20 @@ export function MiaotuSidebarPreview({
   locale,
   sessionId,
   visible = true,
+  tabSignal,
+  subscribeReconnect,
 }: MiaotuSidebarPreviewProps) {
   const t = getLocaleBundle(locale);
   const labels = t.sidebar;
+  const [hydrating, setHydrating] = React.useState(() =>
+    Boolean(
+      !initialDrawingPath &&
+        explicit === undefined &&
+        !getActivePreviewArtifact(sessionId) &&
+        api,
+    ),
+  );
+  const [externalRevision, setExternalRevision] = React.useState(0);
   const [baseArtifact, setBaseArtifact] =
     React.useState<PreviewArtifact | null>(() =>
       initialDrawingPath
@@ -67,13 +88,19 @@ export function MiaotuSidebarPreview({
   const requestKey = React.useId();
   const [path, setPath] = React.useState(initialDrawingPath ?? "");
   const [panel, setPanel] = React.useState<ViewerPanel | null>(null);
-  const tools = useViewerTools(baseArtifact, api, panel, labels.general);
+  const tools = useViewerTools(
+    baseArtifact,
+    api,
+    panel,
+    labels.general,
+    externalRevision,
+  );
   useViewerSync(
     api,
     sessionId,
     baseArtifact,
     liveBbox,
-    visible,
+    { visible, hydrating, tabSignal, subscribeReconnect },
     tools.marks,
     tools.syncedMeasurements,
   );
@@ -112,15 +139,7 @@ export function MiaotuSidebarPreview({
           (focus && focus !== pendingFocus.current)
         )
           return;
-        const combined = base
-          ? {
-              ...next,
-              layers: next.layers ?? base.layers,
-              sheets: next.sheets ?? base.sheets,
-              layerCount: next.layerCount ?? base.layerCount,
-              units: next.units ?? base.units,
-            }
-          : next;
+        const combined = mergePreviewMetadata(next, base);
         setBaseArtifact(combined);
         staleRaster.current = false;
         if (combined.kind !== "render" || !combined.imageDataUrl)
@@ -153,7 +172,9 @@ export function MiaotuSidebarPreview({
     const accept = (next: PreviewArtifact | null) => {
       if (next && next === published.current) return;
       revision.current++;
+      setHydrating(false);
       setBaseArtifact(next);
+      setExternalRevision((n) => n + 1);
       setLiveBbox(null);
       staleRaster.current = false;
       setRefining(false);
@@ -165,6 +186,7 @@ export function MiaotuSidebarPreview({
     };
     let unsubscribe: (() => void) | undefined;
     if (initialDrawingPath) {
+      setHydrating(false);
       setPath(initialDrawingPath);
       void render({ path: initialDrawingPath });
     } else if (explicit !== undefined) {
@@ -172,13 +194,22 @@ export function MiaotuSidebarPreview({
     } else {
       unsubscribe = subscribeActivePreviewArtifact(accept, sessionId);
       if (!getActivePreviewArtifact(sessionId) && api) {
-        void fetchSessionLastPreview(api, sessionId)
-          .then((next) => {
-            if (next && request === revision.current) accept(next);
+        setHydrating(true);
+        void restoreSessionViewer(api, sessionId)
+          .then(({ artifact: restored, reopenInput }) => {
+            if (request !== revision.current) return;
+            setHydrating(false);
+            if (restored) accept(restored);
+            else if (reopenInput) void render(reopenInput);
           })
           .catch((err) => {
-            if (request === revision.current) setError(messageOf(err));
+            if (request === revision.current) {
+              setHydrating(false);
+              setError(messageOf(err));
+            }
           });
+      } else {
+        setHydrating(false);
       }
     }
     return () => {
@@ -198,25 +229,19 @@ export function MiaotuSidebarPreview({
 
   function update(changes: Partial<PreviewDrawingInput>, focus?: SearchMatch) {
     if (!baseArtifact?.sourceDrawing) return;
-    const keys = Object.keys(changes);
-    const styleOnly =
-      keys.length > 0 &&
-      keys.every((key) => ["theme", "hideLayers", "dimLayers"].includes(key));
-    if (renderer === "webgl2" && styleOnly && !focus) {
+    const styled =
+      renderer === "webgl2" && !focus
+        ? applyWebglStyleChanges(baseArtifact, changes)
+        : null;
+    if (styled) {
       revision.current++;
-      const next: PreviewArtifact = {
-        ...baseArtifact,
-        theme: changes.theme ?? baseArtifact.theme,
-        hiddenLayers: changes.hideLayers ?? baseArtifact.hiddenLayers,
-        dimmedLayers: changes.dimLayers ?? baseArtifact.dimmedLayers,
-      };
       staleRaster.current = true;
       setPanel(null);
       setBusy(false);
-      setBaseArtifact(next);
+      setBaseArtifact(styled);
       if (!initialDrawingPath && explicit === undefined) {
-        published.current = next;
-        emitActivePreviewArtifact(next, sessionId);
+        published.current = styled;
+        emitActivePreviewArtifact(styled, sessionId);
         published.current = null;
       }
       return;
@@ -293,40 +318,16 @@ export function MiaotuSidebarPreview({
           }
         />
       ) : (
-        <div style={{ padding: "20px 12px 0" }}>
-          <div className="mt-line">
-            <MiaotuMark />
-            <strong>{labels.emptyTitle}</strong>
-          </div>
-          <p className="mt-secondary">
-            {api ? labels.emptyHint : labels.noRpc}
-          </p>
-        </div>
+        <SidebarEmptyHeader hasApi={Boolean(api)} t={t} />
       )}
       {openPath && api && (
-        <form
-          className="mt-line mt-path"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (path.trim() && !busy) void render({ path: path.trim() });
-          }}
-        >
-          <input
-            type="text"
-            aria-label={labels.pathPlaceholder}
-            placeholder={labels.pathPlaceholder}
-            value={path}
-            data-testid="miaotu-drawing-path"
-            onChange={(e) => setPath(e.target.value)}
-          />
-          <button
-            type="submit"
-            className="mt-primary"
-            disabled={busy || !path.trim()}
-          >
-            {labels.open}
-          </button>
-        </form>
+        <DrawingPathForm
+          path={path}
+          busy={busy}
+          t={t}
+          onChangePath={setPath}
+          onSubmitPath={(trimmed) => void render({ path: trimmed })}
+        />
       )}
       {baseArtifact &&
         (baseArtifact.kind === "pdf" ? (

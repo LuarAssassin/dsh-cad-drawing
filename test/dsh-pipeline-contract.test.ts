@@ -161,10 +161,36 @@ describe("dsh lossless JSON & output schema contract across all 13 cad_* tools",
     const statusWithArcAngle = await runToolThroughDshPipeline(viewerTool, {});
     expect(statusWithArcAngle.rendered[0]?.text).toContain("angle=45°");
 
-    await runToolThroughDshPipeline(viewerTool, {
-      handle: "27E7",
+    const viewerFocus = await runToolThroughDshPipeline(viewerTool, {
+      bbox: [5000, 3300, 6650, 4800],
+      handle: "a80",
       dimLayers: ["0"],
+      marks: [
+        { kind: "cloud", a: [5100, 3400], b: [6200, 4400] },
+        { kind: "text", a: [5120, 4450], text: "核对技术要求" },
+      ],
     });
+    const viewerFocusVal = viewerFocus.value as {
+      highlighted_handle: string | null;
+      marks_count: number;
+    };
+    expect(viewerFocusVal.highlighted_handle).toBe("A80");
+    expect(viewerFocusVal.marks_count).toBe(2);
+
+    const readback = await runToolThroughDshPipeline(viewerTool, {});
+    expect(readback.rendered[0]?.text).toContain("Highlighted handle: A80");
+    expect(readback.rendered[0]?.text).toContain("核对技术要求");
+
+    const appended = await runToolThroughDshPipeline(viewerTool, {
+      appendMarks: true,
+      marks: [{ kind: "arrow", a: [6400, 4600], b: [6200, 4400] }],
+    });
+    expect((appended.value as { marks_count: number }).marks_count).toBe(3);
+
+    const cleared = await runToolThroughDshPipeline(viewerTool, {
+      clearMarks: true,
+    });
+    expect((cleared.value as { marks_count: number }).marks_count).toBe(0);
     verifiedTools.add("cad_viewer");
 
     const inspectTool = byName.get("cad_inspect")!;

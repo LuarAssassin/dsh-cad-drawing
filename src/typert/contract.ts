@@ -3,11 +3,12 @@ import { PLUGIN_ID, TYPERT_NAMESPACE } from "../shared/types.ts";
 
 import {
   ActiveViewerStateSchema,
-  BboxSchema,
-  BoundsSchema,
   PdfColorModeSchema,
   PdfInput,
   PdfResult,
+  PreviewArtifactSchema,
+  PreviewDrawingInputSchema,
+  RenderThemeModeSchema,
   SearchInput,
   SearchResult,
   SnapInput,
@@ -16,7 +17,6 @@ import {
   TableInput,
   TableResult,
   ViewerSessionQuerySchema,
-  viewFields,
 } from "./schemas.ts";
 import {
   CloseVectorInputSchema,
@@ -26,7 +26,12 @@ import {
   VectorTilesInputSchema,
   VectorTilesResultSchema,
 } from "./vector-schemas.ts";
-export const RenderThemeModeSchema = z.enum(["dark", "light"]);
+
+export {
+  PreviewArtifactSchema,
+  PreviewDrawingInputSchema,
+  RenderThemeModeSchema,
+};
 
 export const BinaryStatusSchema = z.strictObject({
   state: z.enum([
@@ -69,80 +74,6 @@ export const DesktopAppStatusSchema = z.strictObject({
   platform: z.string(),
   installUrl: z.string(),
   installPrompt: z.string(),
-});
-
-export const PreviewDrawingInputSchema = z.strictObject({
-  ...viewFields,
-  theme: RenderThemeModeSchema.optional(),
-  width: z.number().int().min(256).max(4096).optional(),
-  height: z.number().int().min(256).max(4096).optional(),
-  sheet: z.number().int().min(0).optional(),
-  bbox: BboxSchema.optional(),
-  highlightHandle: z
-    .string()
-    .regex(/^[0-9A-F]+$/i)
-    .optional(),
-  includeMetadata: z.boolean().optional(),
-  viewportOnly: z.boolean().optional(),
-  requestKey: z.string().optional(),
-});
-
-export const PreviewArtifactSchema = z.strictObject({
-  theme: RenderThemeModeSchema.optional(),
-  activeSheet: z.number().int().min(0).nullable().optional(),
-  hiddenLayers: viewFields.hideLayers,
-  dimmedLayers: viewFields.dimLayers,
-  marks: viewFields.marks,
-  snapSupported: z.boolean().optional(),
-  sheets: z
-    .array(
-      z.strictObject({
-        index: z.number().int().min(0),
-        title: z.string().nullable().optional(),
-        width: z.number(),
-        height: z.number(),
-        entityCount: z.number(),
-      }),
-    )
-    .optional(),
-  layers: z
-    .array(
-      z.strictObject({
-        name: z.string(),
-        visible: z.boolean(),
-        entityCount: z.number(),
-      }),
-    )
-    .optional(),
-  entityCount: z.number().optional(),
-  layerCount: z.number().optional(),
-  units: z.string().optional(),
-  elapsedMs: z.number().optional(),
-  warning: z
-    .strictObject({
-      missingXrefs: z.array(z.string()),
-      missingFontCount: z.number(),
-      truncated: z.boolean(),
-    })
-    .optional(),
-  layout: z.string().optional(),
-  bbox: BboxSchema.optional(),
-  kind: z.enum(["render", "diff", "pdf"]),
-  title: z.string(),
-  filePath: z.string(),
-  sourceDrawing: z.string().optional(),
-  imageDataUrl: z.string().optional(),
-  width: z.number().optional(),
-  height: z.number().optional(),
-  bytes: z.number().optional(),
-  pages: z.number().optional(),
-  rasterImages: z.number().optional(),
-  viewportBounds: BoundsSchema.nullable().optional(),
-  hotspotsCount: z.number().optional(),
-  addedSegments: z.number().optional(),
-  removedSegments: z.number().optional(),
-  deepLinkUri: z.string().optional(),
-  updatedAt: z.string(),
 });
 
 export const PluginStateSnapshotSchema = z.strictObject({
@@ -314,12 +245,25 @@ export const TYPERT_INVOCATIONS: readonly TypertInvocationDescriptor[] =
     ),
     defineDirectInvocation(
       "getLastPreview",
-      [],
+      [
+        {
+          name: "input",
+          schema: ViewerSessionQuerySchema,
+          acceptsUndefined: true,
+        },
+      ],
       PreviewArtifactSchema.nullable(),
     ),
     defineDirectInvocation(
       "setLastPreview",
-      [{ name: "artifact", schema: PreviewArtifactSchema.nullable() }],
+      [
+        { name: "artifact", schema: PreviewArtifactSchema.nullable() },
+        {
+          name: "input",
+          schema: ViewerSessionQuerySchema,
+          acceptsUndefined: true,
+        },
+      ],
       PreviewArtifactSchema.nullable(),
     ),
     defineDirectInvocation(

@@ -99,11 +99,19 @@ export function wrapRemoteNamespace(raw: RawRemoteNamespace): MiaotuRpcApi {
     async exportMeasurements(input) {
       return unwrapRemoteResult(await raw.exportMeasurements(input));
     },
-    async getLastPreview() {
-      return unwrapRemoteResult(await raw.getLastPreview());
+    async getLastPreview(input) {
+      return unwrapRemoteResult(
+        await (input === undefined
+          ? raw.getLastPreview()
+          : raw.getLastPreview(input)),
+      );
     },
-    async setLastPreview(artifact) {
-      return unwrapRemoteResult(await raw.setLastPreview(artifact));
+    async setLastPreview(artifact, input) {
+      return unwrapRemoteResult(
+        await (input === undefined
+          ? raw.setLastPreview(artifact)
+          : raw.setLastPreview(artifact, input)),
+      );
     },
   };
 }

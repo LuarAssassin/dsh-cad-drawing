@@ -7,8 +7,13 @@ export function SidebarMarkup({
   tools,
   t,
   onClose,
+  onReduceMarks,
   onExport,
-}: DrawerProps & { tools: ViewerTools; onExport: () => void }) {
+}: DrawerProps & {
+  tools: ViewerTools;
+  onReduceMarks?: () => void;
+  onExport: () => void;
+}) {
   const l = t.sidebar;
   const { mark, setMark, marks, setMarks, text, setText } = tools;
   return (
@@ -49,14 +54,20 @@ export function SidebarMarkup({
             <button
               type="button"
               className="mt-grow"
-              onClick={() => setMarks(marks.slice(0, -1))}
+              onClick={() => {
+                setMarks(marks.slice(0, -1));
+                onReduceMarks?.();
+              }}
             >
               {l.undo}
             </button>
             <button
               type="button"
               className="mt-grow"
-              onClick={() => setMarks([])}
+              onClick={() => {
+                setMarks([]);
+                onReduceMarks?.();
+              }}
             >
               {l.clear}
             </button>

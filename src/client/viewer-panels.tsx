@@ -89,6 +89,9 @@ export function ViewerPanels({
         <SidebarMarkup
           {...common}
           tools={tools}
+          onReduceMarks={() => {
+            if (artifact.marks?.length) update({ marks: undefined });
+          }}
           onExport={() => setPanel("export")}
         />
       );
@@ -98,7 +101,7 @@ export function ViewerPanels({
           {...common}
           path={path}
           api={api}
-          marks={[...(artifact.marks ?? []), ...tools.marks]}
+          marks={tools.marks}
           artifact={artifact}
           bbox={tools.bbox}
         />

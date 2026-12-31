@@ -10,8 +10,8 @@ All DWG/DXF parsing, quantity takeoff, geometric diffing, cropped rendering, and
 ## Routing & Anti-Hallucination Rules
 
 1. **Check the active sidebar viewer first — NEVER use Computer Use (`cua` / `cua_run_code`) on CAD drawings.**
-   - DSH includes a built-in right-sidebar CAD viewer. When a drawing is open there, its path, layout, active sheet, hidden layers, visible viewport bbox, and any **user redline markups (`cloud` / `arrow` / `text` world coordinates) or canvas measurements** appear automatically live per turn in runtime context and via `cad_viewer({})`.
-   - Calling `cad_viewer({ file?, layout?, sheet?, bbox?, handle?, hideLayers?, dimLayers?, theme? })` automatically opens or focuses that session's right-sidebar viewer on the requested target without overwriting another session's tab.
+   - DSH includes a built-in right-sidebar CAD viewer. When a drawing is open there, its path, layout, active sheet, hidden/dimmed layers, highlighted entity handle, visible viewport bbox, and any **redline markups (`cloud` / `arrow` / `text` world coordinates) or canvas measurements** appear automatically live per turn in runtime context and via `cad_viewer({})`.
+   - Calling `cad_viewer({ file?, layout?, sheet?, bbox?, handle?, hideLayers?, dimLayers?, theme?, marks?, clearMarks?, appendMarks? })` automatically opens or focuses that session's right-sidebar viewer, highlights `handle` (echoing `highlighted_handle` and `highlighted_bounds`), and projects or clears live redline `marks` directly on the interactive canvas without overwriting another session's tab.
    - Every single-drawing `cad_*` tool (`cad_viewer`, `cad_inspect`, `cad_sheets`, `cad_layers`, `cad_search`, `cad_blocks`, `cad_query`, `cad_render`, `cad_export_pdf`, `cad_open_desktop`) allows omitting `file` to target the active open sidebar drawing directly, and relative paths passed to any `cad_*` tool resolve automatically against the session working directory.
    - Do **not** use `cad_*` tools on non-CAD source code, Office documents, or ordinary raster images.
 2. **NEVER upload drawings** to external websites or third-party converters.
@@ -34,7 +34,7 @@ Pick only the minimal `cad_*` tools needed:
 
 - **Multi-sheet catalog & title blocks**: `cad_sheets` + `cad_blocks` (`includeInstances: true` extracts structured title-block attributes such as drawing number, title, material, scale, and revision).
 - **Pipe / cable / wall quantity takeoff**: `cad_layers` (exact `total_length` and `closed_area` per layer).
-- **Door / window / equipment BOM & text annotations**: `cad_blocks` + `cad_search` (decodes Chinese SHX text and GB/T 50105 steel symbols). `cad_search` ranks prefix matches then shorter text first; for broad regex text scans, use `query: ".{2,}", regex: true` to skip single-character border grid labels (`1`–`9`, `A`–`H`) and paginate via `offset`.
+- **Door / window / equipment BOM & text annotations**: `cad_blocks` + `cad_search` (decodes Chinese SHX text and GB/T 50105 steel symbols). Broad regex scans (`query: "."` or `".{2,}"`, `regex: true`) automatically rank Chinese and engineering annotations ahead of 1–2 character border grid labels (`1`–`10`, `A`–`H`) and return `next_offset` for pagination.
 - **Spatial & entity geometry queries**: `cad_query` (filter by `handles`, `bbox`, `layers`, `kinds`, plus `nearTextRadius`).
 - **Revision comparison**: `cad_diff` (`baseFile`, `revisedFile`, optional `alignSheets: true` returning `aligned_sheets` shift vectors, `tolerance`, and `renderOut` red/blue overlay PNG + `hotspots`).
 - **Directory-scale batch work**: `cad_batch` (`inspect`, `search`, `sheets`, or `export-pdf`, with `runInBackground: true` when background jobs are available).
@@ -49,5 +49,5 @@ Pick only the minimal `cad_*` tools needed:
 - **Vector review PDF**: `cad_export_pdf` (`mode: "all" | "sheets" | "view"`, `color: "paper" | "mono" | "color"`, optional world-coordinate `marks: [{ "kind": "cloud", "a": [1600, 1620], "b": [2050, 1900] }, { "kind": "arrow", "a": [2400, 2200], "b": [1990, 1850] }, { "kind": "text", "a": [2420, 2220], "text": "Check", "height": 60 }]` — identical to `cad_viewer` markups; `raster_images: 0`).
 - **Schedule / BOM / takeoff spreadsheet**: `cad_export_table` (`format: "xlsx" | "csv"`, with any relational `records: [{ "category": "导线夹", "item": "Φ22 固定孔", "count": 15, "perimeter_mm": 1036.05, "area_mm2": 5686.95 }]`, multi-worksheet `sheets: [{ "name": "图纸目录", "records": [...] }]`, or canonical viewer measurement records).
 - **In-app vs. external viewer handoff**:
-  - Use `cad_viewer({ file?, sheet?, handle?, hideLayers?, dimLayers? })` to display or focus inside DSH's built-in right-sidebar viewer.
+  - Use `cad_viewer({ file?, sheet?, bbox?, handle?, hideLayers?, dimLayers?, marks?, clearMarks?, appendMarks? })` to display, focus, highlight an entity handle, or project live redline markups (`cloud` / `arrow` / `text`) inside DSH's built-in right-sidebar viewer.
   - Use `cad_open_desktop({ file?, layout?, sheet?, handle? })` only when the user wants to launch the external desktop CAD app (`miaotu://open`).

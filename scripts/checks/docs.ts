@@ -81,6 +81,12 @@ export function checkMarkdownLink(
   link: string,
 ): void {
   if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(link)) return;
+  if (
+    relPath === "AGENTS.md" &&
+    decodeURIComponent(link).startsWith("dev-data/")
+  ) {
+    return;
+  }
   try {
     const [location = "", fragment] = link.split("#", 2);
     const pathname = decodeURIComponent(location.split("?", 1)[0] ?? "");

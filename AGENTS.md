@@ -1,52 +1,39 @@
 # AGENTS.md — `dsh-cad-drawing`
 
-Independent MIT-licensed DeepSeek Harness (`dsh`) CAD Drawings plugin repository (`dsh-cad-drawing`, formerly `dsh-miaotu`, powered locally by `miaotu-cli`).
+本文件保持极薄，仅定义产品真实定位、工程铁律与核心文档索引，详细设计与调研均沉入 `docs/` 与 `dev-data/`。
 
-## Collaboration Philosophy — First Principles, Efficiency & Quality First
+## 产品定位与方向
 
-1. **Ground Truth Over Guesswork**: Never assume how DSH works. Inspect real DSH runtime behavior (`systemPrompt` assembly, `output.render()` vs. canonical `value` across `standard` and `ptc` presets, session-scoped UI slots, tool registries) and validate with live runtime dumps and blind subagent evaluations.
-2. **Design for LLM Attention & Information Theory**:
-   - **Universal Domain Naming**: Expose intuitive, universal domain identifiers (`dsh-cad-drawing` package, `cad_*` tools, `cad-drawing` skill, `"CAD 图纸"` / `"CAD Drawings"` UI title) rather than opaque product/brand pinyin; reserve `miaotu` strictly for internal Typert RPC wire IDs, the `miaotu-cli` binary, and `miaotu://open` desktop handoff.
-   - **Push + Pull UI State Awareness**: Synchronize each session's right-sidebar CAD viewer state to the host. Push concise active-drawing snapshots via `ctx.systemPrompt.context` (zero tokens when no drawing is open) and expose zero-argument `cad_viewer` pull/open control so the agent always sees what the user opened.
-   - **Explicit Routing & Anti-CUA Boundaries**: Register a concise `ctx.systemPrompt.section` and trigger-contract skill description defining when to use `cad_*` and explicitly forbidding `cua` / `cua_run_code` screenshots on CAD drawings or the sidebar CAD viewer.
-   - **ACP-Compatible Upfront Tool Registration & Session `cwd` Path Resolution**: Register all 13 `cad_*` tools upfront (~14 KB total serialized schema, well within ACP `eagerCatalogBytes = 32 KB` and zero overhead in `ptc` mode) so Native, PTC, and external ACP bridges (`dshteam_*`, `mcpToolsListChanged: "none"`) never hit `ACP_TEAM_TOOL_UNAVAILABLE`. Always resolve relative input/output paths against the session's `workingDirectory` (`exec.host?.cwd` -> `ctx.workingDirectory` -> `session.header.cwd`), never `process.cwd()`.
-   - **Complete Model-Readable Outputs**: Because DSH `standard` mode sends only `output.render(args, value)` to the model, every tool's `output.render` must emit structured, bounded engineering records and full paths—never UI-only one-line summaries.
-3. **Occam's Razor for Human UI**: Keep primary actions and key facts up front, move secondary technical diagnostics (versions, SHA-256, paths, bounds) into info popovers or collapsible advanced sections, and never claim "offline" inside an online DSH host (state local processing / no drawing upload instead).
+- **定位**：MIT 开源的 DeepSeek Harness（`dsh`）AI CAD 工程图纸插件（包名 `dsh-cad-drawing`，界面标题 `"CAD 图纸"` / `"CAD Drawings"`，底层由本地 Rust 原生引擎 `miaotu-cli` 驱动）。
+- **核心方向**：打造**对人极速顺手的高性能 WebGL2 矢量看图交互画布 + 人机双向实时状态桥 + 对 Agent 完整确定性的六大工程能力（识图、审图、专业算量、标注、改图、绘图）**。
+- **口径红线**：严禁将产品定位或宣传口径自我设限为“只读看图器 / 不支持改图绘图”，也严禁在联网宿主语境下使用“离线 / 100% 离线”作为宣传口径。
 
-## Non-Negotiable Engineering Guardrails
+## 第一性原理协作准则
 
-1. **Single Check Gate**: `bun run check` executes `dprint check && bun run structure && bun run typecheck && bun run lint && bun run test && bun run knip`.
-2. **Zero Comments in Source**: `.ts`, `.tsx`, `.js`, `.mjs`, `.cjs`, and `.css` files must contain zero `//` or `/* */` comments. Put design notes in [docs/architecture.md](docs/architecture.md) and [docs/design-brief.md](docs/design-brief.md).
-3. **File Size Cap (`<= 400` lines)**: Split modules by responsibility before exceeding 400 lines.
-4. **Zero Escape Hatches**: Ban `any`, `as unknown as`, `@ts-ignore` / `@ts-nocheck` / `@ts-expect-error`, `.skip` / `.only` / `xit` / `xtest`, and cross-layer imports.
-5. **Upgrade-Resilient DSH Boundaries**:
-   - Zero `@deepseek-ai/*` in `package.json` `dependencies` and `peerDependencies`.
-   - Tool parameter & output JSON Schemas must only use the official `dsh-tools` keyword whitelist; enforce fine-grained rules with Zod inside `execute()`.
-   - Client bundle (`dist/client.js`) must wrap CJS in `window.__ModuleLoader__.load({ id: "dsh-cad-drawing", ... })` and only reference `react` and `@deepseek-ai/dsh-client-ui-primitives/client` as external `require()` calls.
-   - Localized plugin detail pages must stay wired via `meta.detail` in [locale/zh.json](locale/zh.json) (`docs/DETAIL.zh.md`, pure Chinese) and [locale/en.json](locale/en.json) (`docs/DETAIL.md`, pure English) with relative `preview.zh.svg` / `preview.svg` assets; custom binary routes must register through `ctx.connection.fetch.register` gated by opaque handle tokens.
-   - Prebuilt `miaotu-cli` binaries cover 5 targets (`darwin-arm64`, `darwin-x64`, `win32-x64`, `linux-x64`, `linux-arm64`): Linux builds must target `glibc <= 2.28` (`cargo-zigbuild` `*-unknown-linux-gnu.2.28`, preserving dynamic `dlopen` for Vulkan/Mesa), `darwin-x64` cross-builds must carry an ad-hoc `codesign`, and all binaries must pass zero-private-path-leak checks before updating `SHA256SUMS.txt` on both `miaotu.x3yun.com` and GitHub Releases.
-6. **Proof Before Done**: Run `bun run check`, `bun run build`, `bun run check:pack`, and `bun run proof:ui` with exit code `0`.
+1. **宿主真值优先**：绝不臆测 DSH 运行机制。涉及 `systemPrompt`、`output.render()`、PTC `scoped-repl`、右侧栏生命周期、附件块或远程桥接时，必须核对本机实装 `@deepseek-ai/dsh` 源码与真实运行时行为。
+2. **面向 Agent 注意力与人机同屏设计**：
+   - 统一暴露直觉化通用领域命名（`cad_*` 工具、`cad-drawing` Skill），`miaotu` 仅保留用于内部 RPC 通道、`miaotu-cli` 二进制与 `miaotu://open` 桌面深链。
+   - 维护会话隔离的人 ↔ Agent 右侧栏双向状态同步与反 `cua` 截屏负向路由；相对路径一律按会话 `workingDirectory` 解析（严禁回退 `process.cwd()`）；`output.render()` 必须输出有界结构化工程明细与完整路径。
+   - 涉及标注、改图、绘图等变更操作时，坚持幂等标识与非破坏性事务安全。
+3. **人类 UI 奥卡姆剃刀**：高频画布动作与核心事实前置，技术诊断收纳至信息浮层或高级折叠区；遵循宿主明暗语义 Token，模态深度 `<= 1`。
 
-## Release & Distribution Workflow
+## 机械工程护栏（零妥协）
 
-1. **Bump Version Consistently**: Keep `DEFAULT_CLI_VERSION` unchanged unless `miaotu-cli` itself changes (so users do not redownload the binary). Update the plugin version in:
-   - [package.json](package.json) (`version`)
-   - [src/shared/types.ts](src/shared/types.ts) (`PLUGIN_VERSION`)
-   - [test/plugin-host.test.ts](test/plugin-host.test.ts) (`PLUGIN_VERSION` assertion)
-   - [scripts/verify-dsh-live.mjs](scripts/verify-dsh-live.mjs) (`state.pluginVersion` assertion)
-   - [scripts/proof-dsh-web.mjs](scripts/proof-dsh-web.mjs) (`vX.Y.Z` / `vXYZ` proof markers)
-   - [README.md](README.md), [docs/architecture.md](docs/architecture.md), and [docs/design-brief.md](docs/design-brief.md)
-2. **Local Pre-Release Gate**: Run `bun run format`, `bun run check`, `bun run build`, `bun run check:pack`, `bun run proof:ui` (set `PLAYWRIGHT_MODULE` if Playwright lives outside `node_modules`), and `npm pack --silent --pack-destination target && node scripts/verify-dsh-live.mjs target/dsh-cad-drawing-<version>.tgz` (must report `fiberState: 2` / `ACTIVE` and `pluginVersion: "<version>"`).
-3. **Publish via Tag (`v<version>`)**: Commit, create annotated tag `v<version>` matching `package.json`, and push `main` + `v<version>`. [.github/workflows/release.yml](.github/workflows/release.yml) runs the full check gate, publishes `dsh-cad-drawing` to `https://registry.npmjs.org/` with `--provenance --access public` (via `NPM_TOKEN` secret or npm OIDC Trusted Publishing), triggers `PUT https://registry-direct.npmmirror.com/dsh-cad-drawing/sync`, and creates the GitHub Release with `dsh-cad-drawing-<version>.tgz` without overwriting existing release assets.
-4. **Verify Registry Promotion & DSH Auto-Update**:
-   - Confirm `https://registry.npmjs.org/dsh-cad-drawing` promotes `dist-tags.latest` to `<version>` (npm staged publishing can take ~1–3 minutes); if `npmmirror` ran during the staged window, re-trigger `PUT https://registry-direct.npmmirror.com/dsh-cad-drawing/sync` once `latest` is live.
-   - Verify in an isolated `DSH_HOME` profile installed with the previous npm version that `pluginManager.listVersions("dsh-cad-drawing")` lists `<version>` (`bundle: true`, compatible) and `pluginManager.updateBundle("dsh-cad-drawing", "<version>")` succeeds.
-   - DSH Plugin Manager only enables automatic version checks (`bundle.update === "registry"`) for plugins installed by npm package name (`dsh-cad-drawing`), not `.tgz` URLs or `file:` paths; Electron `desktop` profiles are managed exclusively in the Desktop app UI.
-5. **Sync Static Portal (`miaotu.x3yun.com`)**: Download the exact GitHub Release `dsh-cad-drawing-<version>.tgz` (do not re-pack separately so SHA-256 and `sizeBytes` stay byte-identical), update `releases/dsh-latest.json` and portal tests/build/proof, deploy **additively** (never `rsync --delete` over `releases/cli/` or prior archives; move the new `.tgz` into place before updating `dsh-latest.json`), and verify live HTTPS `200` + SHA-256 + non-regression on `releases/cli/` and `releases/latest.json`.
+1. **单一总检入口**：`bun run check`（串联 `dprint check`、`bun run structure`、`bun run typecheck`、`bun run lint`、`bun run test`、`bun run knip`）。
+2. **零注释 · 行数上限 · 零逃生口**：`.ts/.tsx/.js/.mjs/.cjs/.css` 源码零注释；单文件 `<= 400` 行按职责拆分；严禁 `any`、`as unknown as`、`@ts-ignore`、`.skip/.only` 及跨层违规导入（`shared` / `typert` / `host` / `client`）。
+3. **DSH 抗升级硬边界**：
+   - `package.json` 严禁任何 `@deepseek-ai/*` 进入 `dependencies` 或 `peerDependencies`，宿主服务一律动态探测并优雅降级。
+   - 工具 JSON Schema 严格锁定 `dsh-tools` 官方白名单关键字，细粒度校验放 `execute()` 内由 Zod 执行。
+   - 前端 `dist/client.js` 封装 `window.__ModuleLoader__.load({ id: "dsh-cad-drawing", ... })`，外部 `require` 仅允许 `react` 与 `@deepseek-ai/dsh-client-ui-primitives/client`。
+   - 控制面 RPC 保持轻量 JSON，重二进制瓦片与文件流走认证 Fetch 路由；五平台预编译 `miaotu-cli`（Linux `glibc <= 2.28`、`darwin-x64` ad-hoc 签名）强制 SHA-256 校验且零私有路径泄漏。
+4. **实证交付**：合并或发版前必须跑通 `bun run format`、`bun run check`、`bun run build`、`bun run check:pack`、`bun run proof:ui` 及 `scripts/verify-dsh-live.mjs` 真宿主实装验证；主推 npm 包名安装以启用 DSH 原生自动更新。
 
-## Key Documents
+## 核心文档索引
 
-- [README.md](README.md)
-- [docs/architecture.md](docs/architecture.md)
-- [docs/design-brief.md](docs/design-brief.md)
-- [docs/SKILL.md](docs/SKILL.md)
+- **现行实现与发布文档**：
+  - [项目说明（README.md）](README.md) · [中文插件详情页](docs/DETAIL.zh.md) · [英文插件详情页](docs/DETAIL.md)
+  - [现行架构说明](docs/architecture.md) · [UI 设计简报](docs/design-brief.md) · [内置 Skill SOP](docs/SKILL.md)
+- **下一代架构、竞品与全能力规划（`dev-data/`）**：
+  - [架构客观评估、生态对标与 v2.0 方案](dev-data/01架构/02-架构客观评估、生态对标与下一代架构方案.md) · [v1.1.3 架构中文基线](dev-data/01架构/01-现有架构设计文档（v1.1.3中文版）.md)
+  - [竞品分析：优秀的 AI-CAD 产品](dev-data/00竞品分析/优秀的AI-CAD产品.md) · [竞品分析：优秀 DSH 插件与防崩实践](dev-data/00竞品分析/优秀DSH插件.md)
+  - [算量能力规划（15 模块 / 365 项）](dev-data/02功能规划/03给Agent的能力/03算量能力分析/算量能力规划.md) · [宣传口径草稿](dev-data/04宣传口径/草稿.md)

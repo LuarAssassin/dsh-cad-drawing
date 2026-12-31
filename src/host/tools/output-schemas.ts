@@ -36,80 +36,6 @@ export const DiagnosticsOutputSchema: Record<string, unknown> = {
   },
 };
 
-export const ViewerOutputSchema: Record<string, unknown> = {
-  type: "object",
-  additionalProperties: true,
-  required: [
-    "action",
-    "open",
-    "file",
-    "layout",
-    "active_sheet",
-    "hidden_layers",
-    "dimmed_layers",
-    "visible_bbox",
-  ],
-  properties: {
-    action: { type: "string", enum: ["status", "open"] },
-    open: { type: "boolean" },
-    file: NullableStringSchema,
-    preview_png: { type: "string" },
-    layout: NullableStringSchema,
-    active_sheet: NullableIntSchema,
-    sheet_title: NullableStringSchema,
-    units: NullableStringSchema,
-    theme: {
-      oneOf: [{ type: "string", enum: ["dark", "light"] }, { type: "null" }],
-    },
-    entity_count: NullableIntSchema,
-    layer_count: NullableIntSchema,
-    sheet_count: NullableIntSchema,
-    hidden_layers: { type: "array", items: { type: "string" } },
-    dimmed_layers: { type: "array", items: { type: "string" } },
-    visible_bbox: {
-      oneOf: [{ type: "array", items: { type: "number" } }, { type: "null" }],
-    },
-    marks_count: { type: "integer" },
-    marks: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: true,
-        required: ["kind", "a"],
-        properties: {
-          kind: { type: "string", enum: ["cloud", "arrow", "text"] },
-          a: { type: "array", items: { type: "number" } },
-          b: { type: "array", items: { type: "number" } },
-          height: { type: "number" },
-          text: { type: "string" },
-        },
-      },
-    },
-    measurements: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: true,
-        required: ["category", "kind", "value", "segments"],
-        properties: {
-          category: { type: "string" },
-          kind: {
-            type: "string",
-            enum: ["distance", "polyline", "area", "arc", "angle"],
-          },
-          value: { type: "number" },
-          segments: { type: "array", items: { type: "number" } },
-          points: {
-            type: "array",
-            items: { type: "array", items: { type: "number" } },
-          },
-          active: { type: "boolean" },
-        },
-      },
-    },
-  },
-};
-
 export const InspectOutputSchema: Record<string, unknown> = {
   type: "object",
   additionalProperties: true,
@@ -227,6 +153,7 @@ export const SearchOutputSchema: Record<string, unknown> = {
     total_matches: { type: "integer" },
     offset: { type: "integer" },
     limit: { type: "integer" },
+    next_offset: NullableIntSchema,
     matches: {
       type: "array",
       items: {

@@ -112,7 +112,7 @@ jobs:
 
           Or enter \`${PKG_NAME}\` in DeepSeek Harness **Plugins → Add Plugin**.
 
-          ### Offline Tarball
+          ### Manual Release Tarball
 
           SHA-256 (\`${TARBALL}\`): \`${SHA256}\` (\`${SIZE}\` bytes)
           EOF

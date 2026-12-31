@@ -1,6 +1,6 @@
 ![CAD Drawings plugin preview](preview.svg)
 
-View DWG/DXF engineering drawings right inside DeepSeek Harness's right sidebar without AutoCAD, and let AI automatically detect your open drawing to inspect sheets, search text, count quantities, compare revisions, and export vector PDF and Excel files. Drawings are parsed locally on your machine and kept strictly read-only.
+View DWG/DXF engineering drawings right inside DeepSeek Harness's right sidebar without AutoCAD, and let AI automatically detect your open drawing to inspect sheets, search text, count quantities, compare revisions, and export vector PDF and Excel files powered by a native local engine.
 
 ## What You Can Do
 
@@ -11,7 +11,7 @@ Click any local `.dwg`, `.dxf`, `.ncad`, or `.dwg..octet-stream` file in the fil
 - **Live Open-Drawing Awareness**: Whenever a drawing is open in the right sidebar, its path, active layout, sheet, hidden layers, and visible viewport bounds sync automatically to the session runtime context—so you can ask _"Can you see the drawing I opened?"_ or _"Sum pipe lengths on this drawing"_ without pasting file paths.
 - **Smooth Drawing Navigation**: Pointer-anchored wheel zoom (up to `10,000×`), drag panning, double-click to fit, instant **Blueprint / Paper** theme switching, and multi-sheet navigation.
 - **Cross-Sheet Search & Layer Controls**: Search text across sheets with animated focus highlighting; filter layers by name and set any layer to Show, Dim, or Hide.
-- **Snapping Measurements & Marked Vector PDF**: Measure point-to-point distance, polyline length, and polygon area with endpoint, midpoint, intersection, and nearest-point snaps, then export categorized totals to `.xlsx` or `.csv`. Add redline clouds, arrows, and text notes and export the current view, sheets, or entire drawing to vector PDF under `<dshHome>/exports/miaotu/` without modifying the source file.
+- **Snapping Measurements & Marked Vector PDF**: Measure point-to-point distance, polyline length, and polygon area with endpoint, midpoint, intersection, and nearest-point snaps, then export categorized totals to `.xlsx` or `.csv`. Add redline clouds, arrows, and text notes and export the current view, sheets, or entire drawing to vector PDF under `<dshHome>/exports/miaotu/`.
 
 ### 2. Example Prompts for AI
 
@@ -36,10 +36,10 @@ All 13 `cad_*` tools are registered upfront at session initialization for seamle
 | `cad_render`       | Render targeted high-DPI PNG crops by sheet, world box, or handle for visual checks   |
 | `cad_export_pdf`   | Export true-vector PDF (`0` raster images) in Paper, Mono, or Original with markups   |
 | `cad_export_table` | Export detail + category-summary `.xlsx` workbooks or `.csv` takeoff tables           |
-| `cad_batch`        | Process directories read-only in parallel with background job tracking and cancel     |
+| `cad_batch`        | Process directories in parallel with background job tracking and cancel               |
 | `cad_open_desktop` | Hand off a drawing to an external desktop CAD viewer focused on a sheet or handle     |
 
 ## Local Engine & Boundaries
 
 - **Automatic Engine Setup**: On first use, the plugin downloads and SHA-256 verifies the prebuilt `miaotu-cli` engine for macOS (Apple Silicon/Intel), Windows x64, or Linux (x64/ARM64) and caches it locally. Advanced users can specify a custom binary path in Settings or via `MIAOTU_CLI_BIN`.
-- **Read-Only & Compatibility Notes**: Source DWG/DXF files are never modified or uploaded. Third-party custom entities (such as Tangent/TArch objects) rely on saved `ProxyGraphics`; missing Xrefs and fonts are surfaced directly in tool outputs and the viewer status bar; an external desktop CAD viewer is optional and does not affect the built-in sidebar viewer or the other 12 tools.
+- **Compatibility Notes**: Third-party custom entities (such as Tangent/TArch objects) rely on saved `ProxyGraphics`; missing Xrefs and fonts are surfaced directly in tool outputs and the viewer status bar; an external desktop CAD viewer is optional and does not affect the built-in sidebar viewer or the other 12 tools.

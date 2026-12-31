@@ -105,6 +105,12 @@ export class ViewerStateTracker {
       ...(open && input.visibleBbox !== undefined
         ? { visibleBbox: input.visibleBbox }
         : {}),
+      ...(open && input.highlightHandle
+        ? { highlightHandle: input.highlightHandle.trim().toUpperCase() }
+        : {}),
+      ...(open && input.highlightBounds
+        ? { highlightBounds: input.highlightBounds }
+        : {}),
       ...(marksCount !== undefined ? { marksCount } : {}),
       ...(boundedMarks ? { marks: boundedMarks } : {}),
       ...(boundedMeasurements ? { measurements: boundedMeasurements } : {}),
@@ -162,6 +168,8 @@ export class ViewerStateTracker {
       hiddenLayers: artifact.hiddenLayers,
       dimmedLayers: artifact.dimmedLayers,
       visibleBbox: bboxFromArtifact(artifact),
+      highlightHandle: artifact.highlightHandle ?? null,
+      highlightBounds: artifact.highlightBounds ?? null,
       marksCount:
         preservedMarks?.length ?? (sameDrawing ? (prev?.marksCount ?? 0) : 0),
       marks: preservedMarks,

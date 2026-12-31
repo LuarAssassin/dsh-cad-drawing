@@ -1,0 +1,326 @@
+import type { DshClientContext, SlotViewProps } from "../src/client/index.tsx";
+import type {
+  PreviewArtifact,
+  SyncViewerStateInput,
+} from "../src/shared/types.ts";
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  apply as applyClient,
+  MiaotuSidebarPreview,
+} from "../src/client/index.tsx";
+import {
+  clearActivePreviewArtifacts,
+  emitActivePreviewArtifact,
+} from "../src/client/preview-bus.ts";
+import { resetAutoFocusedToolViews } from "../src/client/tool-view.tsx";
+import { mount, artifact as sampleArtifact } from "./helpers/canvas.tsx";
+import { createMockApi, createMockSnapshot } from "./helpers/client-mocks.ts";
+
+vi.mock("@deepseek-ai/dsh-client-ui-primitives/client", async () => {
+  const { createPrimitivesMock } = await import("./helpers/client-mocks.ts");
+  return createPrimitivesMock();
+});
+
+const cleanups: Array<() => void> = [];
+
+function mountElement(element: React.ReactElement): HTMLDivElement {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  cleanups.push(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+  act(() => {
+    root.render(element);
+  });
+  return host;
+}
+
+beforeAll(() => {
+  (
+    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+beforeEach(() => {
+  clearActivePreviewArtifacts();
+  resetAutoFocusedToolViews();
+});
+
+afterEach(() => {
+  while (cleanups.length > 0) {
+    cleanups.pop()?.();
+  }
+  clearActivePreviewArtifacts();
+  resetAutoFocusedToolViews();
+});
+
+describe("viewer live markups projection, handle highlight overlay, and reconnect resilience", () => {
+  it("projects Agent markups and handle highlight onto an already-open drawing without duplication and syncs Clear back to Host", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi(createMockSnapshot(false));
+      const synced: SyncViewerStateInput[] = [];
+      vi.mocked(api.syncViewerState!).mockImplementation(async (payload) => {
+        synced.push(payload);
+        return null;
+      });
+
+      emitActivePreviewArtifact(
+        {
+          ...sampleArtifact,
+          units: "mm",
+          snapSupported: false,
+        },
+        "sess-live-proj",
+      );
+
+      const view = mount(
+        <MiaotuSidebarPreview
+          api={api}
+          sessionId="sess-live-proj"
+          locale="en"
+        />,
+      );
+      view.wheel(0);
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(view.canvas.querySelectorAll("[data-mark]")).toHaveLength(0);
+
+      const projected: PreviewArtifact = {
+        ...sampleArtifact,
+        units: "mm",
+        snapSupported: false,
+        highlightHandle: "A80",
+        highlightBounds: { min_x: 40, min_y: 50, max_x: 120, max_y: 90 },
+        marks: [
+          { kind: "cloud", a: [30, 40], b: [140, 100] },
+          { kind: "text", a: [35, 105], height: 14, text: "核对导气槽" },
+        ],
+        updatedAt: new Date().toISOString(),
+      };
+      act(() => {
+        emitActivePreviewArtifact(projected, "sess-live-proj");
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+
+      expect(view.canvas.querySelectorAll("[data-mark]")).toHaveLength(2);
+      const highlightRect = view.canvas.querySelector(
+        '[data-testid="miaotu-search-highlight"]',
+      );
+      expect(highlightRect?.getAttribute("data-highlight-handle")).toBe("A80");
+      expect(synced.at(-1)).toMatchObject({
+        open: true,
+        highlightHandle: "A80",
+        marksCount: 2,
+      });
+
+      await act(async () => {
+        view.button("Markup").click();
+      });
+      expect(
+        view.container.querySelector('[data-testid="miaotu-mark-count"]')
+          ?.textContent,
+      ).toBe("2");
+
+      await act(async () => {
+        view.button("Export marked PDF").click();
+      });
+      await act(async () => {
+        view.button("Export vector PDF").click();
+      });
+      expect(api.exportDrawingPdf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          marks: projected.marks,
+        }),
+      );
+
+      await act(async () => {
+        view.button("Markup").click();
+      });
+      act(() => {
+        view.button("Clear").click();
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(view.canvas.querySelectorAll("[data-mark]")).toHaveLength(0);
+      expect(synced.at(-1)?.marksCount).toBe(0);
+      expect(synced.at(-1)?.marks).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restores open drawing on F5 refresh without 0ms null clobber and falls back to re-rendering from ActiveViewerState when PNG cache evicted", async () => {
+    const api = createMockApi(createMockSnapshot(false));
+    const synced: SyncViewerStateInput[] = [];
+    vi.mocked(api.syncViewerState!).mockImplementation(async (payload) => {
+      synced.push(payload);
+      return null;
+    });
+    vi.mocked(api.getViewerState!).mockResolvedValue({
+      sessionId: "sess-refresh",
+      open: true,
+      filePath: "/tmp/evicted-cache.dwg",
+      layout: "Model",
+      activeSheet: 0,
+      theme: "light",
+      visibleBbox: [5000, 3300, 6650, 4800],
+      highlightHandle: "A80",
+      marks: [{ kind: "cloud", a: [5100, 3400], b: [6000, 4200] }],
+      updatedAt: new Date().toISOString(),
+    });
+    vi.mocked(api.getLastPreview).mockResolvedValue(null);
+
+    const host = mountElement(
+      <MiaotuSidebarPreview api={api} locale="en" sessionId="sess-refresh" />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(synced.some((s) => s.open === false)).toBe(false);
+    expect(api.previewDrawing).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/tmp/evicted-cache.dwg",
+        bbox: [5000, 3300, 6650, 4800],
+        theme: "light",
+        highlightHandle: "A80",
+      }),
+    );
+    expect(host.querySelector("img")?.alt).toBe("evicted-cache.dwg");
+  });
+
+  it("preserves Host state across background-lazy tab unmount and re-pushes snapshot on connection reset until tab.signal aborts", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi(createMockSnapshot(true));
+      const synced: SyncViewerStateInput[] = [];
+      vi.mocked(api.syncViewerState!).mockImplementation(async (payload) => {
+        synced.push(payload);
+        return null;
+      });
+      const resetListeners = new Set<() => void>();
+      const slotsMap = new Map<string, React.ComponentType<SlotViewProps>>();
+      const clientCtx: DshClientContext = {
+        locale: { getLocale: () => "en" },
+        remote: { miaotu: api },
+        on(event, listener) {
+          if (event === "connection/reset") resetListeners.add(listener);
+          return () => resetListeners.delete(listener);
+        },
+        slots: {
+          inject(_name, factory) {
+            return factory();
+          },
+          register(opts, comp) {
+            slotsMap.set(`${opts.name}:${opts.key ?? ""}`, comp);
+            return () => {};
+          },
+        },
+      };
+      const dispose = await applyClient(clientCtx);
+      const SidebarSlot = slotsMap.get(
+        "sidebar.right.pane.tab:dsh-cad-drawing#preview",
+      )!;
+
+      emitActivePreviewArtifact(
+        {
+          ...sampleArtifact,
+          title: "Persistent.dwg",
+          sourceDrawing: "/tmp/persistent.dwg",
+        },
+        "sess-tab",
+      );
+
+      const tabAbort = new AbortController();
+      let tabVisible = true;
+      const useTabInfo = () => ({
+        tab: {
+          kind: "dsh-cad-drawing:preview",
+          visible: tabVisible,
+          signal: tabAbort.signal,
+          navigation: { address: "" },
+        },
+      });
+
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      act(() => {
+        root.render(
+          <SidebarSlot sessionId="sess-tab" useTabInfo={useTabInfo} />,
+        );
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(synced.at(-1)?.open).toBe(true);
+
+      tabVisible = false;
+      act(() => {
+        root.render(
+          <SidebarSlot sessionId="sess-tab" useTabInfo={useTabInfo} />,
+        );
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(synced.some((s) => s.open === false)).toBe(false);
+
+      const countBeforeReconnect = synced.length;
+      await act(async () => {
+        for (const fn of resetListeners) fn();
+      });
+      expect(synced.length).toBeGreaterThan(countBeforeReconnect);
+      expect(synced.at(-1)?.filePath).toBe("/tmp/persistent.dwg");
+
+      act(() => {
+        root.unmount();
+      });
+      expect(synced.some((s) => s.open === false)).toBe(false);
+
+      const root2 = createRoot(host);
+      tabVisible = true;
+      act(() => {
+        root2.render(
+          <SidebarSlot sessionId="sess-tab" useTabInfo={useTabInfo} />,
+        );
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      await act(async () => {
+        tabAbort.abort();
+      });
+      expect(synced.at(-1)).toMatchObject({
+        sessionId: "sess-tab",
+        open: false,
+        filePath: null,
+      });
+
+      act(() => root2.unmount());
+      host.remove();
+      await dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
