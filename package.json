@@ -1,7 +1,7 @@
 {
   "name": "dsh-cad-drawing",
   "type": "module",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": false,
   "description": "View DWG/DXF drawings inside DeepSeek Harness without AutoCAD, and let AI inspect sheets, layers, text & block BOMs, revision diffs, and export true-vector PDF/XLSX locally.",
   "license": "MIT",

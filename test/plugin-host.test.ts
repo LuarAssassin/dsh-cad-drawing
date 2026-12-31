@@ -44,7 +44,7 @@ afterEach(() => {
 describe("dsh-cad-drawing v2 host plugin lifecycle, Skill provider & settings migration", () => {
   it("exports valid Cordis inject array and 10-method host Typert manifest", () => {
     expect(pluginName).toBe(PLUGIN_ID);
-    expect(PLUGIN_VERSION).toBe("2.0.0");
+    expect(PLUGIN_VERSION).toBe("2.1.0");
     expect(Array.isArray(hostInject)).toBe(true);
     expect(hostInject).toEqual(["dshHomePath"]);
     expect(TYPERT.package).toBe(PLUGIN_ID);

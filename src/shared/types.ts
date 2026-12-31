@@ -19,7 +19,7 @@ export * from "./viewer-types.ts";
 
 export const PLUGIN_ID = "dsh-cad-drawing";
 export const LEGACY_PLUGIN_ID = "dsh-miaotu";
-export const PLUGIN_VERSION = "2.0.0";
+export const PLUGIN_VERSION = "2.1.0";
 export const CURRENT_SETTINGS_SCHEMA_VERSION = 2;
 export const TYPERT_NAMESPACE = "miaotu";
 export const SKILL_NAME = "cad-drawing";
