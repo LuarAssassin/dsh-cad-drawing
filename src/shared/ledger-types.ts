@@ -7,6 +7,7 @@ export type SyncedMeasurementKind =
   | "distance"
   | "polyline"
   | "area"
+  | "count"
   | "arc"
   | "angle";
 

@@ -42,9 +42,8 @@ import { BinaryAssetService } from "./binary-routes.ts";
 import {
   executeExportFromViewer,
   executeMutateLedger,
-  executeViewerQuery,
-  parseRpc,
-} from "./rpc-viewer-ops.ts";
+} from "./rpc-ledger-export.ts";
+import { executeViewerQuery, parseRpc } from "./rpc-viewer-ops.ts";
 import { resolveDesktopTargetPath } from "./session-cwd.ts";
 
 export interface CreateRpcOptions {
@@ -171,6 +170,10 @@ export function createMiaotuRpc(
         priority: "foreground",
       });
       const ledger = workspaceStore.peekLedger(filePath, sessionCwd);
+      const originalBackup = workspaceStore.findOriginalBackup(
+        filePath,
+        sessionCwd,
+      );
       const hiddenLayers =
         input.hideLayers ?? ledger.layerOverrides?.hidden ?? [];
       const dimmedLayers =
@@ -287,6 +290,8 @@ export function createMiaotuRpc(
         ...(sessionState?.filePath === filePath && sessionState.highlights
           ? { highlights: sessionState.highlights }
           : {}),
+        hasOriginalBackup: Boolean(originalBackup),
+        originalBackupPath: originalBackup?.backupAbsPath ?? null,
         ledger,
         vector,
         raster,

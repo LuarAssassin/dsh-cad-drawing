@@ -134,7 +134,7 @@ export const DrawingLedgerSchema = z.strictObject({
       id: z.string(),
       category: z.string(),
       author: z.enum(["human", "agent"]),
-      kind: z.enum(["distance", "polyline", "area", "arc", "angle"]),
+      kind: z.enum(["distance", "polyline", "area", "count", "arc", "angle"]),
       points: z.array(PointTupleSchema),
       value: z.number().nonnegative(),
       segments: z.array(z.number().nonnegative()),

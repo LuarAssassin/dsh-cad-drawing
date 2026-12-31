@@ -90,6 +90,21 @@ describe("dshCadWorkspaceStore (.dsh-cad/ & INDEX.md protocol)", () => {
     expect(indexMd).toContain("backups/");
     expect(indexMd).toContain("ledgers/");
     expect(indexMd).toContain("Agent (cad_annotate)");
+
+    const scanned = store.listWorkspaceDrawings({ sessionCwd: workspace });
+    expect(scanned.workspaceRoot).toBe(workspace);
+    expect(scanned.drawings).toHaveLength(1);
+    expect(scanned.drawings[0]).toMatchObject({
+      name: "floor-1.dwg",
+      displayPath: "floor-1.dwg",
+      hasOriginalBackup: true,
+      annotationCount: 1,
+    });
+
+    const restored = await store.restoreOriginalBackup(dwg, workspace);
+    expect(restored).toBe(true);
+    expect(fs.readFileSync(dwg, "utf8")).toBe("ORIGINAL-DWG-BYTES-V1");
+    expect(store.findOriginalBackup(dwg, workspace)).toBeNull();
   });
 
   it("routes drawings outside session workingDirectory into <dshHome>/workspaces/<hash>/.dsh-cad/ and enforces 32-image render LRU", async () => {

@@ -63,6 +63,11 @@ export function computeMeasurement(
   kind: Measurement["kind"],
   points: Point[],
 ): Measurement | null {
+  if (kind === "count") {
+    return points.length > 0
+      ? { kind: "count", value: points.length, segments: [], radius: null }
+      : null;
+  }
   if (
     points.length < 2 ||
     (kind === "distance" && points.length !== 2) ||
@@ -94,8 +99,8 @@ export function measurementTotals(
   for (const { category, kind, value } of records) {
     const group = (totals[category] ??= { length: 0, area: 0, count: 0 });
     if (kind === "area") group.area += value;
-    else if (kind !== "angle") group.length += value;
-    group.count++;
+    else if (kind !== "angle" && kind !== "count") group.length += value;
+    group.count += kind === "count" ? value : 1;
   }
   return totals;
 }

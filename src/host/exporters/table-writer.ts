@@ -37,6 +37,7 @@ const CANONICAL_MEASUREMENT_KINDS = new Set([
   "distance",
   "polyline",
   "area",
+  "count",
   "arc",
   "angle",
 ]);

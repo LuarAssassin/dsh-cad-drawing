@@ -67,16 +67,20 @@ export function buildLayerStyles(
   layers: readonly VectorLayerMeta[],
   hidden: readonly string[] = [],
   dimmed: readonly string[] = [],
+  unlocked: readonly string[] = [],
 ): Uint8Array {
   const count = Math.max(1, layers.length);
   const rows = Math.ceil(count / LAYER_TEXTURE_WIDTH);
   const data = new Uint8Array(LAYER_TEXTURE_WIDTH * rows * 4);
   const hide = new Set(hidden.map(asciiLower));
   const dim = new Set(dimmed.map(asciiLower));
+  const unlock = new Set(unlocked.map(asciiLower));
   for (let i = 0; i < count; i++) {
     const layer = layers[i];
     const key = layer ? asciiLower(layer.name) : "";
-    const visible = layer ? layer.visible && !hide.has(key) : true;
+    const visible = layer
+      ? (layer.visible || unlock.has(key)) && !hide.has(key)
+      : true;
     data.set([visible ? 255 : 0, dim.has(key) ? 255 : 0, 64, 255], i * 4);
   }
   return data;

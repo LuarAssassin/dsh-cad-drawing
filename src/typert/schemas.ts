@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { VECTOR_MAX_TILES_PER_REQUEST } from "../shared/vector-types.ts";
 import {
   AssetTokenDescriptorSchema,
   BboxSchema,
@@ -20,6 +19,10 @@ import {
   ViewerSheetSummarySchema,
   ViewerSyncedMeasurementSchema,
 } from "./ledger-schemas.ts";
+import {
+  ViewerQueryInputSchema,
+  ViewerQueryResultSchema,
+} from "./query-schemas.ts";
 import { OpaqueTokenSchema, OpenVectorResultSchema } from "./vector-schemas.ts";
 
 export {
@@ -36,6 +39,8 @@ export {
   ToolPresentationWarningSchema,
   ViewerLayerSummarySchema,
   ViewerMarkupArraySchema,
+  ViewerQueryInputSchema,
+  ViewerQueryResultSchema,
   ViewerSheetSummarySchema,
   ViewerSyncedMeasurementSchema,
 };
@@ -140,133 +145,14 @@ export const DrawingSessionDescriptorSchema = z.strictObject({
   highlightHandle: HexHandleSchema.optional(),
   highlightBounds: BoundsSchema.nullable().optional(),
   highlights: z.array(NamedHighlightGroupSchema).max(64).optional(),
+  hasOriginalBackup: z.boolean().optional(),
+  originalBackupPath: z.string().nullable().optional(),
   ledger: DrawingLedgerSchema,
   vector: OpenVectorResultSchema,
   raster: AssetTokenDescriptorSchema.nullable().optional(),
   elapsedMs: z.number(),
   updatedAt: z.string(),
 });
-
-export const ViewerQueryInputSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("search"),
-    path: z.string().min(1),
-    layout: z.string().optional(),
-    query: z.string().trim().min(1),
-    regex: z.boolean().optional(),
-    sheet: z.number().int().min(0).optional(),
-    offset: z.number().int().min(0).optional(),
-    limit: z.number().int().min(1).max(500).optional(),
-  }),
-  z.strictObject({
-    kind: z.literal("snap"),
-    path: z.string().min(1),
-    layout: z.string().optional(),
-    x: z.number(),
-    y: z.number(),
-    tolerance: z.number().positive(),
-    modeMask: z.number().int().min(0).max(15).optional(),
-    hideLayers: LayerNamesSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("pick"),
-    path: z.string().min(1),
-    layout: z.string().optional(),
-    bbox: BboxSchema,
-    hideLayers: LayerNamesSchema,
-    limit: z.number().int().min(1).max(200).optional(),
-  }),
-  z.strictObject({
-    kind: z.literal("vectorTiles"),
-    token: OpaqueTokenSchema,
-    ids: z
-      .array(z.number().int().min(0))
-      .min(1)
-      .max(VECTOR_MAX_TILES_PER_REQUEST),
-  }),
-  z.strictObject({
-    kind: z.literal("closeVector"),
-    token: OpaqueTokenSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("rasterViewport"),
-    path: z.string().min(1),
-    layout: z.string().optional(),
-    theme: RenderThemeModeSchema.optional(),
-    sheet: z.number().int().min(0).optional(),
-    bbox: BboxSchema.optional(),
-    width: z.number().int().min(256).max(4096).optional(),
-    height: z.number().int().min(256).max(4096).optional(),
-    hideLayers: LayerNamesSchema,
-    dimLayers: LayerNamesSchema,
-    marks: ViewerMarkupArraySchema.optional(),
-    highlightHandle: HexHandleSchema.optional(),
-    requestKey: z.string().optional(),
-  }),
-  z.strictObject({
-    kind: z.literal("readAsset"),
-    token: OpaqueTokenSchema,
-  }),
-]);
-
-export const ViewerQueryResultSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("search"),
-    query: z.string(),
-    totalMatches: z.number().int().min(0),
-    elapsedMs: z.number(),
-    matches: z.array(
-      z.strictObject({
-        handle: z.string(),
-        text: z.string(),
-        layer: z.string(),
-        bounds: BoundsSchema,
-        sheetIndex: z.number().int().min(0).nullable(),
-      }),
-    ),
-  }),
-  z.strictObject({
-    kind: z.literal("snap"),
-    elapsedMs: z.number(),
-    hit: z
-      .strictObject({
-        x: z.number(),
-        y: z.number(),
-        kind: z.enum(["endpoint", "midpoint", "intersection", "nearest"]),
-        distance: z.number().min(0),
-      })
-      .nullable(),
-  }),
-  z.strictObject({
-    kind: z.literal("pick"),
-    entities: z.array(PickedEntitySummarySchema),
-    totalMatched: z.number().int().min(0),
-    aggregateBounds: BoundsSchema.nullable(),
-    elapsedMs: z.number(),
-  }),
-  z.strictObject({
-    kind: z.literal("vectorTiles"),
-    data: z.string(),
-  }),
-  z.strictObject({
-    kind: z.literal("closeVector"),
-    closed: z.boolean(),
-  }),
-  z.strictObject({
-    kind: z.literal("rasterViewport"),
-    asset: AssetTokenDescriptorSchema,
-    width: z.number().int().positive(),
-    height: z.number().int().positive(),
-    viewportBounds: BoundsSchema,
-    elapsedMs: z.number(),
-  }),
-  z.strictObject({
-    kind: z.literal("readAsset"),
-    mediaType: z.string(),
-    fileName: z.string(),
-    dataBase64: z.string(),
-  }),
-]);
 
 export const MutateLedgerInputSchema = z.strictObject({
   path: z.string().min(1),
@@ -322,24 +208,34 @@ export const ExportFromViewerInputSchema = z.discriminatedUnion("kind", [
         (bbox !== undefined && bbox[0] < bbox[2] && bbox[1] < bbox[3]),
       "Expected a non-empty view bbox",
     ),
-  z.strictObject({
-    kind: z.literal("table"),
-    path: z.string().min(1).optional(),
-    sessionId: z.string().min(1).optional(),
-    format: TableFormatSchema,
-    records: z
-      .array(
-        z.strictObject({
-          category: z.string().trim().min(1),
-          kind: z.enum(["distance", "polyline", "area"]),
-          value: z.number().positive(),
-          segments: z.array(z.number().min(0)),
-          points: z.array(PointTupleSchema).optional(),
-          radius: z.null().optional(),
-        }),
-      )
-      .min(1),
-  }),
+  z
+    .strictObject({
+      kind: z.literal("table"),
+      path: z.string().min(1).optional(),
+      sessionId: z.string().min(1).optional(),
+      format: TableFormatSchema,
+      includeTakeoff: z.boolean().optional(),
+      records: z
+        .array(
+          z.strictObject({
+            category: z.string().trim().min(1),
+            kind: z.enum(["distance", "polyline", "area", "count"]),
+            value: z.number().positive(),
+            segments: z.array(z.number().min(0)),
+            points: z.array(PointTupleSchema).optional(),
+            radius: z.null().optional(),
+          }),
+        )
+        .optional(),
+    })
+    .refine(
+      (v) =>
+        Boolean(
+          (v.records && v.records.length > 0) ||
+            (v.includeTakeoff && v.path && v.path.length > 0),
+        ),
+      "Expected non-empty measurement records or includeTakeoff with path",
+    ),
 ]);
 
 export const ViewerExportResultSchema = z.discriminatedUnion("kind", [
@@ -376,12 +272,18 @@ export const ViewerExportResultSchema = z.discriminatedUnion("kind", [
 export const PreviewArtifactSchema = z.strictObject({
   theme: RenderThemeModeSchema.optional(),
   activeSheet: z.number().int().min(0).nullable().optional(),
+  layouts: z.array(z.string()).optional(),
   hiddenLayers: LayerNamesSchema,
   dimmedLayers: LayerNamesSchema,
+  unlockedLayers: LayerNamesSchema,
   marks: ViewerMarkupArraySchema.optional(),
   highlightHandle: HexHandleSchema.optional(),
   highlightBounds: BoundsSchema.nullable().optional(),
   highlights: z.array(NamedHighlightGroupSchema).max(64).optional(),
+  hasOriginalBackup: z.boolean().optional(),
+  originalBackupPath: z.string().nullable().optional(),
+  diffHotspots: z.array(BoundsSchema).max(200).optional(),
+  ledger: DrawingLedgerSchema.optional(),
   snapSupported: z.boolean().optional(),
   sheets: z.array(ViewerSheetSummarySchema).optional(),
   layers: z.array(ViewerLayerSummarySchema).optional(),

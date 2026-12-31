@@ -1,7 +1,6 @@
 import type { Bounds } from "./cli-types.ts";
 import type { WorldBbox } from "./file-resource.ts";
 import type {
-  AuditIssueStatus,
   DrawingLedger,
   NamedHighlightGroup,
   PickedEntitySummary,
@@ -31,6 +30,15 @@ export {
   ledgerAnnotationToViewerMarkup,
   viewerMarkupToLedgerAnnotation,
 } from "./ledger-types.ts";
+export type {
+  ExportFromViewerInput,
+  MutateLedgerInput,
+  MutateLedgerResult,
+  ViewerExportResult,
+  ViewerQueryInput,
+  ViewerQueryResult,
+  WorkspaceDrawingSummary,
+} from "./viewer-rpc-types.ts";
 
 export type PdfColorMode = "paper" | "mono" | "color";
 export type RenderThemeMode = "dark" | "light";
@@ -53,7 +61,7 @@ export interface SnapHit {
 }
 
 export interface Measurement {
-  kind: "distance" | "polyline" | "area";
+  kind: "distance" | "polyline" | "area" | "count";
   value: number;
   segments: number[];
   radius?: number | null;
@@ -207,6 +215,8 @@ export interface DrawingSessionDescriptor {
   highlightHandle?: string;
   highlightBounds?: Bounds | null;
   highlights?: NamedHighlightGroup[];
+  hasOriginalBackup?: boolean;
+  originalBackupPath?: string | null;
   ledger: DrawingLedger;
   vector: OpenVectorResult;
   raster?: AssetTokenDescriptor | null;
@@ -214,188 +224,21 @@ export interface DrawingSessionDescriptor {
   updatedAt: string;
 }
 
-export type ViewerQueryInput =
-  | {
-      kind: "search";
-      path: string;
-      layout?: string;
-      query: string;
-      regex?: boolean;
-      sheet?: number;
-      offset?: number;
-      limit?: number;
-    }
-  | {
-      kind: "snap";
-      path: string;
-      layout?: string;
-      x: number;
-      y: number;
-      tolerance: number;
-      modeMask?: number;
-      hideLayers?: string[];
-    }
-  | {
-      kind: "pick";
-      path: string;
-      layout?: string;
-      bbox: WorldBbox;
-      hideLayers?: string[];
-      limit?: number;
-    }
-  | {
-      kind: "vectorTiles";
-      token: string;
-      ids: number[];
-    }
-  | {
-      kind: "closeVector";
-      token: string;
-    }
-  | {
-      kind: "rasterViewport";
-      path: string;
-      layout?: string;
-      theme?: RenderThemeMode;
-      sheet?: number;
-      bbox?: WorldBbox;
-      width?: number;
-      height?: number;
-      hideLayers?: string[];
-      dimLayers?: string[];
-      marks?: ViewerMarkup[];
-      highlightHandle?: string;
-      requestKey?: string;
-    }
-  | {
-      kind: "readAsset";
-      token: string;
-    };
-
-export type ViewerQueryResult =
-  | {
-      kind: "search";
-      query: string;
-      totalMatches: number;
-      matches: SearchMatch[];
-      elapsedMs: number;
-    }
-  | {
-      kind: "snap";
-      hit: SnapHit | null;
-      elapsedMs: number;
-    }
-  | {
-      kind: "pick";
-      entities: PickedEntitySummary[];
-      totalMatched: number;
-      aggregateBounds: Bounds | null;
-      elapsedMs: number;
-    }
-  | {
-      kind: "vectorTiles";
-      data: string;
-    }
-  | {
-      kind: "closeVector";
-      closed: boolean;
-    }
-  | {
-      kind: "rasterViewport";
-      asset: AssetTokenDescriptor;
-      width: number;
-      height: number;
-      viewportBounds: Bounds;
-      elapsedMs: number;
-    }
-  | {
-      kind: "readAsset";
-      mediaType: string;
-      fileName: string;
-      dataBase64: string;
-    };
-
-export interface MutateLedgerInput {
-  path: string;
-  sessionId?: string;
-  author?: "human" | "agent";
-  layer?: string;
-  annotations?: ViewerMarkup[];
-  measurements?: ViewerSyncedMeasurement[];
-  layerOverrides?: {
-    hidden: string[];
-    dimmed: string[];
-  };
-  verifyTakeoffItem?: {
-    id: string;
-    verified: boolean;
-  };
-  updateAuditIssue?: {
-    id: string;
-    status: AuditIssueStatus;
-  };
-}
-
-export interface MutateLedgerResult {
-  ledger: DrawingLedger;
-  workspaceStoreDir: string;
-  indexPath: string;
-  bridgeRevision: number;
-}
-
-export type ExportFromViewerInput =
-  | {
-      kind: "pdf";
-      path: string;
-      sessionId?: string;
-      layout?: string;
-      mode: PdfRange;
-      color?: PdfColorMode;
-      bbox?: WorldBbox;
-      hideLayers?: string[];
-      dimLayers?: string[];
-      marks?: ViewerMarkup[];
-    }
-  | {
-      kind: "table";
-      path?: string;
-      sessionId?: string;
-      format: TableFormat;
-      records: MeasurementRecord[];
-    };
-
-export type ViewerExportResult =
-  | {
-      kind: "pdf";
-      outPath: string;
-      bytes: number;
-      elapsedMs: number;
-      pages: number;
-      mode: PdfRange;
-      color: PdfColorMode;
-      rasterImages: 0;
-      asset: AssetTokenDescriptor;
-    }
-  | {
-      kind: "table";
-      outPath: string;
-      bytes: number;
-      elapsedMs: number;
-      format: TableFormat;
-      recordCount: number;
-      totals: MeasurementTotals;
-      asset: AssetTokenDescriptor;
-    };
-
 export interface PreviewArtifact {
   theme?: RenderThemeMode;
   activeSheet?: number | null;
+  layouts?: string[];
   hiddenLayers?: string[];
   dimmedLayers?: string[];
+  unlockedLayers?: string[];
   marks?: ViewerMarkup[];
   highlightHandle?: string;
   highlightBounds?: Bounds | null;
   highlights?: NamedHighlightGroup[];
+  hasOriginalBackup?: boolean;
+  originalBackupPath?: string | null;
+  diffHotspots?: Bounds[];
+  ledger?: DrawingLedger;
   snapSupported?: boolean;
   sheets?: ViewerSheetSummary[];
   layers?: ViewerLayerSummary[];

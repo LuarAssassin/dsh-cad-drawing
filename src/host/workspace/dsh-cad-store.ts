@@ -1,4 +1,7 @@
-import type { DrawingLedger } from "../../shared/types.ts";
+import type {
+  DrawingLedger,
+  WorkspaceDrawingSummary,
+} from "../../shared/types.ts";
 import type {
   WorkspaceBackupRecord,
   WorkspaceManifest,
@@ -6,7 +9,6 @@ import type {
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { isCadDrawingPath } from "../../shared/file-resource.ts";
 import {
   createEmptyDrawingLedger,
   PLUGIN_VERSION,
@@ -17,7 +19,6 @@ import {
   isInsideDir,
   isSafeRenderRelPath,
   isWritableBaseDir,
-  safeRemoveRenderCacheFile,
   sha256Hex,
   withEphemeralFilePath,
   withEphemeralJsonFile,
@@ -26,8 +27,14 @@ import {
   createEmptyWorkspaceManifest,
   drawingSlugFor,
   renderWorkspaceIndexMarkdown,
-  toWorkspaceDisplayPath,
 } from "./index-markdown.ts";
+import {
+  allocateStoreExportPath,
+  appendExportDeliverable,
+  restoreOriginalFromStore,
+  scanWorkspaceDrawings,
+  writeRenderPngToStore,
+} from "./workspace-drawings.ts";
 
 export const RENDER_CACHE_MAX_FILES = 32;
 export const RENDER_CACHE_MAX_BYTES = 64 * 1024 * 1024;
@@ -242,6 +249,45 @@ export class DshCadWorkspaceStore {
     return fs.existsSync(backupAbsPath) ? { record: rec, backupAbsPath } : null;
   }
 
+  listWorkspaceDrawings(options: {
+    sessionCwd?: string;
+    query?: string;
+    limit?: number;
+  }): { workspaceRoot: string | null; drawings: WorkspaceDrawingSummary[] } {
+    const cleanCwd = options.sessionCwd?.trim()
+      ? path.resolve(options.sessionCwd.trim())
+      : undefined;
+    let manifest: WorkspaceManifest | null = null;
+    if (cleanCwd && fs.existsSync(cleanCwd)) {
+      const loc = this.resolveLocation(cleanCwd, cleanCwd);
+      if (fs.existsSync(loc.manifestPath)) {
+        manifest = this.readManifestOrCreate(loc);
+      }
+    }
+    return scanWorkspaceDrawings({
+      ...options,
+      sessionCwd: cleanCwd,
+      manifest,
+    });
+  }
+
+  async restoreOriginalBackup(
+    drawingPath: string,
+    sessionCwd?: string,
+  ): Promise<boolean> {
+    const absDrawing = path.resolve(drawingPath);
+    const loc = this.resolveLocation(absDrawing, sessionCwd);
+    if (!fs.existsSync(loc.manifestPath)) return false;
+    return this.withLock(loc.storeDir, () =>
+      restoreOriginalFromStore({
+        absDrawing,
+        loc,
+        manifest: this.readManifestOrCreate(loc),
+        commit: (next) => this.commitManifestAndIndex(loc, next, true),
+      }),
+    );
+  }
+
   async ensureFirstTouchBackup(
     drawingPath: string,
     sessionCwd?: string,
@@ -385,29 +431,11 @@ export class DshCadWorkspaceStore {
     sessionCwd: string | undefined,
     suggestedFileName: string,
   ): { outPath: string; location: ResolvedStoreLocation } {
-    const loc = this.resolveLocation(sourceDrawingOrCwd, sessionCwd);
-    let cleanName =
-      suggestedFileName
-        .replace(/[/\\:*?"<>|]+/g, "_")
-        .replace(/^\.+/, "")
-        .trim() || `export-${Date.now()}`;
-    if (isCadDrawingPath(sourceDrawingOrCwd)) {
-      const { displayPath } = drawingSlugFor(
-        path.resolve(sourceDrawingOrCwd),
-        loc.workspaceRoot,
-      );
-      if (path.posix.dirname(displayPath) !== ".") {
-        const tag = sha256Hex(displayPath).slice(0, 6);
-        const parsed = path.parse(cleanName);
-        cleanName = `${parsed.name}-${tag}${parsed.ext}`;
-      }
-    }
-    const exportsDir = path.join(loc.storeDir, "exports");
-    fs.mkdirSync(exportsDir, { recursive: true });
-    return {
-      outPath: path.join(exportsDir, cleanName),
-      location: loc,
-    };
+    return allocateStoreExportPath(
+      sourceDrawingOrCwd,
+      this.resolveLocation(sourceDrawingOrCwd, sessionCwd),
+      suggestedFileName,
+    );
   }
 
   async recordExportDeliverable(options: {
@@ -419,31 +447,17 @@ export class DshCadWorkspaceStore {
   }): Promise<ResolvedStoreLocation> {
     const anchor = options.sourceDrawingPath || options.outPath;
     const loc = this.resolveLocation(anchor, options.sessionCwd);
-    return this.withLock(loc.storeDir, () => {
-      const manifest = this.readManifestOrCreate(loc);
-      const outDisplayPath = toWorkspaceDisplayPath(
-        path.resolve(options.outPath),
-        loc.workspaceRoot,
-      );
-      const sourceDisplay = options.sourceDrawingPath
-        ? toWorkspaceDisplayPath(
-            path.resolve(options.sourceDrawingPath),
-            loc.workspaceRoot,
-          )
-        : "—";
-      manifest.exports = manifest.exports
-        .filter((item) => item.outDisplayPath !== outDisplayPath)
-        .concat({
-          outDisplayPath,
-          kindLabel: options.kindLabel,
-          sourceDrawingPath: sourceDisplay,
-          metrics: options.metrics,
-          createdAt: new Date().toISOString(),
-        })
-        .slice(-50);
-      this.commitManifestAndIndex(loc, manifest, true);
-      return loc;
-    });
+    return this.withLock(loc.storeDir, () =>
+      appendExportDeliverable({
+        loc,
+        manifest: this.readManifestOrCreate(loc),
+        sourceDrawingPath: options.sourceDrawingPath,
+        outPath: options.outPath,
+        kindLabel: options.kindLabel,
+        metrics: options.metrics,
+        commit: (next) => this.commitManifestAndIndex(loc, next, true),
+      }),
+    );
   }
 
   async storeRenderPng(options: {
@@ -456,40 +470,17 @@ export class DshCadWorkspaceStore {
       options.sourceDrawingPath,
       options.sessionCwd,
     );
-    return this.withLock(loc.storeDir, () => {
-      const hash = sha256Hex(options.pngBytes).slice(0, 10);
-      const safePrefix = options.prefix
-        .replace(/[^\w\u3400-\u9FFF-]+/gu, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 48);
-      const relPath = `renders/${safePrefix || "crop"}-${hash}.png`;
-      const outPath = path.join(loc.storeDir, relPath);
-      atomicWriteFileSync(outPath, options.pngBytes);
-
-      const manifest = this.readManifestOrCreate(loc);
-      const now = Date.now();
-      const filtered = manifest.renders.filter((r) => r.relPath !== relPath);
-      filtered.push({
-        relPath,
-        bytes: options.pngBytes.byteLength,
-        usedAtMs: now,
-      });
-      filtered.sort((a, b) => a.usedAtMs - b.usedAtMs);
-
-      let totalBytes = filtered.reduce((sum, item) => sum + item.bytes, 0);
-      while (
-        filtered.length > RENDER_CACHE_MAX_FILES ||
-        totalBytes > RENDER_CACHE_MAX_BYTES
-      ) {
-        if (filtered.length === 1 && filtered[0]?.relPath === relPath) break;
-        const evicted = filtered.shift();
-        if (!evicted) break;
-        totalBytes -= evicted.bytes;
-        safeRemoveRenderCacheFile(loc.storeDir, evicted.relPath);
-      }
-      manifest.renders = filtered;
-      this.commitManifestAndIndex(loc, manifest, false);
-      return { outPath, location: loc };
-    });
+    return this.withLock(loc.storeDir, () => ({
+      outPath: writeRenderPngToStore({
+        loc,
+        manifest: this.readManifestOrCreate(loc),
+        prefix: options.prefix,
+        pngBytes: options.pngBytes,
+        maxFiles: RENDER_CACHE_MAX_FILES,
+        maxBytes: RENDER_CACHE_MAX_BYTES,
+        commit: (next) => this.commitManifestAndIndex(loc, next, false),
+      }),
+      location: loc,
+    }));
   }
 }

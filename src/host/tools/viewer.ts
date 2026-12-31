@@ -126,8 +126,7 @@ export function createCadViewerTool(deps: CadToolDeps): DshToolDefinition {
       persistMarks: BOOL_S,
       openDesktop: {
         type: "boolean",
-        description:
-          "Also launch optional Miaotu CAD desktop companion (`miaotu://open`).",
+        description: "Also launch optional local CAD desktop companion.",
       },
     }),
     output: {
