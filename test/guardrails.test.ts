@@ -319,6 +319,22 @@ describe("anti-AI-slop structural guardrail meta-tests", () => {
         e.includes("limit"),
       ),
     ).toBe(true);
+
+    expect(
+      inspectSkillDoc(
+        `${validFront}Use cad_viewer with Echo Ping sonar.\n`,
+        "cad-drawing",
+        ["cad_viewer"],
+      ).some((e) => e.includes("metaphor")),
+    ).toBe(true);
+
+    expect(
+      inspectSkillDoc(
+        `${validFront}Use cad_viewer via miaotu engine.\n`,
+        "cad-drawing",
+        ["cad_viewer"],
+      ).some((e) => e.includes("brand")),
+    ).toBe(true);
   });
 
   it("keeps package.json check gate, lefthook prepare, and CI workflow aligned", () => {

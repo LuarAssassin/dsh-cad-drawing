@@ -8,6 +8,9 @@ import { report } from "./report.ts";
 
 export const SKILL_DOC_REL_PATH = "docs/SKILL.md";
 export const SKILL_DOC_MAX_BYTES = 8000;
+export const AGENT_FORBIDDEN_METAPHOR_RE =
+  /\b(?:echo|sonar|sounding|ping)\b|鲸呐|回声|声呐|航标|深海|秒图/iu;
+export const SKILL_FORBIDDEN_BRAND_RE = /\bmiaotu\b|秒图/iu;
 
 interface MarkdownNode {
   type: string;
@@ -203,7 +206,38 @@ export function inspectSkillDoc(
     }
   }
 
+  const metaphorHit = AGENT_FORBIDDEN_METAPHOR_RE.exec(content);
+  if (metaphorHit) {
+    errors.push(
+      `SKILL.md contains human-UI metaphor term "${metaphorHit[0]}" (violates Agent discourse isolation).`,
+    );
+  }
+  const brandHit = SKILL_FORBIDDEN_BRAND_RE.exec(content);
+  if (brandHit) {
+    errors.push(
+      `SKILL.md contains brand term "${brandHit[0]}" (violates Agent discourse isolation).`,
+    );
+  }
+
   return errors;
+}
+
+export function checkAgentDiscourseIsolation(): void {
+  for (const dir of ["src/host", "src/shared", "src/typert"]) {
+    walk(dir, (relPath) => {
+      if (!/\.(?:ts|tsx|js|mjs|cjs)$/.test(relPath)) return;
+      const source = readSource(relPath);
+      const hit = AGENT_FORBIDDEN_METAPHOR_RE.exec(source);
+      if (hit) {
+        report(
+          relPath,
+          source,
+          hit.index,
+          `Forbidden UI metaphor term "${hit[0]}" in non-client module (must stay isolated in src/client/ and locale/*.json).`,
+        );
+      }
+    });
+  }
 }
 
 export function checkDocs(): void {
@@ -235,4 +269,5 @@ export function checkDocs(): void {
   } else {
     report(SKILL_DOC_REL_PATH, "", 0, "Missing required docs/SKILL.md.");
   }
+  checkAgentDiscourseIsolation();
 }

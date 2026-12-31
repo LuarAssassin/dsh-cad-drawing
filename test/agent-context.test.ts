@@ -284,4 +284,89 @@ describe("first-principles Agent context, 6-tool catalog, and bidirectional side
 
     await plugin.dispose();
   });
+
+  it("enforces 100% physical isolation between Human-UI Project ECHO lexicon and Agent-injected context", async () => {
+    const forbiddenAgentTerms =
+      /\b(?:echo|sonar|sounding|ping|miaotu)\b|鲸呐|回声|声呐|航标|深海|秒图/iu;
+    const wsDir = fs.mkdtempSync(path.join(tempDir, "iso-ws-"));
+    const dwgPath = path.join(wsDir, "A-101.dwg");
+    fs.writeFileSync(dwgPath, "DUMMY-DWG", "utf8");
+
+    const harness = createScopedHostHarness();
+    const plugin = createMiaotuPlugin(harness.ctx, {
+      dshHome: tempDir,
+      initialConfig: { customBinaryPath: mockCliPath },
+      desktopOptions: { existsSyncFn: () => false },
+    });
+
+    for (const tool of harness.directTools) {
+      expect(tool.name).not.toMatch(forbiddenAgentTerms);
+      expect(tool.description).not.toMatch(forbiddenAgentTerms);
+      expect(JSON.stringify(tool.parameters)).not.toMatch(forbiddenAgentTerms);
+      expect(JSON.stringify(tool.output.schema)).not.toMatch(
+        forbiddenAgentTerms,
+      );
+    }
+
+    for (const sec of harness.sections) {
+      const text = typeof sec.text === "string" ? sec.text : "";
+      expect(text).not.toMatch(forbiddenAgentTerms);
+    }
+
+    await plugin.rpc.syncSessionViewer({
+      sessionId: "sess-iso",
+      open: true,
+      filePath: dwgPath,
+      layout: "Model",
+      units: "mm",
+      selectedHandles: ["2F8A"],
+    });
+    const dynCtx = harness.contexts.find(
+      (c) => c.name === CAD_PROMPT_CONTEXT_NAME,
+    );
+    const activeCtxText =
+      typeof dynCtx?.text === "function"
+        ? dynCtx.text({ session: { id: "sess-iso" } })
+        : "";
+    expect(activeCtxText).not.toMatch(forbiddenAgentTerms);
+
+    const skillDoc = fs.readFileSync(
+      path.resolve(import.meta.dirname, "../docs/SKILL.md"),
+      "utf8",
+    );
+    expect(skillDoc).not.toMatch(forbiddenAgentTerms);
+
+    const execCtx = {
+      workingDirectory: wsDir,
+      agent: { session: { id: "sess-iso", workingDirectory: wsDir } },
+      sessionId: "sess-iso",
+    };
+    const inspectTool = plugin.tools.find((t) => t.name === "cad_inspect")!;
+    const inspectOut = await inspectTool.execute({ file: dwgPath }, execCtx);
+    expect(
+      firstText(inspectTool.output.render({ file: dwgPath }, inspectOut)),
+    ).not.toMatch(forbiddenAgentTerms);
+
+    const annotateTool = plugin.tools.find((t) => t.name === "cad_annotate")!;
+    const annOut = await annotateTool.execute(
+      {
+        file: dwgPath,
+        action: "add",
+        marks: [{ kind: "cloud", a: [0, 0], b: [100, 100] }],
+      },
+      execCtx,
+    );
+    expect(
+      firstText(annotateTool.output.render({ file: dwgPath }, annOut)),
+    ).not.toMatch(forbiddenAgentTerms);
+
+    const indexMdPath =
+      (annOut as { index_path?: string | null }).index_path ?? "";
+    expect(fs.existsSync(indexMdPath)).toBe(true);
+    expect(fs.readFileSync(indexMdPath, "utf8")).not.toMatch(
+      forbiddenAgentTerms,
+    );
+
+    await plugin.dispose();
+  });
 });

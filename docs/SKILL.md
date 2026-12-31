@@ -5,7 +5,7 @@ description: Use when working with DWG/DXF/NCAD CAD drawings or the DSH right-si
 
 # CAD Drawing Engineering Workflow (`cad-drawing`)
 
-All DWG/DXF parsing, entity & block queries, geometric diffing, redline annotation persistence, cropped rendering, and vector PDF / XLSX delivery run locally on the host machine via `miaotu-cli` and share one hot in-memory drawing session with the right-sidebar WebGL2 canvas.
+All DWG/DXF parsing, entity & block queries, geometric diffing, redline annotation persistence, cropped rendering, and vector PDF / XLSX delivery run locally on the host machine via the native CAD engine and share one hot in-memory drawing session with the right-sidebar WebGL2 canvas.
 
 ## Core Principles & Routing Rules
 
