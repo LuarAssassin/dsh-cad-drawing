@@ -147,12 +147,15 @@ export async function executeMutateLedger(
     },
   );
 
-  const bridgeRevision = ctx.coordinator.notifyLedgerUpdated({
-    drawingPath: filePath,
-    sessionId: input.sessionId,
-    marks: ledgerAnnotationsToViewerMarkups(ledger.annotations),
-    measurements: ledgerMeasurementsToSynced(ledger.measurements),
-  });
+  const bridgeRevision =
+    author === "agent"
+      ? ctx.coordinator.notifyLedgerUpdated({
+          drawingPath: filePath,
+          sessionId: input.sessionId,
+          marks: ledgerAnnotationsToViewerMarkups(ledger.annotations),
+          measurements: ledgerMeasurementsToSynced(ledger.measurements),
+        })
+      : (ctx.coordinator.get(input.sessionId)?.bridgeRevision ?? 0);
 
   return {
     ledger,

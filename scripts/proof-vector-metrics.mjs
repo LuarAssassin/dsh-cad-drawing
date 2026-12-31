@@ -123,7 +123,15 @@ export function trackTransport(page) {
   page.on("request", (req) => {
     const url = req.url();
     if (url.includes("/api/miaotu/vector")) state.binary += 1;
-    else if (req.method() === "POST" && url.includes("/api/"))
+    else if (
+      req.method() === "POST" &&
+      url.includes("/api/") &&
+      (url.includes("openDrawingSession") ||
+        url.includes("viewerQuery") ||
+        (req.postData() ?? "").includes("openDrawingSession") ||
+        (req.postData() ?? "").includes("rasterViewport") ||
+        (req.postData() ?? "").includes("vectorTiles"))
+    )
       state.typert += 1;
   });
   page.on("response", async (res) => {

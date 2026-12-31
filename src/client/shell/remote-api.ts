@@ -1,7 +1,19 @@
 import type { MiaotuRpcApi } from "../../shared/types.ts";
-import type { DshClientContext, RawRemoteNamespace } from "./client-types.ts";
-import { TYPERT_NAMESPACE } from "../../shared/types.ts";
+import type {
+  DshClientConnectionServiceLike,
+  DshClientContext,
+  DshSidebarRightServiceLike,
+  RawRemoteNamespace,
+} from "./client-types.ts";
+import {
+  buildDshFileResourceAddress,
+  isCadDrawingPath,
+} from "../../shared/file-resource.ts";
+import { PLUGIN_ID, TYPERT_NAMESPACE } from "../../shared/types.ts";
 import { unwrapRemoteResult } from "../../typert/contract.ts";
+
+export const PREVIEW_SIDEBAR_TAB_KIND = `${PLUGIN_ID}:preview`;
+export const PREVIEW_TAB_DEFINITION_ID = `${PLUGIN_ID}#preview`;
 
 export function readOptionalClientService<T>(
   ctx: DshClientContext,
@@ -82,6 +94,10 @@ export function wrapRemoteNamespace(raw: RawRemoteNamespace): MiaotuRpcApi {
 }
 
 export function resolveRemoteApi(ctx: DshClientContext): MiaotuRpcApi | null {
+  const remoteSvc = readOptionalClientService<DshClientContext["remote"]>(
+    ctx,
+    "remote",
+  );
   const raw =
     readOptionalClientService<RawRemoteNamespace>(
       ctx,
@@ -91,8 +107,98 @@ export function resolveRemoteApi(ctx: DshClientContext): MiaotuRpcApi | null {
       ctx,
       `remote.${TYPERT_NAMESPACE}`,
     ) ??
-    (ctx.remote && Object.hasOwn(ctx.remote, TYPERT_NAMESPACE)
-      ? ctx.remote.miaotu
+    (remoteSvc && Object.hasOwn(remoteSvc, TYPERT_NAMESPACE)
+      ? remoteSvc.miaotu
       : undefined);
   return raw ? wrapRemoteNamespace(raw) : null;
+}
+
+export function createReconnectSubscriber(
+  ctx: DshClientContext,
+): (listener: () => void) => () => void {
+  return (listener) => {
+    const cleanups: Array<() => void> = [];
+    const conn = readOptionalClientService<DshClientConnectionServiceLike>(
+      ctx,
+      "connection",
+    );
+    const gen = conn?.generation;
+    if (typeof gen?.subscribe === "function") {
+      let lastGen = gen.getSnapshot?.();
+      const offGen = gen.subscribe(() => {
+        const nextGen = gen.getSnapshot?.();
+        const becameReady = nextGen !== undefined && nextGen !== lastGen;
+        lastGen = nextGen;
+        if (becameReady) listener();
+      });
+      if (typeof offGen === "function") cleanups.push(offGen);
+    }
+    if (typeof ctx.on === "function") {
+      const offReset = ctx.on("connection/reset", listener);
+      if (typeof offReset === "function") cleanups.push(offReset);
+    }
+    return () => {
+      for (const fn of cleanups) fn();
+    };
+  };
+}
+
+function resolveSidebarTargetSessionId(
+  sidebarRight: DshSidebarRightServiceLike,
+  requestedSessionId: string | undefined,
+): string | undefined {
+  const cleanRequested = requestedSessionId?.trim() || undefined;
+  const cleanMounted =
+    sidebarRight.mounted?.getSnapshot?.()?.trim() || undefined;
+  if (cleanRequested && typeof sidebarRight.tabsIn === "function") {
+    if (sidebarRight.tabsIn(cleanRequested).length > 0) {
+      return cleanRequested;
+    }
+    if (cleanMounted && sidebarRight.tabsIn(cleanMounted).length > 0) {
+      return cleanMounted;
+    }
+    return undefined;
+  }
+  return cleanRequested ?? cleanMounted;
+}
+
+export function openDrawingResourceInSidebar(
+  ctx: DshClientContext,
+  drawingPath: string | undefined,
+  sessionId: string | undefined,
+): boolean {
+  const sidebarRight = readOptionalClientService<DshSidebarRightServiceLike>(
+    ctx,
+    "sidebarRight",
+  );
+  if (!sidebarRight) return false;
+  const targetSessionId = resolveSidebarTargetSessionId(
+    sidebarRight,
+    sessionId,
+  );
+  try {
+    if (drawingPath && isCadDrawingPath(drawingPath)) {
+      const address = buildDshFileResourceAddress(drawingPath, targetSessionId);
+      if (
+        targetSessionId &&
+        typeof sidebarRight.openResourceIn === "function"
+      ) {
+        sidebarRight.openResourceIn(targetSessionId, address, {
+          kind: PREVIEW_SIDEBAR_TAB_KIND,
+        });
+        return true;
+      }
+      if (typeof sidebarRight.openResource === "function") {
+        sidebarRight.openResource(address, { kind: PREVIEW_SIDEBAR_TAB_KIND });
+        return true;
+      }
+    }
+    if (typeof sidebarRight.openTab === "function") {
+      sidebarRight.openTab(PREVIEW_SIDEBAR_TAB_KIND);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }

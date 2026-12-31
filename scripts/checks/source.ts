@@ -6,6 +6,7 @@ import {
   checkFsWriteCapabilities,
   checkSublayerAndCapabilityImport,
 } from "./capabilities.ts";
+import { checkCordisContextAccess } from "./cordis-context.ts";
 import { readSource } from "./files.ts";
 import { report } from "./report.ts";
 
@@ -367,6 +368,7 @@ function checkTs(
   scanTokens(ast);
   visitNode(ast);
   checkFsWriteCapabilities(file, ast, violations);
+  checkCordisContextAccess(file, ast, violations);
 }
 
 function checkCss(source: string, violations: SourceViolation[]): void {

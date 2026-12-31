@@ -30,5 +30,5 @@ bun run check
 bun run build
 bun run check:pack
 bun run proof:ui
-MIAOTU_CLI_BIN=/path/to/miaotu-cli MIAOTU_TEST_DWG=/path/to/sample.dxf node scripts/verify-dsh-live.mjs target/dsh-cad-drawing-2.1.0.tgz
+MIAOTU_CLI_BIN=/path/to/miaotu-cli MIAOTU_TEST_DWG=/path/to/sample.dxf node scripts/verify-dsh-live.mjs target/dsh-cad-drawing-2.1.1.tgz
 ```

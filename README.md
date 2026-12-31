@@ -20,7 +20,7 @@ dsh plugin --profile web add dsh-cad-drawing
 ### 内网 / 手动安装包（GitHub Releases）
 
 ```bash
-dsh plugin --profile web add https://github.com/LuarAssassin/dsh-cad-drawing/releases/download/v2.1.0/dsh-cad-drawing-2.1.0.tgz
+dsh plugin --profile web add https://github.com/LuarAssassin/dsh-cad-drawing/releases/download/v2.1.1/dsh-cad-drawing-2.1.1.tgz
 ```
 
 首次打开图纸或调用工具时，插件按国内主镜像（`https://miaotu.x3yun.com/releases/cli/v1.0.5/`）与 GitHub Release 备援自动拉取对应平台的 `miaotu-cli` 二进制并执行 **SHA-256 校验**，支持 **macOS (`darwin-arm64` / `darwin-x64`)**、**Windows (`win32-x64`)** 与 **Linux (`linux-x64` / `linux-arm64`, `glibc >= 2.28`)**；亦可在设置页指定自定义 `miaotu-cli` 路径或环境变量 `MIAOTU_CLI_BIN`。

@@ -3,9 +3,8 @@ import type {
   ToolPresentationMeta,
 } from "../../shared/types.ts";
 import type {
-  DshClientConnectionServiceLike,
   DshClientContext,
-  DshSidebarRightServiceLike,
+  DshClientLocaleService,
   DshSidebarRightTabsServiceLike,
   SlotViewProps,
 } from "./client-types.ts";
@@ -15,7 +14,6 @@ import {
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import {
-  buildDshFileResourceAddress,
   isCadDrawingPath,
   parseDshFileResourceAddress,
 } from "../../shared/file-resource.ts";
@@ -32,7 +30,11 @@ import {
   getActivePreviewArtifact,
 } from "./preview-bus.ts";
 import {
+  createReconnectSubscriber,
   isRemoteBrowserClient,
+  openDrawingResourceInSidebar,
+  PREVIEW_SIDEBAR_TAB_KIND,
+  PREVIEW_TAB_DEFINITION_ID,
   readOptionalClientService,
   resolveRemoteApi,
 } from "./remote-api.ts";
@@ -40,14 +42,21 @@ import { copyTextToClipboard, EchoGuideIcon, EchoMark } from "./styles.ts";
 import { UiMenuItemButton } from "./ui-kit.tsx";
 
 export type { DshClientContext, SlotViewProps } from "./client-types.ts";
+export {
+  openDrawingResourceInSidebar,
+  PREVIEW_SIDEBAR_TAB_KIND,
+  PREVIEW_TAB_DEFINITION_ID,
+};
 
-export const PREVIEW_SIDEBAR_TAB_KIND = `${PLUGIN_ID}:preview`;
-export const PREVIEW_TAB_DEFINITION_ID = `${PLUGIN_ID}#preview`;
 export const name = PLUGIN_ID;
 export const inject = ["remote", "slots", "locale"] as const;
 
 function readActiveLocale(ctx: DshClientContext): string {
-  const raw = ctx.locale?.getLocale?.();
+  const localeSvc = readOptionalClientService<DshClientLocaleService>(
+    ctx,
+    "locale",
+  );
+  const raw = localeSvc?.getLocale?.();
   if (typeof raw === "string") return raw;
   if (raw && typeof raw === "object" && typeof raw.active === "string") {
     return raw.active;
@@ -66,8 +75,12 @@ function useActiveLocale(ctx: DshClientContext, override?: string): string {
       return;
     }
     setActiveLocale(readActiveLocale(ctx));
-    if (typeof ctx.locale?.subscribe !== "function") return;
-    const unsub = ctx.locale.subscribe(() => {
+    const localeSvc = readOptionalClientService<DshClientLocaleService>(
+      ctx,
+      "locale",
+    );
+    if (typeof localeSvc?.subscribe !== "function") return;
+    const unsub = localeSvc.subscribe(() => {
       setActiveLocale(readActiveLocale(ctx));
     });
     return () => {
@@ -76,64 +89,6 @@ function useActiveLocale(ctx: DshClientContext, override?: string): string {
   }, [ctx, override]);
 
   return activeLocale;
-}
-
-function createReconnectSubscriber(
-  ctx: DshClientContext,
-): (listener: () => void) => () => void {
-  return (listener) => {
-    const cleanups: Array<() => void> = [];
-    const conn =
-      ctx.connection ??
-      readOptionalClientService<DshClientConnectionServiceLike>(
-        ctx,
-        "connection",
-      );
-    const gen = conn?.generation;
-    if (typeof gen?.subscribe === "function") {
-      let lastGen = gen.getSnapshot?.();
-      const offGen = gen.subscribe(() => {
-        const nextGen = gen.getSnapshot?.();
-        const becameReady = nextGen !== undefined && nextGen !== lastGen;
-        lastGen = nextGen;
-        if (becameReady) listener();
-      });
-      if (typeof offGen === "function") cleanups.push(offGen);
-    }
-    if (typeof ctx.on === "function") {
-      const offReset = ctx.on("connection/reset", listener);
-      if (typeof offReset === "function") cleanups.push(offReset);
-    }
-    return () => {
-      for (const fn of cleanups) fn();
-    };
-  };
-}
-
-export function openDrawingResourceInSidebar(
-  ctx: DshClientContext,
-  drawingPath: string | undefined,
-  sessionId: string | undefined,
-): void {
-  const sidebarRight = readOptionalClientService<DshSidebarRightServiceLike>(
-    ctx,
-    "sidebarRight",
-  );
-  if (!sidebarRight) return;
-  if (drawingPath && isCadDrawingPath(drawingPath)) {
-    const address = buildDshFileResourceAddress(drawingPath, sessionId);
-    if (sessionId && typeof sidebarRight.openResourceIn === "function") {
-      sidebarRight.openResourceIn(sessionId, address, {
-        kind: PREVIEW_SIDEBAR_TAB_KIND,
-      });
-      return;
-    }
-    if (typeof sidebarRight.openResource === "function") {
-      sidebarRight.openResource(address, { kind: PREVIEW_SIDEBAR_TAB_KIND });
-      return;
-    }
-  }
-  sidebarRight.openTab?.(PREVIEW_SIDEBAR_TAB_KIND);
 }
 
 export async function apply(
@@ -172,8 +127,9 @@ export async function apply(
         const sessionKey = state?.sessionId?.trim() || "__default__";
         const prevRev = globalCommandRevBySession.get(sessionKey) ?? 0;
         if (cmd.revision <= prevRev) return;
-        globalCommandRevBySession.set(sessionKey, cmd.revision);
-        openDrawingResourceInSidebar(ctx, cmd.filePath, state?.sessionId);
+        if (openDrawingResourceInSidebar(ctx, cmd.filePath, state?.sessionId)) {
+          globalCommandRevBySession.set(sessionKey, cmd.revision);
+        }
       })
       .catch(() => {});
   }, 1500);

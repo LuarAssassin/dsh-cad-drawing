@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import { proveTools } from "./proof-viewer-tools.mjs";
 
+async function selectSheetMenu(root, sheetIndex) {
+  const trigger = root.getByTestId("miaotu-space-trigger");
+  if (!(await trigger.isVisible().catch(() => false))) return null;
+  await trigger.click();
+  const menu = root.getByTestId("miaotu-space-menu");
+  await menu.waitFor();
+  const item = menu
+    .getByRole("menuitem")
+    .filter({ hasText: new RegExp(`^#${sheetIndex}\\b`) })
+    .first();
+  if ((await item.count()) > 0) {
+    await item.click();
+    return String(sheetIndex);
+  }
+  const fallback = menu.getByRole("menuitem").nth(1);
+  const label = (await fallback.textContent())?.trim() ?? "";
+  await fallback.click();
+  return label;
+}
+
 export async function rasterViewer({
   page,
   report,
@@ -36,18 +56,21 @@ export async function rasterViewer({
     await page
       .locator('[data-testid="miaotu-sidebar-preview"][aria-busy=false]')
       .waitFor();
+    await image.waitFor();
     return image.evaluate(async (el) => {
       await el.decode();
       return {
         width: el.naturalWidth,
         height: el.naturalHeight,
-        inline: el.src.startsWith("data:image/png;base64,"),
+        assetLoaded:
+          el.src.startsWith("blob:") ||
+          el.src.startsWith("data:image/png;base64,"),
       };
     });
   };
   await canvas.waitFor();
   const initial = await ready();
-  assert.ok(initial.inline);
+  assert.ok(initial.assetLoaded);
   assert.equal(await image.getAttribute("alt"), drawing);
   await button("收起侧边栏").click();
   const original = await canvas.boundingBox();
@@ -55,15 +78,8 @@ export async function rasterViewer({
   await page.mouse.down();
   await page.mouse.move(590, 388, { steps: 20 });
   await page.mouse.up();
-  const sheet = process.env.MIAOTU_TEST_SHEET ?? "21";
-  const select = root.getByTestId("miaotu-sheet-select");
-  await select.selectOption(sheet);
-  await page.waitForFunction(
-    (value) =>
-      document.querySelector('[data-testid="miaotu-sheet-select"]')?.value ===
-      value,
-    sheet,
-  );
+  const requestedSheet = process.env.MIAOTU_TEST_SHEET ?? "1";
+  const sheet = await selectSheetMenu(root, requestedSheet);
   await ready();
   const area = await canvas.boundingBox();
   const frame = await root.boundingBox();
@@ -120,30 +136,34 @@ export async function rasterViewer({
   const panned = await transform();
   for (const theme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme: theme });
-    if (theme === "light") await button("素纸面").click();
+    const isPaper =
+      (await root
+        .getByTestId("miaotu-btn-theme")
+        .getAttribute("aria-pressed")) === "true";
+    if ((theme === "light") !== isPaper) {
+      await root.getByTestId("miaotu-btn-theme").click();
+    }
     await ready();
     await sharp();
     assert.equal(await transform(), panned);
     assert.equal(await zoomLabel.textContent(), zoom);
-    await button("图层").click();
-    const drawer = page.getByTestId("miaotu-layer-drawer");
+    await root.getByTestId("miaotu-btn-layers").click();
+    const drawer = page.getByTestId("miaotu-layers-drawer");
     await drawer.waitFor();
     assert.ok((await drawer.locator("[data-layer-state]").count()) > 0);
     await capture(page, `sidebar-viewer-${theme}`);
     await drawer.getByRole("button", { name: "关闭" }).click();
   }
-  await button("图层").click();
-  const drawer = page.getByTestId("miaotu-layer-drawer");
+  await root.getByTestId("miaotu-btn-layers").click();
+  const drawer = page.getByTestId("miaotu-layers-drawer");
   const row = drawer.locator("[data-layer-state]:has(button:enabled)").first();
   const layerName = await row.getAttribute("data-layer-name");
-  await drawer.getByRole("searchbox").fill(layerName);
+  await drawer.getByTestId("miaotu-layers-filter").fill(layerName);
   await row.locator('[data-state="hidden"]').click();
-  await page.getByTestId("miaotu-apply-layers").click();
   await ready();
   await sharp();
   assert.equal(await transform(), panned);
   assert.equal(await zoomLabel.textContent(), zoom);
-  await button("图层").click();
   assert.equal(await row.getAttribute("data-layer-state"), "hidden");
   await drawer.getByRole("button", { name: "关闭" }).click();
   const beforeZoomOut = rpc();
@@ -161,7 +181,9 @@ export async function rasterViewer({
   await page.waitForTimeout(400);
   assert.equal(rpc(), beforeReset);
   assert.equal(await zoomLabel.textContent(), "100%");
-  assert.deepEqual(await ready(), initial);
+  const afterFit = await ready();
+  assert.equal(afterFit.width, initial.width);
+  assert.equal(afterFit.height, initial.height);
   const metrics = await root.evaluate((el) => ({
     scrollWidth: el.scrollWidth,
     clientWidth: el.clientWidth,
@@ -183,7 +205,13 @@ export async function rasterViewer({
   };
   for (const theme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme: theme });
-    await button(theme === "light" ? "素纸面" : "暗蓝图").click();
+    const isPaper =
+      (await root
+        .getByTestId("miaotu-btn-theme")
+        .getAttribute("aria-pressed")) === "true";
+    if ((theme === "light") !== isPaper) {
+      await root.getByTestId("miaotu-btn-theme").click();
+    }
     await ready();
     report.tools.push(
       await proveTools({

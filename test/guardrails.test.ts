@@ -81,6 +81,20 @@ describe("anti-AI-slop structural guardrail meta-tests", () => {
         v.message.includes("Cordis inject"),
       ),
     ).toBe(true);
+
+    const uninjectedClientRead = `import type { DshClientContext } from "./client-types.ts";\nexport const f = (ctx: DshClientContext) => ctx.connection;\n`;
+    expect(
+      inspectSource("src/client/shell/bad.ts", uninjectedClientRead).some((v) =>
+        v.message.includes("Cordis inject violation"),
+      ),
+    ).toBe(true);
+
+    const uninjectedHostRead = `import type { DshPluginContext } from "../shared/types.ts";\nexport const f = (ctx: DshPluginContext) => ctx.tools;\n`;
+    expect(
+      inspectSource("src/host/bridge/bad.ts", uninjectedHostRead).some((v) =>
+        v.message.includes("Cordis inject violation"),
+      ),
+    ).toBe(true);
   });
 
   it("catches cross-layer and disallowed @deepseek-ai imports", () => {

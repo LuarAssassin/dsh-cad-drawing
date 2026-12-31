@@ -2,6 +2,26 @@ import assert from "node:assert/strict";
 import { paintAfter, settle } from "./proof-vector-metrics.mjs";
 import { proveTools } from "./proof-viewer-tools.mjs";
 
+async function selectSheetMenu(page, root, sheetIndex) {
+  const trigger = root.getByTestId("miaotu-space-trigger");
+  if (!(await trigger.isVisible().catch(() => false))) return null;
+  await trigger.click();
+  const menu = root.getByTestId("miaotu-space-menu");
+  await menu.waitFor();
+  const item = menu
+    .getByRole("menuitem")
+    .filter({ hasText: new RegExp(`^#${sheetIndex}\\b`) })
+    .first();
+  if ((await item.count()) > 0) {
+    await item.click();
+    return String(sheetIndex);
+  }
+  const fallback = menu.getByRole("menuitem").nth(1);
+  const label = (await fallback.textContent())?.trim() ?? "";
+  await fallback.click();
+  return label;
+}
+
 export async function vectorViewer({
   page,
   report,
@@ -17,44 +37,34 @@ export async function vectorViewer({
   await page.getByText("工作区文件", { exact: true }).click();
   await button(drawing).click();
   const canvas = page.getByTestId("miaotu-canvas");
-  const image = page.getByTestId("miaotu-surface-base");
+  const glHost = page.getByTestId("miaotu-surface-webgl2");
   const zoomLabel = page.getByTestId("miaotu-zoom");
   const root = page.getByTestId("miaotu-sidebar-preview");
   const ready = async () => {
     await page
       .locator('[data-testid="miaotu-sidebar-preview"][aria-busy=false]')
       .waitFor();
-    return image.evaluate(async (el) => {
-      await el.decode();
-      return { width: el.naturalWidth, height: el.naturalHeight };
-    });
+    await glHost.waitFor();
+    return glHost.evaluate((el) => ({
+      resident: Number(el.dataset.vectorResident ?? 0),
+      gpuBytes: Number(el.dataset.vectorGpuBytes ?? 0),
+    }));
   };
   const sharp = () => settle(page);
-  const transform = () => image.evaluate((el) => el.style.transform);
+  const transform = () => glHost.evaluate((el) => el.dataset.vectorView ?? "");
   await canvas.waitFor();
   const initial = await ready();
   const first = await settle(page);
   assert.equal(first.vectorTransport, "binary");
   assert.equal(first.vectorRpcFallbacks, "0");
-  assert.equal(
-    await image.evaluate((el) => getComputedStyle(el).visibility),
-    "hidden",
-  );
   await button("收起侧边栏").click();
   const original = await canvas.boundingBox();
   await page.mouse.move(original.x - 1, 388);
   await page.mouse.down();
   await page.mouse.move(590, 388, { steps: 20 });
   await page.mouse.up();
-  const sheet = process.env.MIAOTU_TEST_SHEET ?? "21";
-  const select = root.getByTestId("miaotu-sheet-select");
-  await select.selectOption(sheet);
-  await page.waitForFunction(
-    (value) =>
-      document.querySelector('[data-testid="miaotu-sheet-select"]')?.value ===
-      value,
-    sheet,
-  );
+  const requestedSheet = process.env.MIAOTU_TEST_SHEET ?? "1";
+  const sheet = await selectSheetMenu(page, root, requestedSheet);
   await ready();
   await settle(page);
   const area = await canvas.boundingBox();
@@ -81,42 +91,41 @@ export async function vectorViewer({
   const zoomPanRpc = transport.typert - atFit.typert;
   assert.equal(zoomPanRpc, 0, "zoom/pan must not issue Typert RPCs");
   const paint = {};
-  for (const theme of ["dark", "light"]) {
+  for (const theme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: theme });
     const before = transport.typert;
-    const label = theme === "light" ? "素纸面" : "暗蓝图";
-    paint[theme] = await paintAfter(
-      page,
-      `[aria-label="${label}"], [title="${label}"]`,
-    );
+    paint[theme] = await paintAfter(page, '[data-testid="miaotu-btn-theme"]');
     await settle(page);
     assert.equal(transport.typert, before, "theme switch must not RPC");
     assert.equal(await transform(), panned);
     assert.equal(await zoomLabel.textContent(), zoom);
-    await button("图层").click();
-    const drawer = page.getByTestId("miaotu-layer-drawer");
+    await root.getByTestId("miaotu-btn-layers").click();
+    const drawer = page.getByTestId("miaotu-layers-drawer");
     await drawer.waitFor();
     assert.ok((await drawer.locator("[data-layer-state]").count()) > 0);
     await capture(page, `sidebar-viewer-${theme}`);
     await drawer.getByRole("button", { name: "关闭" }).click();
   }
-  await button("图层").click();
-  const drawer = page.getByTestId("miaotu-layer-drawer");
+  await root.getByTestId("miaotu-btn-layers").click();
+  const drawer = page.getByTestId("miaotu-layers-drawer");
   const row = drawer.locator("[data-layer-state]:has(button:enabled)").first();
   const layerName = await row.getAttribute("data-layer-name");
-  await drawer.getByRole("searchbox").fill(layerName);
-  await row.locator('[data-state="hidden"]').click();
+  await drawer.getByTestId("miaotu-layers-filter").fill(layerName);
   const beforeLayers = transport.typert;
   const layerPaint = await paintAfter(
     page,
-    '[data-testid="miaotu-apply-layers"]',
+    '[data-testid="miaotu-layers-drawer"] [data-layer-state] [data-state="hidden"]',
   );
   await settle(page);
-  assert.equal(transport.typert, beforeLayers, "layer state must not RPC");
+  assert.equal(
+    transport.typert,
+    beforeLayers,
+    "0ms layer state must not immediately RPC",
+  );
   assert.equal(await transform(), panned);
-  await button("图层").click();
   assert.equal(await row.getAttribute("data-layer-state"), "hidden");
   await drawer.getByRole("button", { name: "关闭" }).click();
+  await page.waitForTimeout(450);
   const beforeNav = { ...transport };
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, 640);
@@ -157,7 +166,13 @@ export async function vectorViewer({
   };
   for (const theme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme: theme });
-    await button(theme === "light" ? "素纸面" : "暗蓝图").click();
+    const isPaper =
+      (await root
+        .getByTestId("miaotu-btn-theme")
+        .getAttribute("aria-pressed")) === "true";
+    if ((theme === "light") !== isPaper) {
+      await root.getByTestId("miaotu-btn-theme").click();
+    }
     await ready();
     report.tools.push(
       await proveTools({

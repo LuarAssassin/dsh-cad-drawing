@@ -160,7 +160,11 @@ export function useViewerTools(
     if (externalRevision === 0) return;
     dirtyMarksRef.current = false;
     setMarksState(initialMarksRef.current ?? []);
-    setFocus(undefined);
+    if (pendingFocus.current) {
+      pendingFocus.current = undefined;
+    } else {
+      setFocus(undefined);
+    }
   }, [externalRevision]);
 
   React.useLayoutEffect(() => {

@@ -36,6 +36,10 @@ export interface DshClientRemoteService {
 }
 
 export interface DshSidebarRightServiceLike {
+  mounted?: {
+    getSnapshot?: () => string | undefined;
+  };
+  tabsIn?: (sessionId: string) => readonly unknown[];
   openTab?: (kind: string) => void;
   openResource?: (address: string, options?: { kind?: string }) => void;
   openResourceIn?: (

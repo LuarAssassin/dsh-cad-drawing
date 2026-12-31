@@ -227,8 +227,15 @@ export function createMiaotuPlugin(
     ...options.desktopOptions,
   });
 
+  let pendingInit: Promise<PluginStateSnapshot> | undefined;
+
   const cliRunner = new CliRunner({
-    resolveBinary: (signal) => binaryManager.ensureBinary(signal),
+    resolveBinary: async (signal) => {
+      if (pendingInit) {
+        await pendingInit.catch(() => undefined);
+      }
+      return binaryManager.ensureBinary(signal);
+    },
     getFontDirs: () => settingsStore.get().fontDirs,
     killGraceMs: options.killGraceMs,
     abandonedReplyMs: options.abandonedReplyMs,
@@ -355,11 +362,22 @@ export function createMiaotuPlugin(
   }
 
   const init = async (): Promise<PluginStateSnapshot> => {
-    const loaded = await settingsStore.load();
-    binaryManager.setCustomBinaryPath(loaded.customBinaryPath);
-    binaryManager.setReleaseBaseUrl(loaded.releaseBaseUrl);
-    binaryManager.syncExistingBinary();
-    return rpcController.getSnapshot();
+    const run = async (): Promise<PluginStateSnapshot> => {
+      const loaded = await settingsStore.load();
+      binaryManager.setCustomBinaryPath(loaded.customBinaryPath);
+      binaryManager.setReleaseBaseUrl(loaded.releaseBaseUrl);
+      binaryManager.syncExistingBinary();
+      return rpcController.getSnapshot();
+    };
+    const task = run();
+    pendingInit = task;
+    try {
+      return await task;
+    } finally {
+      if (pendingInit === task) {
+        pendingInit = undefined;
+      }
+    }
   };
 
   if (options.autoInit) {

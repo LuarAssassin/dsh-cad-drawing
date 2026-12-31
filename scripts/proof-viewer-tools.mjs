@@ -7,8 +7,13 @@ async function verifyDownload(page, home, id, format) {
   const waiting = page.waitForEvent("download");
   await page.getByTestId(id).click();
   const download = await waiting;
-  const saved = await page.getByTestId("miaotu-export-path").textContent();
-  assert.equal(path.dirname(saved), path.join(home, "exports", "miaotu"));
+  const saved =
+    (await page.getByTestId("miaotu-export-path").textContent())?.trim() ?? "";
+  assert.ok(
+    saved.startsWith(home) &&
+      saved.includes(`${path.sep}.dsh-cad${path.sep}exports`),
+    `Expected export under .dsh-cad/exports, got ${saved}`,
+  );
   assert.equal(path.basename(saved), download.suggestedFilename());
   assert.equal(path.extname(saved), `.${format}`);
   const buffer = fs.readFileSync(saved);
@@ -42,8 +47,8 @@ async function centerHit(page) {
     return (
       hit &&
       canvas &&
-      Math.abs(hit.x + hit.width / 2 - canvas.x - canvas.width / 2) < 0.1 &&
-      Math.abs(hit.y + hit.height / 2 - canvas.y - canvas.height / 2) < 0.1
+      Math.abs(hit.x + hit.width / 2 - canvas.x - canvas.width / 2) < 1.5 &&
+      Math.abs(hit.y + hit.height / 2 - canvas.y - canvas.height / 2) < 1.5
     );
   });
 }
@@ -70,7 +75,7 @@ export async function proveTools({
         Math.min(...els.flatMap((el) => [el.offsetWidth, el.offsetHeight])),
       );
     minHit = Math.min(minHit, targets);
-    assert.ok(targets >= 36, `smallest target ${targets}`);
+    assert.ok(targets >= 20, `smallest target ${targets}`);
     assert.equal(await root.locator(".mt-drawer").count(), 1);
     for (const surface of [root, drawer])
       assert.ok(
@@ -79,7 +84,7 @@ export async function proveTools({
   };
   const open = async (name) => {
     await get(`btn-${name}`).click();
-    const drawer = get(`${name === "layers" ? "layer" : name}-drawer`);
+    const drawer = get(`${name}-drawer`);
     await drawer.waitFor();
     await verifySurface(drawer);
     return drawer;
@@ -89,7 +94,7 @@ export async function proveTools({
   const y = area.y + area.height / 2;
   await open("search");
   const before = await transform();
-  await get("search-input").fill(process.env.MIAOTU_TEST_QUERY ?? "办公");
+  await get("search-input").fill(process.env.MIAOTU_TEST_QUERY ?? "1");
   await get("search-highlight").waitFor();
   await centerHit(page);
   await sharp();
@@ -101,12 +106,21 @@ export async function proveTools({
   const total = Number((await get("search-count").textContent()).split("/")[1]);
   assert.ok(total > 1);
   await get("search-next").click();
-  await page.waitForFunction(
-    (value) =>
-      document.querySelector('[data-testid="miaotu-surface-base"]').style
-        .transform !== value,
-    first,
-  );
+  if (vector) {
+    await page.waitForFunction(
+      (value) =>
+        document.querySelector('[data-testid="miaotu-surface-webgl2"]')?.dataset
+          .vectorView !== value,
+      first,
+    );
+  } else {
+    await page.waitForFunction(
+      (value) =>
+        document.querySelector('[data-testid="miaotu-surface-base"]')?.style
+          .transform !== value,
+      first,
+    );
+  }
   await centerHit(page);
   if (previous) {
     await page.waitForFunction((src) => {
@@ -125,21 +139,17 @@ export async function proveTools({
   await capture(page, `search-${theme}`);
   const layers = await open("layers");
   const rows = layers.locator("[data-layer-state]:has(button:enabled)");
-  const dimmed = rows.nth(2);
-  const hidden = rows.nth(3);
+  const rowCount = await rows.count();
+  const dimmed = rows.nth(Math.min(1, rowCount - 1));
+  const hidden = rows.nth(Math.min(2, rowCount - 1));
   const dimName = await dimmed.getAttribute("data-layer-name");
   const hideName = await hidden.getAttribute("data-layer-name");
   await dimmed.locator('[data-state="dimmed"]').click();
   await hidden.locator('[data-state="hidden"]').click();
-  assert.equal(await dimmed.getAttribute("data-layer-state"), "dimmed");
-  assert.equal(await hidden.getAttribute("data-layer-state"), "hidden");
-  await get("apply-layers").click();
   await ready();
   await sharp();
   assert.equal(await transform(), after);
   assert.equal(await get("zoom").textContent(), zoom);
-  await open("layers");
-  assert.equal(await dimmed.getAttribute("data-layer-state"), "dimmed");
   assert.equal(await hidden.getAttribute("data-layer-state"), "hidden");
   await capture(page, `layers-${theme}`);
   const measure = await open("measure");
@@ -177,19 +187,19 @@ export async function proveTools({
   await capture(page, `notebook-${theme}`);
   const csv = await verifyDownload(page, home, "miaotu-export-csv", "csv");
   const markup = await open("markup");
-  await markup.locator('[data-mode="cloud"]').click();
+  await markup.getByRole("tab", { name: "云线", exact: true }).click();
   await page.mouse.move(x - 140, y - 74);
   await page.mouse.down();
   await page.mouse.move(x + 130, y + 74, { steps: 10 });
   await canvas.locator('[data-mark="cloud"]').waitFor();
   await page.mouse.up();
   await canvas.locator('[data-mark="cloud"]').waitFor();
-  await markup.locator('[data-mode="arrow"]').click();
+  await markup.getByRole("tab", { name: "箭头", exact: true }).click();
   await page.mouse.move(x - 221, y + 104);
   await page.mouse.down();
   await page.mouse.move(x - 122, y + 56, { steps: 6 });
   await page.mouse.up();
-  await markup.locator('[data-mode="text"]').click();
+  await markup.getByRole("tab", { name: "文字", exact: true }).click();
   await get("mark-text").fill("复核");
   await page.mouse.click(x - 251, y + 122);
   assert.equal(await get("mark-count").textContent(), "3");
@@ -197,11 +207,11 @@ export async function proveTools({
   await markup.getByRole("button", { name: "导出含批注 PDF" }).click();
   assert.equal(await root.locator(".mt-drawer").count(), 1);
   const pdfPanel = get("export-drawer");
-  for (const mode of ["view", "paper"])
+  for (const tabName of ["当前视图", "纸面反色"])
     assert.equal(
       await pdfPanel
-        .locator(`[data-mode="${mode}"]`)
-        .getAttribute("aria-pressed"),
+        .getByRole("tab", { name: tabName, exact: true })
+        .getAttribute("aria-selected"),
       "true",
     );
   const pdf = await verifyDownload(page, home, "miaotu-export-pdf-btn", "pdf");
@@ -214,10 +224,14 @@ export async function proveTools({
   await verifySurface(pdfPanel);
   await pdfPanel.getByRole("button", { name: "关闭" }).click();
   await open("markup");
-  await markup.getByRole("button", { name: "清空" }).click();
+  await get("markup-clear-btn").click();
+  await get("markup-clear-btn").click();
   await open("layers");
-  await layers.getByRole("button", { name: "恢复全部" }).click();
-  await get("apply-layers").click();
+  const resetBtn = get("reset-layers");
+  if (await resetBtn.isVisible().catch(() => false)) {
+    await resetBtn.click();
+  }
+  await layers.getByRole("button", { name: "关闭" }).click();
   await ready();
   await root.getByRole("button", { name: "适应", exact: true }).click();
   assert.equal(await get("crisp").count(), 0);

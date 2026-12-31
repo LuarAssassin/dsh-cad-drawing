@@ -144,7 +144,7 @@ async function main() {
     const miaotuSvc = bootedCtx.get("miaotu");
     assert.ok(miaotuSvc, "Expected live ctx.miaotu RPC service");
     const state = await miaotuSvc.getPluginState();
-    assert.equal(state.pluginVersion, "2.1.0");
+    assert.equal(state.pluginVersion, "2.1.1");
     assert.equal("lastPreview" in state, false);
     assert.ok(
       Buffer.byteLength(JSON.stringify(state), "utf8") < 16384,

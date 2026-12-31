@@ -89,7 +89,7 @@ async function capture(page, name, keepPointer = false) {
 async function settings(page) {
   await page.getByRole("button", { name: "插件", exact: true }).click();
   await page.getByRole("button", { name: "CAD 图纸", exact: true }).click();
-  await page.getByText("v2.1.0", { exact: true }).waitFor();
+  await page.getByText("v2.1.1", { exact: true }).waitFor();
   await page
     .getByTestId("miaotu-binary-state")
     .filter({ hasText: "已就绪" })
