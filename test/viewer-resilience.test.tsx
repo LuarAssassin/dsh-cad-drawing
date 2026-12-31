@@ -175,6 +175,10 @@ describe("viewer live markups projection, named highlight overlay, and reconnect
       act(() => {
         view.button("Clear").click();
       });
+      expect(view.canvas.querySelectorAll("[data-mark]")).toHaveLength(2);
+      act(() => {
+        view.button("Confirm").click();
+      });
       await act(async () => {
         vi.advanceTimersByTime(250);
       });

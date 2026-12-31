@@ -1,10 +1,22 @@
+import type { PlaywrightBrowser } from "./proof-cases.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import { captureFeatureCloseups, PROOF_MATRIX } from "./proof-cases.ts";
 import { buildHtml, buildPreviewsHtml } from "./proof-html.ts";
 
 const PKG_DIR = path.resolve(import.meta.dirname, "..");
 const PROOF_DIR = path.join(PKG_DIR, "target", "proof");
+
+interface PlaywrightModule {
+  chromium: {
+    executablePath: () => string;
+    launch: (options?: {
+      headless?: boolean;
+      channel?: string;
+    }) => Promise<PlaywrightBrowser>;
+  };
+}
 
 function isPlaywrightModule(value: unknown): value is PlaywrightModule {
   if (typeof value !== "object" || value === null || !("chromium" in value)) {
@@ -35,56 +47,20 @@ async function loadPlaywright(): Promise<PlaywrightModule> {
     const specifier = "playwright";
     const mod: unknown = await import(specifier);
     if (isPlaywrightModule(mod)) return mod;
-  } catch {
-    throw new Error(
-      "Playwright is not installed. Set PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs or install playwright locally.",
-    );
+  } catch {}
+  const fallbacks = [
+    path.resolve(PKG_DIR, "../miaowen-pdf/node_modules/playwright/index.mjs"),
+    path.resolve(PKG_DIR, "../miaohui-meet/node_modules/playwright/index.mjs"),
+  ];
+  for (const candidate of fallbacks) {
+    if (fs.existsSync(candidate)) {
+      const mod: unknown = await import(pathToFileURL(candidate).href);
+      if (isPlaywrightModule(mod)) return mod;
+    }
   }
   throw new Error(
-    "Resolved playwright module does not expose chromium.launch.",
+    "Playwright is not installed. Set PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs or install playwright locally.",
   );
-}
-
-interface PlaywrightPage {
-  setViewportSize: (size: { width: number; height: number }) => Promise<void>;
-  setContent: (html: string, options?: { waitUntil?: string }) => Promise<void>;
-  addScriptTag: (options: { content: string }) => Promise<unknown>;
-  waitForSelector: (
-    selector: string,
-    options?: { timeout?: number },
-  ) => Promise<void>;
-  click: (selector: string) => Promise<void>;
-  fill: (selector: string, value: string) => Promise<void>;
-  textContent: (selector: string) => Promise<string | null>;
-  evaluate: <T>(fn: () => T) => Promise<T>;
-  screenshot: (options: {
-    path: string;
-    fullPage?: boolean;
-  }) => Promise<Buffer>;
-  on: (
-    event: string,
-    listener: (arg: {
-      type?: () => string;
-      text?: () => string;
-      message?: string;
-    }) => void,
-  ) => void;
-  close: () => Promise<void>;
-}
-
-interface PlaywrightBrowser {
-  newPage: () => Promise<PlaywrightPage>;
-  close: () => Promise<void>;
-}
-
-interface PlaywrightModule {
-  chromium: {
-    executablePath: () => string;
-    launch: (options?: {
-      headless?: boolean;
-      channel?: string;
-    }) => Promise<PlaywrightBrowser>;
-  };
 }
 
 async function buildHarnessScript(): Promise<string> {
@@ -128,50 +104,31 @@ async function main(): Promise<void> {
 
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
-  const viewports: Array<{
-    name: string;
-    theme: "light" | "dark";
-    width: number;
-    height: number;
-    outFile: string;
-  }> = [
-    {
-      name: "light",
-      theme: "light",
-      width: 1280,
-      height: 800,
-      outFile: "ui-light.png",
-    },
-    {
-      name: "dark",
-      theme: "dark",
-      width: 1280,
-      height: 800,
-      outFile: "ui-dark.png",
-    },
-    {
-      name: "narrow",
-      theme: "light",
-      width: 390,
-      height: 844,
-      outFile: "ui-narrow.png",
-    },
-  ];
-
   const metrics: Record<
     string,
-    { scrollWidth: number; clientWidth: number; overflow: boolean }
+    {
+      scrollWidth: number;
+      clientWidth: number;
+      toolbarScrollWidth: number;
+      toolbarClientWidth: number;
+      diffBarHeight: number;
+      spaceTextClipped: boolean;
+      overflow: boolean;
+    }
   > = {};
   const interactiveChecks = {
     addedFontDir: false,
     openedEngineInfo: false,
     openedDrawingInfo: false,
     toggledDetails: false,
+    openedTakeoffDrawer: false,
+    openedAuditDrawer: false,
     switchedSidebarToPdf: false,
   };
+  let closeupShots: Record<string, string> = {};
 
   try {
-    for (const vp of viewports) {
+    for (const vp of PROOF_MATRIX) {
       const page = await browser.newPage();
       page.on("console", (msg) => {
         if (msg.type?.() === "error")
@@ -182,25 +139,54 @@ async function main(): Promise<void> {
       });
 
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.setContent(buildHtml(vp.theme), { waitUntil: "load" });
+      await page.setContent(
+        buildHtml(vp.theme, {
+          stageTheme: vp.stageTheme,
+          layout: vp.layout,
+        }),
+        { waitUntil: "load" },
+      );
       await page.addScriptTag({ content: script });
-      await page.waitForSelector('[data-testid="miaotu-settings-page"]', {
+      await page.waitForSelector('[data-testid="miaotu-sidebar-preview"]', {
         timeout: 10000,
       });
 
-      const dims = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-      }));
+      const dims = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>(
+          '[data-testid="miaotu-toolbar"]',
+        );
+        const diffBar = document.querySelector<HTMLElement>(
+          '[data-testid="miaotu-diff-restore-bar"]',
+        );
+        const spaceSpan = document.querySelector<HTMLElement>(
+          '[data-testid="miaotu-space-trigger"] > span',
+        );
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+          toolbarScrollWidth: bar?.scrollWidth ?? 0,
+          toolbarClientWidth: bar?.clientWidth ?? 0,
+          diffBarHeight: Math.round(
+            diffBar?.getBoundingClientRect().height ?? 0,
+          ),
+          spaceTextClipped: spaceSpan
+            ? spaceSpan.scrollWidth > spaceSpan.clientWidth + 1
+            : false,
+        };
+      });
       metrics[vp.name] = {
         ...dims,
-        overflow: dims.scrollWidth > dims.clientWidth,
+        overflow:
+          dims.scrollWidth > dims.clientWidth ||
+          dims.toolbarScrollWidth > dims.toolbarClientWidth ||
+          dims.diffBarHeight > 36 ||
+          dims.spaceTextClipped,
       };
 
       const shotPath = path.join(PROOF_DIR, vp.outFile);
       await page.screenshot({ path: shotPath, fullPage: true });
 
-      if (vp.name === "light") {
+      if (vp.name === "light-workspace") {
         await page.fill('[data-testid="miaotu-font-input"]', "/opt/gb-fonts");
         await page.click('[data-testid="miaotu-add-font-btn"]');
         const listText = await page.textContent(
@@ -228,6 +214,22 @@ async function main(): Promise<void> {
         );
         await page.click('[data-testid="miaotu-drawing-info-btn"]');
 
+        await page.click('[data-testid="miaotu-btn-measure"]');
+        const takeoffDrawer = await page.textContent(
+          '[data-testid="miaotu-measure-drawer"]',
+        );
+        interactiveChecks.openedTakeoffDrawer = Boolean(
+          takeoffDrawer?.includes("GZ1"),
+        );
+
+        await page.click('[data-testid="miaotu-btn-markup"]');
+        const auditDrawer = await page.textContent(
+          '[data-testid="miaotu-markup-drawer"]',
+        );
+        interactiveChecks.openedAuditDrawer = Boolean(
+          auditDrawer?.includes("3600"),
+        );
+
         await page.click(
           '[data-testid="miaotu-result-card-cad_inspect"] [data-testid="miaotu-card-toggle-details"]',
         );
@@ -253,6 +255,14 @@ async function main(): Promise<void> {
       await page.close();
     }
 
+    closeupShots = await captureFeatureCloseups({
+      browser,
+      script,
+      proofDir: PROOF_DIR,
+      consoleErrors,
+      pageErrors,
+    });
+
     const previewPage = await browser.newPage();
     await previewPage.setViewportSize({ width: 1340, height: 820 });
     await previewPage.setContent(buildPreviewsHtml(PKG_DIR), {
@@ -274,9 +284,10 @@ async function main(): Promise<void> {
     viewports: metrics,
     interactiveChecks,
     screenshots: {
-      light: path.join(PROOF_DIR, "ui-light.png"),
-      dark: path.join(PROOF_DIR, "ui-dark.png"),
-      narrow: path.join(PROOF_DIR, "ui-narrow.png"),
+      ...Object.fromEntries(
+        PROOF_MATRIX.map((vp) => [vp.name, path.join(PROOF_DIR, vp.outFile)]),
+      ),
+      ...closeupShots,
       previews: path.join(PROOF_DIR, "ui-previews.png"),
     },
   };
@@ -294,7 +305,7 @@ async function main(): Promise<void> {
   for (const [name, item] of Object.entries(metrics)) {
     if (item.overflow) {
       throw new Error(
-        `Horizontal overflow detected at ${name}: scrollWidth=${item.scrollWidth} > clientWidth=${item.clientWidth}`,
+        `Layout regression at ${name}: doc=${item.scrollWidth}/${item.clientWidth}, toolbar=${item.toolbarScrollWidth}/${item.toolbarClientWidth}, diffBarHeight=${item.diffBarHeight}, spaceTextClipped=${String(item.spaceTextClipped)}`,
       );
     }
   }
@@ -302,6 +313,8 @@ async function main(): Promise<void> {
     !interactiveChecks.addedFontDir ||
     !interactiveChecks.openedEngineInfo ||
     !interactiveChecks.openedDrawingInfo ||
+    !interactiveChecks.openedTakeoffDrawer ||
+    !interactiveChecks.openedAuditDrawer ||
     !interactiveChecks.toggledDetails ||
     !interactiveChecks.switchedSidebarToPdf
   ) {
@@ -311,7 +324,7 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `[proof-ui] Verified light/dark/narrow/previews -> ${path.join(PROOF_DIR, "ui-proof.json")}`,
+    `[proof-ui] Verified ${PROOF_MATRIX.length} matrix combinations + ${Object.keys(closeupShots).length} feature closeups -> ${path.join(PROOF_DIR, "ui-proof.json")}`,
   );
 }
 

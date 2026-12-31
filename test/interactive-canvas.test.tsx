@@ -252,13 +252,18 @@ describe("interactive CAD viewport", () => {
     expect(info?.textContent).toContain("168,110");
     expect(info?.textContent).toContain("mm");
 
-    const select = container.querySelector<HTMLSelectElement>(
-      '[data-testid="miaotu-sheet-select"]',
+    const spaceTrigger = container.querySelector<HTMLButtonElement>(
+      '[data-testid="miaotu-space-trigger"]',
     )!;
-    expect(select).toBeTruthy();
+    expect(spaceTrigger).toBeTruthy();
+    act(() => spaceTrigger.click());
+    const menu = container.querySelector('[data-testid="miaotu-space-menu"]')!;
+    expect(menu).toBeTruthy();
+    const sheetBtn = Array.from(menu.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("#3 Plan 3"),
+    )!;
     await act(async () => {
-      select.value = "3";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      sheetBtn.click();
     });
     expect(api.openDrawingSession).toHaveBeenCalledWith(
       expect.objectContaining({ sheet: 3 }),
@@ -285,17 +290,21 @@ describe("interactive CAD viewport", () => {
     await advance(180);
     expect(container.querySelector(detailSelector)).toBeTruthy();
     await click("Layers");
-    act(() =>
+    expect(
+      container.querySelector(
+        '[data-testid="miaotu-layers-drawer"] .mt-primary',
+      ),
+    ).toBeNull();
+    await act(async () => {
       container
         .querySelector<HTMLButtonElement>('[data-state="hidden"]')!
-        .click(),
-    );
-    act(() =>
+        .click();
+    });
+    await act(async () => {
       container
         .querySelectorAll<HTMLButtonElement>('[data-state="dimmed"]')[1]!
-        .click(),
-    );
-    await click("Apply");
+        .click();
+    });
     expect(transform()).toBe(before);
     await advance(180);
     expect(api.viewerQuery).toHaveBeenCalledWith(
@@ -310,6 +319,13 @@ describe("interactive CAD viewport", () => {
       }),
     );
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    act(() => {
+      container
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="miaotu-space-trigger"]',
+        )!
+        .click();
+    });
     await click("#0");
     expect(container.querySelector("output")?.textContent).toBe("100%");
     await advance(500);

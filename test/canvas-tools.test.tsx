@@ -145,6 +145,8 @@ describe("sidebar CAD gestures", () => {
       await click("Undo");
       expect(canvas.querySelectorAll("[data-mark]")).toHaveLength(2);
       await click("Clear");
+      expect(canvas.querySelectorAll("[data-mark]")).toHaveLength(2);
+      await click("Confirm");
       expect(canvas.querySelectorAll("[data-mark]")).toHaveLength(0);
     });
   }

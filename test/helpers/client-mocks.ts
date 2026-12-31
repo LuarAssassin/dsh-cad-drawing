@@ -12,7 +12,6 @@ import type {
   ViewerQueryInput,
   ViewerQueryResult,
 } from "../../src/shared/types.ts";
-import * as React from "react";
 import { vi } from "vitest";
 import {
   createEmptyDrawingLedger,
@@ -22,90 +21,11 @@ import {
   PLUGIN_VERSION,
 } from "../../src/shared/types.ts";
 
+export { createPrimitivesMock } from "./primitives-mock.ts";
+
 const TINY_PNG_B64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const MOCK_TOKEN = "mock_asset_token_0123456789abcdef";
-
-export function createPrimitivesMock(): Record<string, unknown> {
-  const Button = React.forwardRef<
-    HTMLButtonElement,
-    React.ButtonHTMLAttributes<HTMLButtonElement> & {
-      variant?: string;
-      size?: string;
-      icon?: React.ReactNode;
-    }
-  >(({ children, icon, variant, size, ...rest }, ref) =>
-    React.createElement(
-      "button",
-      {
-        ref,
-        type: "button",
-        "data-variant": variant,
-        "data-size": size,
-        ...rest,
-      },
-      icon,
-      children,
-    ),
-  );
-  const Input = React.forwardRef<
-    HTMLInputElement,
-    React.InputHTMLAttributes<HTMLInputElement>
-  >((props, ref) => React.createElement("input", { ref, ...props }));
-  const SegmentedControl = ({
-    id,
-    value,
-    options,
-    onChange,
-  }: {
-    id: string;
-    value: string;
-    options: Array<{ value: string; label: string }>;
-    onChange: (next: string) => void;
-  }) =>
-    React.createElement(
-      "div",
-      { role: "radiogroup", id },
-      options.map((opt) =>
-        React.createElement(
-          "button",
-          {
-            key: opt.value,
-            type: "button",
-            role: "radio",
-            "aria-checked": value === opt.value,
-            "data-testid": `${id}-${opt.value}`,
-            onClick: () => onChange(opt.value),
-          },
-          opt.label,
-        ),
-      ),
-    );
-  const StateDot = ({ state }: { state: string }) =>
-    React.createElement("span", {
-      "data-testid": "state-dot",
-      "data-state": state,
-    });
-  const Tag = ({
-    children,
-    tone,
-  }: {
-    children?: React.ReactNode;
-    tone?: string;
-  }) => React.createElement("span", { "data-tag-tone": tone }, children);
-  const Icon = () => React.createElement("svg", { width: 12, height: 12 });
-  return {
-    Button,
-    Input,
-    SegmentedControl,
-    StateDot,
-    Tag,
-    IconCheckOutlineRegular: Icon,
-    IconCopyOutlineRegular: Icon,
-    IconLinkOutlineRegular: Icon,
-    IconShieldOutlineRegular: Icon,
-  };
-}
 
 export function createMockSnapshot(installed = false): PluginStateSnapshot {
   return {
@@ -237,6 +157,38 @@ export function createMockApi(snapshot: PluginStateSnapshot): MiaotuRpcApi {
     ),
     viewerQuery: vi.fn(
       async (input: ViewerQueryInput): Promise<ViewerQueryResult> => {
+        if (input.kind === "listWorkspaceDrawings") {
+          return {
+            kind: "listWorkspaceDrawings",
+            workspaceRoot: "/tmp",
+            drawings: [],
+          };
+        }
+        if (input.kind === "diffBackup") {
+          return {
+            kind: "diffBackup",
+            basePath: "/tmp/.dsh-cad/backups/orig.dwg",
+            revisedPath: input.path,
+            diffAsset: {
+              token: MOCK_TOKEN,
+              route: null,
+              mediaType: "image/png",
+              width: 800,
+              height: 400,
+            },
+            addedSegments: 6,
+            removedSegments: 3,
+            hotspots: [{ min_x: 40, min_y: 50, max_x: 120, max_y: 90 }],
+            viewportBounds: { min_x: 0, min_y: 0, max_x: 400, max_y: 200 },
+          };
+        }
+        if (input.kind === "restoreBackup") {
+          return {
+            kind: "restoreBackup",
+            drawingPath: input.path,
+            restored: true,
+          };
+        }
         if (input.kind === "search") {
           return {
             kind: "search",
@@ -351,7 +303,7 @@ export function createMockApi(snapshot: PluginStateSnapshot): MiaotuRpcApi {
           kind: "table",
           format: input.format,
           outPath: `/exports/test.${input.format}`,
-          recordCount: input.records.length,
+          recordCount: input.records?.length ?? 0,
           totals: {},
           bytes: 512,
           elapsedMs: 2,

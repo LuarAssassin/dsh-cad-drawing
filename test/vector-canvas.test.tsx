@@ -191,13 +191,12 @@ describe("webGL2 vector viewport", () => {
     await act(async () => view.button("Paper").click());
     expect(view.container.querySelector('[data-paper="true"]')).toBeTruthy();
     await act(async () => view.button("Layers").click());
-    act(() =>
+    const uploads = names("texImage2D").length;
+    await act(async () => {
       view.container
         .querySelector<HTMLButtonElement>('[data-state="hidden"]')!
-        .click(),
-    );
-    const uploads = names("texImage2D").length;
-    await act(async () => view.button("Apply").click());
+        .click();
+    });
     await new Promise((resolve) => setTimeout(resolve, 60));
     const layerUpload = names("texImage2D").slice(uploads).at(-1)?.[1];
     expect(layerUpload?.at(-1)).toBeInstanceOf(Uint8Array);
