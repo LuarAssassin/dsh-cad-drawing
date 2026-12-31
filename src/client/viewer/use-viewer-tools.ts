@@ -11,8 +11,21 @@ import type {
   ViewerMarkup,
   ViewerSyncedMeasurement,
 } from "../../shared/types.ts";
+import type {
+  CommittedMeasurementOverlay,
+  EchoPingBurst,
+  PickEntitiesOptions,
+} from "../canvas/canvas-types.ts";
 import * as React from "react";
 import { computeMeasurement } from "../../shared/viewer-tools.ts";
+import {
+  boundsCenter,
+  hydrateLedgerMeasurements,
+  pointsToBounds,
+  useLedgerAutoPersist,
+} from "./viewer-tool-helpers.ts";
+
+export { boundsCenter };
 
 export type ViewerPanel =
   | "path"
@@ -22,33 +35,6 @@ export type ViewerPanel =
   | "markup"
   | "export";
 export type ViewerTools = ReturnType<typeof useViewerTools>;
-
-function hydrateLedgerMeasurements(
-  ledger: DrawingLedger | null | undefined,
-  pointStore: WeakMap<MeasurementRecord, Point[]>,
-): MeasurementRecord[] {
-  if (!ledger?.measurements.length) return [];
-  const out: MeasurementRecord[] = [];
-  for (const item of ledger.measurements) {
-    if (
-      item.kind !== "distance" &&
-      item.kind !== "polyline" &&
-      item.kind !== "area"
-    ) {
-      continue;
-    }
-    const rec: MeasurementRecord = {
-      category: item.category,
-      kind: item.kind,
-      value: item.value,
-      segments: item.segments,
-      ...(item.points.length > 0 ? { points: item.points } : {}),
-    };
-    if (item.points.length > 0) pointStore.set(rec, item.points);
-    out.push(rec);
-  }
-  return out;
-}
 
 export function useViewerTools(
   artifact: PreviewArtifact | null,
@@ -63,17 +49,33 @@ export function useViewerTools(
     bounds: SearchMatch["bounds"];
     token: number;
   }>();
+  const [ping, setPing] = React.useState<EchoPingBurst>();
   const pendingFocus = React.useRef<SearchMatch | undefined>(undefined);
   const bbox = React.useRef<WorldBbox | null>(null);
   const [marks, setMarksState] = React.useState<ViewerMarkup[]>([]);
   const [mark, setMark] = React.useState<ViewerMarkup["kind"]>("cloud");
   const [text, setText] = React.useState("");
   const [kind, setKind] = React.useState<Measurement["kind"]>("distance");
+  const [scaleFactor, setScaleFactor] = React.useState(1);
   const [snap, setSnap] = React.useState(true);
   const [selecting, setSelecting] = React.useState(false);
   const [selectedEntities, setSelectedEntities] = React.useState<
     PickedEntitySummary[]
   >([]);
+  const [inspectedEntity, setInspectedEntity] =
+    React.useState<PickedEntitySummary | null>(null);
+  const [spotlightEntities, setSpotlightEntities] = React.useState<
+    PickedEntitySummary[]
+  >([]);
+  const [spotlightColor, setSpotlightColor] = React.useState<string>();
+  const [auditBadge, setAuditBadge] = React.useState<{
+    point: Point;
+    index: number;
+    color: string;
+  } | null>(null);
+  const [activeRecordIndex, setActiveRecordIndex] = React.useState<
+    number | null
+  >(null);
   const [category, setCategory] = React.useState(initialCategory);
   const [records, setRecordsState] = React.useState<MeasurementRecord[]>([]);
   const recordPointsRef = React.useRef(
@@ -100,6 +102,14 @@ export function useViewerTools(
   const hidden = artifact?.hiddenLayers;
   const canSnap = artifact?.snapSupported !== false;
 
+  const triggerPing = React.useCallback((point: Point, color?: string) => {
+    setPing((prev) => ({
+      point,
+      color,
+      token: (prev?.token ?? 0) + 1,
+    }));
+  }, []);
+
   const setMarks: React.Dispatch<React.SetStateAction<ViewerMarkup[]>> =
     React.useCallback((updater) => {
       dirtyMarksRef.current = true;
@@ -118,8 +128,13 @@ export function useViewerTools(
     setHover(undefined);
   }, []);
 
+  const dismissInspector = React.useCallback(() => {
+    setInspectedEntity(null);
+  }, []);
+
   const clearSelection = React.useCallback(() => {
     setSelectedEntities([]);
+    setInspectedEntity(null);
   }, []);
 
   React.useLayoutEffect(() => {
@@ -131,6 +146,12 @@ export function useViewerTools(
       hydrateLedgerMeasurements(ledgerRef.current, recordPointsRef.current),
     );
     setSelectedEntities([]);
+    setInspectedEntity(null);
+    setSpotlightEntities([]);
+    setSpotlightColor(undefined);
+    setAuditBadge(null);
+    setActiveRecordIndex(null);
+    setScaleFactor(1);
     setText("");
     setFocus(undefined);
   }, [path, layout, clear]);
@@ -144,7 +165,7 @@ export function useViewerTools(
 
   React.useLayoutEffect(() => {
     setHover(undefined);
-    if (panel !== "search") {
+    if (panel !== "search" && panel !== "measure" && panel !== "markup") {
       pendingFocus.current = undefined;
       setFocus(undefined);
     }
@@ -185,7 +206,7 @@ export function useViewerTools(
   );
 
   const pickEntities = React.useCallback(
-    (pickBox: WorldBbox, additive: boolean) => {
+    (pickBox: WorldBbox, additive: boolean, options?: PickEntitiesOptions) => {
       if (!api || !path) return;
       void api
         .viewerQuery({
@@ -193,24 +214,37 @@ export function useViewerTools(
           path,
           layout,
           bbox: pickBox,
+          ...(options?.mode ? { mode: options.mode } : {}),
           hideLayers: hidden,
-          limit: 50,
+          limit: options?.singleClick ? 5 : 50,
         })
         .then((res) => {
           if (res.kind !== "pick") return;
+          const hitList = options?.singleClick
+            ? res.entities.slice(0, 1)
+            : res.entities;
           setSelectedEntities((prev) => {
-            if (!additive) return res.entities;
+            if (!additive) return hitList;
             const byHandle = new Map(prev.map((e) => [e.handle, e]));
-            for (const ent of res.entities) {
+            for (const ent of hitList) {
               if (byHandle.has(ent.handle)) byHandle.delete(ent.handle);
               else byHandle.set(ent.handle, ent);
             }
             return [...byHandle.values()];
           });
+          if (options?.singleClick) {
+            const first = hitList[0] ?? null;
+            setInspectedEntity(first);
+            if (first) {
+              triggerPing(boundsCenter(first.bounds));
+            }
+          } else {
+            setInspectedEntity(hitList.length === 1 ? hitList[0]! : null);
+          }
         })
         .catch(() => {});
     },
-    [api, path, layout, hidden],
+    [api, path, layout, hidden, triggerPing],
   );
 
   const selectedHandles = React.useMemo(
@@ -219,14 +253,21 @@ export function useViewerTools(
   );
 
   const measured = computeMeasurement(kind, points);
-  const livePoints = hover && !done ? [...points, hover] : points;
+  const livePoints =
+    kind !== "count" && hover && !done ? [...points, hover] : points;
   const reading = computeMeasurement(kind, livePoints) ?? measured;
 
   function addPoint(point: Point) {
     setDraft((previous) => {
       if (previous.done) return { points: [point], done: false };
       const last = previous.points.at(-1);
-      if (last && last[0] === point[0] && last[1] === point[1]) return previous;
+      if (
+        kind !== "count" &&
+        last &&
+        last[0] === point[0] &&
+        last[1] === point[1]
+      )
+        return previous;
       return {
         points: [...previous.points, point],
         done: kind === "distance" && previous.points.length === 1,
@@ -252,8 +293,17 @@ export function useViewerTools(
   function record() {
     if (!measured || !category.trim()) return;
     const captured = points.map(([x, y]): Point => [x, y]);
+    const scaledVal =
+      kind === "count"
+        ? measured.value
+        : kind === "area"
+          ? measured.value * scaleFactor * scaleFactor
+          : measured.value * scaleFactor;
     const entry: MeasurementRecord = {
       ...measured,
+      value: scaledVal,
+      segments:
+        kind === "count" ? [] : measured.segments.map((s) => s * scaleFactor),
       category: category.trim(),
       points: captured,
     };
@@ -261,6 +311,35 @@ export function useViewerTools(
     setRecords((previous) => [...previous, entry]);
     clear();
   }
+
+  const focusMeasurementRecord = React.useCallback(
+    (index: number) => {
+      setActiveRecordIndex((prev) => (prev === index ? null : index));
+      const rec = records[index];
+      const pts = rec
+        ? (rec.points ?? recordPointsRef.current.get(rec))
+        : undefined;
+      const b = pts ? pointsToBounds(pts) : null;
+      if (b) {
+        setFocus((prev) => ({ bounds: b, token: (prev?.token ?? 0) + 1 }));
+        triggerPing(boundsCenter(b));
+      }
+    },
+    [records, triggerPing],
+  );
+
+  const committedOverlays = React.useMemo<CommittedMeasurementOverlay[]>(
+    () =>
+      records
+        .map((r, index) => ({
+          index,
+          kind: r.kind,
+          points: r.points ?? recordPointsRef.current.get(r) ?? [],
+          active: activeRecordIndex === index,
+        }))
+        .filter((item) => item.points.length > 0),
+    [records, activeRecordIndex],
+  );
 
   const fullCommittedMeasurements = React.useMemo<ViewerSyncedMeasurement[]>(
     () =>
@@ -283,11 +362,18 @@ export function useViewerTools(
       ...(r.points?.length ? { points: r.points.slice(0, 64) } : {}),
     }));
     if (measured) {
+      const scaledActive =
+        kind === "count"
+          ? measured.value
+          : kind === "area"
+            ? measured.value * scaleFactor * scaleFactor
+            : measured.value * scaleFactor;
       out.push({
         category: category.trim() || initialCategory || "current",
         kind,
-        value: measured.value,
-        segments: measured.segments,
+        value: scaledActive,
+        segments:
+          kind === "count" ? [] : measured.segments.map((s) => s * scaleFactor),
         ...(points.length ? { points: points.slice(0, 64) } : {}),
         active: true,
       });
@@ -300,43 +386,26 @@ export function useViewerTools(
     initialCategory,
     kind,
     points,
+    scaleFactor,
   ]);
 
-  React.useEffect(() => {
-    if (
-      (!dirtyMarksRef.current && !dirtyMeasurementsRef.current) ||
-      !api ||
-      !path
-    ) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      const sendMarks = dirtyMarksRef.current;
-      const sendMeas = dirtyMeasurementsRef.current;
-      if (!sendMarks && !sendMeas) return;
-      dirtyMarksRef.current = false;
-      dirtyMeasurementsRef.current = false;
-      void api
-        .mutateLedger({
-          path,
-          ...(sessionId ? { sessionId } : {}),
-          author: "human",
-          ...(sendMarks ? { annotations: marks } : {}),
-          ...(sendMeas ? { measurements: fullCommittedMeasurements } : {}),
-        })
-        .catch(() => {
-          if (sendMarks) dirtyMarksRef.current = true;
-          if (sendMeas) dirtyMeasurementsRef.current = true;
-        });
-    }, 320);
-    return () => clearTimeout(timer);
-  }, [api, path, sessionId, marks, fullCommittedMeasurements]);
+  useLedgerAutoPersist({
+    api,
+    path,
+    sessionId,
+    marks,
+    fullCommittedMeasurements,
+    dirtyMarksRef,
+    dirtyMeasurementsRef,
+  });
 
   return {
     mode,
     pendingFocus,
     focus,
     setFocus,
+    ping,
+    triggerPing,
     bbox,
     marks,
     setMarks,
@@ -346,6 +415,8 @@ export function useViewerTools(
     setText,
     kind,
     setKind,
+    scaleFactor,
+    setScaleFactor,
     snap,
     setSnap,
     canSnap,
@@ -353,6 +424,14 @@ export function useViewerTools(
     setSelecting,
     selectedHandles,
     selectedEntities,
+    inspectedEntity,
+    dismissInspector,
+    spotlightEntities,
+    setSpotlightEntities,
+    spotlightColor,
+    setSpotlightColor,
+    auditBadge,
+    setAuditBadge,
     pickEntities,
     clearSelection,
     querySnap: snap && canSnap && panel === "measure" ? querySnap : undefined,
@@ -360,6 +439,9 @@ export function useViewerTools(
     setCategory,
     records,
     setRecords,
+    activeRecordIndex,
+    focusMeasurementRecord,
+    committedOverlays,
     syncedMeasurements,
     points,
     draftId,

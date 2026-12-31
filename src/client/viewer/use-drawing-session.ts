@@ -11,14 +11,16 @@ import type { DetailRequest } from "../../shared/viewport-camera.ts";
 import type { RefineDetailSurfaceInput } from "../canvas/use-viewport-refine.ts";
 import type { LocaleBundle } from "../shell/i18n.ts";
 import type { VectorScene } from "../vector/vector-loader.ts";
-import type { ReconnectSubscribe } from "./use-viewer-sync.ts";
+import type {
+  ReconnectSubscribe,
+  StyleChangesInput,
+} from "./use-viewer-sync.ts";
 import type { ViewerPanel } from "./use-viewer-tools.ts";
 import * as React from "react";
 import { useAssetObjectUrl } from "../shell/asset-url.ts";
 import {
   emitActivePreviewArtifact,
   getActivePreviewArtifact,
-  subscribeActivePreviewArtifact,
 } from "../shell/preview-bus.ts";
 import { webgl2Available } from "../vector/vector-loader.ts";
 import {
@@ -26,16 +28,17 @@ import {
   fetchRasterViewportDetail,
   messageOf,
   resolveBridgeCommandFocusBounds,
-  sameDrawingTarget,
 } from "./session-helpers.ts";
+import { useLedgerSpotlight } from "./use-ledger-spotlight.ts";
+import { useSessionHydration } from "./use-session-hydration.ts";
 import {
   applyWebglStyleChanges,
   buildOpenSessionUpdateInput,
   descriptorToPreviewArtifact,
-  restoreSessionViewer,
+  isStyleOnlyChanges,
   useViewerSync,
 } from "./use-viewer-sync.ts";
-import { useViewerTools } from "./use-viewer-tools.ts";
+import { boundsCenter, useViewerTools } from "./use-viewer-tools.ts";
 
 export { messageOf };
 
@@ -73,7 +76,7 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
   const baseArtifactRef = React.useRef(baseArtifact);
   baseArtifactRef.current = baseArtifact;
   const [activeLedger, setActiveLedger] = React.useState<DrawingLedger | null>(
-    null,
+    () => baseArtifact?.ledger ?? null,
   );
   const [vectorScene, setVectorScene] = React.useState<VectorScene | null>(
     null,
@@ -118,19 +121,20 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
     t.sidebar.general,
     externalRevision,
     sessionId,
-    activeLedger,
+    activeLedger ?? baseArtifact?.ledger ?? null,
   );
-  const { setFocus, pendingFocus } = tools;
+  const { setFocus, pendingFocus, triggerPing } = tools;
 
   const openSession = React.useCallback(
     async (
       input: OpenDrawingSessionInput,
       focus?: SearchMatch,
       preferRaster = false,
+      keepPanel = false,
     ) => {
       if (!api) return;
       const request = ++revision.current;
-      if (!focus) setPanel(null);
+      if (!focus && !keepPanel) setPanel(null);
       setBusy(true);
       setError("");
       setNote("");
@@ -167,6 +171,12 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
         const nextArtifact = descriptorToPreviewArtifact(desc);
         if (input.marks) nextArtifact.marks = input.marks;
         if (input.bbox) nextArtifact.bbox = input.bbox;
+        if (
+          baseArtifactRef.current?.unlockedLayers?.length &&
+          baseArtifactRef.current.sourceDrawing === nextArtifact.sourceDrawing
+        ) {
+          nextArtifact.unlockedLayers = baseArtifactRef.current.unlockedLayers;
+        }
         setBaseArtifact(nextArtifact);
         setExternalRevision((n) => n + 1);
         if (focus) {
@@ -174,6 +184,7 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
             bounds: focus.bounds,
             token: (prev?.token ?? 0) + 1,
           }));
+          triggerPing(boundsCenter(focus.bounds));
         }
         if (!initialDrawingPath && explicit === undefined) {
           published.current = nextArtifact;
@@ -183,7 +194,6 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
       } catch (err) {
         if (request === revision.current) {
           setError(messageOf(err));
-          if (!baseArtifactRef.current) setPanel("path");
         }
       } finally {
         if (request === revision.current) setBusy(false);
@@ -197,6 +207,7 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
       releaseVector,
       sessionId,
       setFocus,
+      triggerPing,
     ],
   );
 
@@ -231,10 +242,12 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
       setBaseArtifact((prev) => applyBridgeCommandToArtifact(prev, cmd));
       if (cmd.marks !== undefined) setExternalRevision((n) => n + 1);
       const box = resolveBridgeCommandFocusBounds(cmd);
-      if (box)
+      if (box) {
         setFocus((prev) => ({ bounds: box, token: (prev?.token ?? 0) + 1 }));
+        triggerPing(boundsCenter(box));
+      }
     },
-    [baseArtifact, openSession, setFocus],
+    [baseArtifact, openSession, setFocus, triggerPing],
   );
 
   const { hibernated } = useViewerSync(
@@ -256,111 +269,31 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
     tools.selectedEntities,
   );
 
-  React.useEffect(() => {
-    const request = ++revision.current;
-    const accept = (next: PreviewArtifact | null) => {
-      if (next && next === published.current) return;
-      if (
-        next?.kind === "render" &&
-        api &&
-        !next.assetUrl &&
-        !next.assetToken &&
-        (next.sourceDrawing || next.filePath)
-      ) {
-        const target = next.sourceDrawing ?? next.filePath;
-        setPath(target);
-        void openSession({
-          path: target,
-          layout: next.layout,
-          sheet: next.activeSheet ?? undefined,
-          bbox: next.bbox,
-          theme: next.theme,
-          hideLayers: next.hiddenLayers,
-          dimLayers: next.dimmedLayers,
-          marks: next.marks,
-          highlightHandle: next.highlightHandle,
-        });
-        return;
-      }
-      revision.current++;
-      setHydrating(false);
-      setBaseArtifact(next);
-      setExternalRevision((n) => n + 1);
-      setLiveBbox(null);
-      setRefining(false);
-      setBusy(false);
-      setError("");
-      setPanel(null);
-      setNote("");
-    };
-    let unsubscribe: (() => void) | undefined;
-    if (initialDrawingPath) {
-      setPath(initialDrawingPath);
-      unsubscribe = subscribeActivePreviewArtifact((next) => {
-        if (!next || next === published.current) return;
-        const nextSource = next.sourceDrawing ?? next.filePath;
-        if (sameDrawingTarget(nextSource, initialDrawingPath)) {
-          accept(next);
-        }
-      }, sessionId);
-      const cached = getActivePreviewArtifact(sessionId);
-      const cachedSource = cached?.sourceDrawing ?? cached?.filePath;
-      if (cached && sameDrawingTarget(cachedSource, initialDrawingPath)) {
-        setHydrating(false);
-        accept(cached);
-      } else if (api) {
-        setHydrating(true);
-        void restoreSessionViewer(api, sessionId)
-          .then(({ reopenInput }) => {
-            if (request !== revision.current) return;
-            setHydrating(false);
-            if (
-              reopenInput &&
-              sameDrawingTarget(reopenInput.path, initialDrawingPath)
-            ) {
-              void openSession({ ...reopenInput, path: initialDrawingPath });
-            } else {
-              void openSession({ path: initialDrawingPath });
-            }
-          })
-          .catch(() => {
-            if (request === revision.current) {
-              setHydrating(false);
-              void openSession({ path: initialDrawingPath });
-            }
-          });
-      } else {
-        setHydrating(false);
-      }
-    } else if (explicit !== undefined) {
-      accept(explicit);
-    } else {
-      unsubscribe = subscribeActivePreviewArtifact(accept, sessionId);
-      const cached = getActivePreviewArtifact(sessionId);
-      if (cached) {
-        setHydrating(false);
-        accept(cached);
-      } else if (api) {
-        setHydrating(true);
-        void restoreSessionViewer(api, sessionId)
-          .then(({ reopenInput }) => {
-            if (request !== revision.current) return;
-            setHydrating(false);
-            if (reopenInput) void openSession(reopenInput);
-          })
-          .catch((err) => {
-            if (request === revision.current) {
-              setHydrating(false);
-              setError(messageOf(err));
-            }
-          });
-      } else setHydrating(false);
-    }
-    return () => {
-      revision.current++;
-      unsubscribe?.();
-    };
-  }, [api, explicit, initialDrawingPath, openSession, sessionId]);
+  const openSessionBasic = React.useCallback(
+    (inp: OpenDrawingSessionInput) => openSession(inp),
+    [openSession],
+  );
+
+  useSessionHydration({
+    api,
+    explicit,
+    initialDrawingPath,
+    sessionId,
+    revision,
+    published,
+    openSession: openSessionBasic,
+    setHydrating,
+    setBaseArtifact,
+    setActiveLedger,
+    setExternalRevision,
+    setLiveBbox,
+    setRefining,
+    setBusy,
+    setError,
+    setPanel,
+    setNote,
+    setPath,
+  });
 
   React.useEffect(() => {
     if (!copied && !note) return;
@@ -371,41 +304,61 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
     return () => clearTimeout(timer);
   }, [copied, note]);
 
+  const layerPersistTimerRef = React.useRef<
+    ReturnType<typeof setTimeout> | undefined
+  >(undefined);
+  React.useEffect(() => () => clearTimeout(layerPersistTimerRef.current), []);
+
   const update = React.useCallback(
-    (changes: Partial<OpenDrawingSessionInput>, focus?: SearchMatch) => {
-      if (!baseArtifact?.sourceDrawing) return;
-      if (changes.hideLayers !== undefined || changes.dimLayers !== undefined) {
-        void api
-          ?.mutateLedger({
-            path: baseArtifact.sourceDrawing,
-            ...(sessionId ? { sessionId } : {}),
-            author: "human",
-            layerOverrides: {
-              hidden: changes.hideLayers ?? baseArtifact.hiddenLayers ?? [],
-              dimmed: changes.dimLayers ?? baseArtifact.dimmedLayers ?? [],
-            },
-          })
-          .catch(() => {});
+    (changes: StyleChangesInput, focus?: SearchMatch, persistLedger = true) => {
+      const currentBase = baseArtifactRef.current;
+      if (!currentBase?.sourceDrawing) return;
+      const sourcePath = currentBase.sourceDrawing;
+      if (
+        persistLedger &&
+        (changes.hideLayers !== undefined || changes.dimLayers !== undefined)
+      ) {
+        const nextHidden = changes.hideLayers ?? currentBase.hiddenLayers ?? [];
+        const nextDimmed = changes.dimLayers ?? currentBase.dimmedLayers ?? [];
+        clearTimeout(layerPersistTimerRef.current);
+        layerPersistTimerRef.current = setTimeout(() => {
+          void api
+            ?.mutateLedger({
+              path: sourcePath,
+              ...(sessionId ? { sessionId } : {}),
+              author: "human",
+              layerOverrides: { hidden: nextHidden, dimmed: nextDimmed },
+            })
+            .catch(() => {});
+        }, 320);
       }
-      const styled =
-        renderer === "webgl2" && !focus
-          ? applyWebglStyleChanges(baseArtifact, changes)
-          : null;
-      if (styled) {
-        setPanel(null);
-        setBusy(false);
-        setBaseArtifact(styled);
-        if (!initialDrawingPath && explicit === undefined) {
-          published.current = styled;
-          emitActivePreviewArtifact(styled, sessionId);
-          published.current = null;
+      const styleOnly = isStyleOnlyChanges(changes);
+      const optimistic = !focus
+        ? applyWebglStyleChanges(currentBase, changes)
+        : null;
+      if (optimistic) {
+        baseArtifactRef.current = optimistic;
+        setBaseArtifact(optimistic);
+        if (renderer === "webgl2") {
+          setBusy(false);
+          if (!initialDrawingPath && explicit === undefined) {
+            published.current = optimistic;
+            emitActivePreviewArtifact(optimistic, sessionId);
+            published.current = null;
+          }
+          return;
         }
-        return;
       }
+      const { unlockLayers: _unlockLayers, ...openChanges } = changes;
       void openSession(
-        buildOpenSessionUpdateInput(baseArtifact, sessionId, changes),
+        buildOpenSessionUpdateInput(
+          optimistic ?? currentBase,
+          sessionId,
+          openChanges,
+        ),
         focus,
         vectorFailed,
+        styleOnly,
       );
     },
     [
@@ -419,6 +372,27 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
       vectorFailed,
     ],
   );
+
+  const updateStyle = React.useCallback(
+    (changes: StyleChangesInput, persist = true) =>
+      update(changes, undefined, persist),
+    [update],
+  );
+
+  const spotlight = useLedgerSpotlight({
+    api,
+    sessionId,
+    baseArtifact,
+    activeLedger,
+    setActiveLedger,
+    tools,
+    busy,
+    t,
+    updateStyle,
+    openSession: openSessionBasic,
+    setNote,
+    setError,
+  });
 
   const requestDetail = React.useCallback(
     async (detail: DetailRequest): Promise<RefineDetailSurfaceInput | null> => {
@@ -443,7 +417,11 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
     : null;
   const rasterUrl = useAssetObjectUrl(api, assetDesc, baseArtifact?.assetUrl);
   const activeVector =
-    !vectorFailed && baseArtifact?.kind === "render" ? vectorScene : null;
+    !vectorFailed &&
+    baseArtifact?.kind === "render" &&
+    !(spotlight.diffMode === "overlay" && spotlight.diffOverlayUrl)
+      ? vectorScene
+      : null;
   const onVectorFailed = () => {
     setVectorFailed(true);
     setVectorScene(null);
@@ -460,7 +438,10 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
     baseArtifact,
     tools,
     hibernated,
-    rasterUrl,
+    rasterUrl:
+      spotlight.diffMode === "overlay" && spotlight.diffOverlayUrl
+        ? spotlight.diffOverlayUrl
+        : rasterUrl,
     activeVector,
     refining,
     setRefining,
@@ -481,5 +462,6 @@ export function useDrawingSessionController(params: UseDrawingSessionParams) {
     update,
     requestDetail,
     onVectorFailed,
+    ...spotlight,
   };
 }

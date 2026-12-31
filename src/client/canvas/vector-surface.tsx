@@ -49,10 +49,18 @@ export function VectorSurface({
   React.useLayoutEffect(() => {
     engine.current?.setHibernated(hibernated);
   }, [scene, hibernated]);
-  const { camera, size, clip, theme, hidden, dimmed } = input;
+  const { camera, size, clip, theme, hidden, dimmed, unlocked } = input;
   React.useLayoutEffect(() => {
-    engine.current?.update({ camera, size, clip, theme, hidden, dimmed });
-  }, [scene, camera, size, clip, theme, hidden, dimmed, hibernated]);
+    engine.current?.update({
+      camera,
+      size,
+      clip,
+      theme,
+      hidden,
+      dimmed,
+      unlocked,
+    });
+  }, [scene, camera, size, clip, theme, hidden, dimmed, unlocked, hibernated]);
   return (
     <div
       ref={host}

@@ -1,5 +1,6 @@
 import type { LocaleBundle } from "../shell/i18n.ts";
 import * as React from "react";
+import { UiSegmentedControl } from "../shell/ui-kit.tsx";
 
 export interface DrawerProps {
   t: LocaleBundle;
@@ -27,7 +28,12 @@ export function Drawer({
     >
       <div className="mt-line mt-drawer-head">
         <strong>{title}</strong>
-        <span className="mt-number mt-secondary mt-grow">{extra}</span>
+        <span
+          className="mt-number mt-secondary mt-grow"
+          style={{ justifyContent: "flex-end", display: "flex" }}
+        >
+          {extra}
+        </span>
         <button type="button" aria-label={t.sidebar.close} onClick={onClose}>
           ×
         </button>
@@ -38,6 +44,7 @@ export function Drawer({
 }
 
 export function Segments<K extends string>({
+  id,
   values,
   label,
   current,
@@ -45,6 +52,7 @@ export function Segments<K extends string>({
   onSelect,
   disabled,
 }: {
+  id?: string;
   values: readonly K[];
   label: string;
   current: K;
@@ -52,21 +60,18 @@ export function Segments<K extends string>({
   onSelect: (value: K) => void;
   disabled?: K;
 }) {
+  const autoId = React.useId();
   return (
-    <div role="group" className="mt-segment" aria-label={label}>
-      {values.map((item) => (
-        <button
-          type="button"
-          className="mt-grow"
-          key={item}
-          disabled={disabled === item}
-          data-mode={item}
-          aria-pressed={item === current}
-          onClick={() => onSelect(item)}
-        >
-          {labels[item]}
-        </button>
-      ))}
-    </div>
+    <UiSegmentedControl<K>
+      id={id ?? `mt-seg-${autoId}`}
+      label={label}
+      value={current}
+      onChange={onSelect}
+      options={values.map((v) => ({
+        value: v,
+        label: labels[v],
+        disabled: disabled === v,
+      }))}
+    />
   );
 }

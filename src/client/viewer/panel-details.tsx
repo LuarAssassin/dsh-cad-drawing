@@ -3,32 +3,14 @@ import type { LocaleBundle } from "../shell/i18n.ts";
 import type { InfoRow } from "../shell/info-popover.tsx";
 import * as React from "react";
 import { InfoPopover } from "../shell/info-popover.tsx";
-import { MiaotuMark, sharedStyles } from "../shell/styles.ts";
+import { EchoMark, sharedStyles } from "../shell/styles.ts";
+import { DeepDiveShimmer } from "../shell/ui-kit.tsx";
 
 function formatSize(bytes?: number): string {
   if (bytes === undefined) return "—";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-export function SidebarEmptyHeader({
-  hasApi,
-  t,
-}: {
-  hasApi: boolean;
-  t: LocaleBundle;
-}) {
-  const labels = t.sidebar;
-  return (
-    <div style={{ padding: "20px 12px 0" }}>
-      <div className="mt-line">
-        <MiaotuMark />
-        <strong>{labels.emptyTitle}</strong>
-      </div>
-      <p className="mt-secondary">{hasApi ? labels.emptyHint : labels.noRpc}</p>
-    </div>
-  );
 }
 
 export function DrawingPathForm({
@@ -83,16 +65,18 @@ export function PdfSummary({
     <div
       data-testid="miaotu-sidebar-pdf-card"
       style={{
-        ...sharedStyles.modulePanel,
+        ...sharedStyles.tonalCard,
         margin: 12,
         padding: 14,
-        borderRadius: 10,
         display: "flex",
         flexDirection: "column",
         gap: 8,
       }}
     >
-      <strong>{artifact.title}</strong>
+      <div className="mt-line">
+        <EchoMark size={15} tone="mono" />
+        <strong>{artifact.title}</strong>
+      </div>
       {[
         [t.sidebar.pagesLabel, artifact.pages ?? 1],
         [t.sidebar.sizeLabel, formatSize(artifact.bytes)],
@@ -111,16 +95,14 @@ export function PdfSummary({
 
 export function StatusBar({
   refining,
+  loadingShimmer = false,
   artifact,
   t,
-  selectedCount = 0,
-  onClearSelection,
 }: {
   artifact: PreviewArtifact;
   t: LocaleBundle;
   refining: boolean;
-  selectedCount?: number;
-  onClearSelection?: () => void;
+  loadingShimmer?: boolean;
 }) {
   const sheet = artifact.sheets?.find(
     (item) => item.index === artifact.activeSheet,
@@ -182,8 +164,8 @@ export function StatusBar({
   ];
 
   return (
-    <div className="mt-line mt-status">
-      <MiaotuMark size={16} />
+    <div className="mt-line mt-status" data-testid="miaotu-statusbar">
+      <EchoMark size={13} tone="mono" />
       <span
         className="mt-truncate"
         style={{ flex: 1 }}
@@ -193,35 +175,27 @@ export function StatusBar({
         {artifact.title}
         {sheet?.title ? ` · ${sheet.title}` : ""}
       </span>
-      {selectedCount > 0 && (
-        <button
-          type="button"
-          className="mt-number"
-          data-testid="miaotu-selected-pill"
-          onClick={onClearSelection}
-          style={{
-            minHeight: 24,
-            padding: "0 8px",
-            fontSize: 11,
-            color: "var(--mt-accent)",
-            background: "var(--mt-hover)",
-          }}
-        >
-          #{selectedCount} ×
-        </button>
-      )}
-      {diagnostics && (
+      {diagnostics ? (
         <span
           className="mt-truncate"
           title={diagnostics}
-          style={{ color: "light-dark(#b45309,#fbbf24)", maxWidth: "45%" }}
+          style={{
+            color: "var(--mt-warn)",
+            maxWidth: "42%",
+            fontSize: "11px",
+            fontWeight: 500,
+          }}
         >
-          ⚠ {diagnostics}
+          ! {diagnostics}
         </span>
-      )}
-      {refining ? (
-        <span role="status" className="mt-sharpening-inline">
-          {t.sidebar.sharpening}
+      ) : null}
+      {loadingShimmer ? (
+        <span role="status" style={{ flexShrink: 0, fontSize: "11px" }}>
+          <DeepDiveShimmer active>{t.sidebar.rendering}</DeepDiveShimmer>
+        </span>
+      ) : refining ? (
+        <span role="status" style={{ flexShrink: 0, fontSize: "11px" }}>
+          <DeepDiveShimmer active>{t.sidebar.sharpening}</DeepDiveShimmer>
         </span>
       ) : artifact.kind === "diff" ? (
         <span className="mt-number mt-secondary" style={{ flexShrink: 0 }}>
@@ -234,6 +208,7 @@ export function StatusBar({
         rows={infoRows}
         placement="top"
         align="end"
+        compact
         buttonTestId="miaotu-drawing-info-btn"
         panelTestId="miaotu-drawing-info-panel"
       />

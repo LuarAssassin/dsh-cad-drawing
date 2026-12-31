@@ -1,6 +1,7 @@
 import type { MiaotuRpcApi, SearchMatch } from "../../shared/types.ts";
 import type { DrawerProps } from "./viewer-drawer.tsx";
 import * as React from "react";
+import { DeepDiveShimmer } from "../shell/ui-kit.tsx";
 import { Drawer } from "./viewer-drawer.tsx";
 
 interface Props extends DrawerProps {
@@ -90,8 +91,11 @@ export function PanelSearch({ path, layout, api, t, onClose, onFocus }: Props) {
       t={t}
       onClose={onClose}
       extra={
-        <span data-testid="miaotu-search-count">
-          {total ? index + 1 : 0} / {total}
+        <span className="mt-line" style={{ gap: 4 }}>
+          <span data-testid="miaotu-search-count">
+            {total ? index + 1 : 0} / {total}
+          </span>
+          {total > 0 ? <span>{l.searchEchoes}</span> : null}
         </span>
       }
     >
@@ -119,7 +123,7 @@ export function PanelSearch({ path, layout, api, t, onClose, onFocus }: Props) {
       <div className="mt-line">
         {(["prev", "next"] as const).map((key, i) => (
           <button
-            className="mt-grow mt-apply"
+            className="mt-grow mt-outline-btn"
             key={key}
             type="button"
             data-testid={`miaotu-search-${key}`}
@@ -133,7 +137,9 @@ export function PanelSearch({ path, layout, api, t, onClose, onFocus }: Props) {
       {error ? (
         <div role="alert">{error}</div>
       ) : busy ? (
-        <span className="mt-secondary">{l.searching}</span>
+        <span style={{ fontSize: "11.5px" }}>
+          <DeepDiveShimmer active>{l.searching}</DeepDiveShimmer>
+        </span>
       ) : query.trim() && !total ? (
         <span className="mt-secondary">{l.emptySearch}</span>
       ) : null}

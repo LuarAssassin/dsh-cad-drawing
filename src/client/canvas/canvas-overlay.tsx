@@ -39,6 +39,7 @@ interface OverlayProps {
   highlights?: readonly NamedHighlightGroup[];
   paper: boolean;
   units?: string;
+  pointsUnitLabel?: string;
 }
 
 export function CanvasOverlay({
@@ -53,6 +54,7 @@ export function CanvasOverlay({
   highlights,
   paper,
   units = "",
+  pointsUnitLabel = "pts",
 }: OverlayProps) {
   const project = (point: Point) => worldToScreen(camera, size, ...point);
   const bounds = tools.focus?.bounds ?? highlightBounds ?? undefined;
@@ -62,16 +64,34 @@ export function CanvasOverlay({
     ? project([bounds.max_x, bounds.min_y])
     : [0, 0];
   const ink = paper ? "#db3045" : "#ff5c6b";
-  const cyan = paper ? "#036e95" : "#5ee7f8";
+  const cyan = paper ? "#0284c7" : "#22d3ee";
   const selectColor = paper ? "#2563eb" : "#38bdf8";
+  const amber = paper ? "#d97706" : "#fbbf24";
   const marks = [...tools.marks, ...(draft ? [draft] : [])];
   const points = tools.measuring ? tools.livePoints.map(project) : [];
   const last = points.at(-1);
   const { reading, kind } = tools;
+  const scaleFactor =
+    tools.scaleFactor &&
+    Number.isFinite(tools.scaleFactor) &&
+    tools.scaleFactor > 0
+      ? tools.scaleFactor
+      : 1;
+  const scaledReading = reading
+    ? kind === "count"
+      ? reading.value
+      : kind === "area"
+        ? reading.value * scaleFactor * scaleFactor
+        : reading.value * scaleFactor
+    : 0;
   const caption = reading
-    ? `${reading.value.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${units}${kind === "area" ? "²" : ""}`
+    ? kind === "count"
+      ? `${scaledReading} ${pointsUnitLabel}`
+      : `${scaledReading.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${units}${kind === "area" ? "²" : ""}`
     : "";
   const width = caption.length * 7.5 + 20;
+  const ping = tools.ping;
+  const pingScreen = ping ? project(ping.point) : null;
 
   return (
     <svg
@@ -93,7 +113,7 @@ export function CanvasOverlay({
         if (!group.bounds) return null;
         const [gx0, gy0] = project([group.bounds.min_x, group.bounds.max_y]);
         const [gx1, gy1] = project([group.bounds.max_x, group.bounds.min_y]);
-        const stroke = group.color || "#a855f7";
+        const stroke = group.color || selectColor;
         return (
           <g key={group.name} data-highlight-group={group.name}>
             <rect
@@ -109,6 +129,28 @@ export function CanvasOverlay({
           </g>
         );
       })}
+
+      {tools.spotlightEntities?.map((ent) => {
+        const [ex0, ey0] = project([ent.bounds.min_x, ent.bounds.max_y]);
+        const [ex1, ey1] = project([ent.bounds.max_x, ent.bounds.min_y]);
+        const stroke = tools.spotlightColor || selectColor;
+        return (
+          <rect
+            key={`spot-${ent.handle}`}
+            data-testid="miaotu-spotlight-entity"
+            data-spotlight-handle={ent.handle}
+            x={ex0 - 4}
+            y={ey0 - 4}
+            width={Math.max(4, ex1 - ex0) + 8}
+            height={Math.max(4, ey1 - ey0) + 8}
+            rx={4}
+            stroke={stroke}
+            fill={`${stroke}26`}
+            strokeWidth={2.2}
+          />
+        );
+      })}
+
       {tools.selectedEntities?.map((ent) => {
         const [ex0, ey0] = project([ent.bounds.min_x, ent.bounds.max_y]);
         const [ex1, ey1] = project([ent.bounds.max_x, ent.bounds.min_y]);
@@ -128,6 +170,7 @@ export function CanvasOverlay({
           />
         );
       })}
+
       {bounds && (
         <rect
           data-testid="miaotu-search-highlight"
@@ -137,31 +180,110 @@ export function CanvasOverlay({
           width={Math.max(0, right - x) + 10}
           height={Math.max(0, bottom - y) + 10}
           rx={4}
-          stroke={paper ? "#2563eb" : "#fbbf24"}
-          fill={paper ? "#2563eb20" : "#fbbf2426"}
-          strokeWidth={2.5}
+          stroke={tools.spotlightColor || (paper ? selectColor : amber)}
+          fill={
+            tools.spotlightColor
+              ? `${tools.spotlightColor}24`
+              : paper
+                ? "#2563eb20"
+                : "#fbbf2426"
+          }
+          strokeWidth={2.3}
         />
       )}
+
+      {tools.auditBadge
+        ? (() => {
+            const [bx, by] = project(tools.auditBadge.point);
+            return (
+              <g data-testid="miaotu-audit-badge">
+                <circle
+                  cx={bx}
+                  cy={by}
+                  r={8.5}
+                  fill={tools.auditBadge.color}
+                  stroke={paper ? "#ffffff" : "#0a0e14"}
+                  strokeWidth={1.2}
+                />
+                <text
+                  x={bx}
+                  y={by + 3.5}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  stroke="none"
+                  fontSize={10}
+                  fontWeight={700}
+                  className="mt-number"
+                >
+                  {tools.auditBadge.index}
+                </text>
+              </g>
+            );
+          })()
+        : null}
+
       {marquee &&
         (() => {
           const pa = project(marquee.a);
           const pb = project(marquee.b);
           const mx = Math.min(pa[0], pb[0]);
           const my = Math.min(pa[1], pb[1]);
+          const isCrossing = Boolean(marquee.crossing);
+          const boxStroke = isCrossing ? cyan : selectColor;
           return (
             <rect
               data-testid="miaotu-select-marquee"
+              data-marquee-mode={isCrossing ? "crossing" : "window"}
               x={mx}
               y={my}
               width={Math.abs(pb[0] - pa[0])}
               height={Math.abs(pb[1] - pa[1])}
-              stroke={selectColor}
-              strokeDasharray="5 3"
-              fill={`${selectColor}1f`}
+              stroke={boxStroke}
+              strokeDasharray={isCrossing ? "5 3" : undefined}
+              fill={isCrossing ? `${cyan}1a` : `${selectColor}1f`}
               strokeWidth={1.6}
             />
           );
         })()}
+
+      {tools.measuring && tools.committedOverlays?.length
+        ? tools.committedOverlays.map((item) => {
+            const projected = item.points.map(project);
+            if (projected.length === 0) return null;
+            const alpha = item.active ? 0.96 : 0.48;
+            return (
+              <g
+                key={`rec-${item.index}`}
+                data-testid="miaotu-committed-measurement"
+                stroke={cyan}
+                strokeWidth={item.active ? 2.2 : 1.5}
+                opacity={alpha}
+              >
+                {item.kind === "count" ? (
+                  projected.map(([cx, cy], idx) => (
+                    <circle
+                      key={idx}
+                      cx={cx}
+                      cy={cy}
+                      r={item.active ? 4.5 : 3.5}
+                      fill={cyan}
+                      fillOpacity={0.28}
+                    />
+                  ))
+                ) : item.kind === "area" ? (
+                  <polygon
+                    points={projected.join(" ")}
+                    fill={cyan}
+                    fillOpacity={item.active ? 0.18 : 0.08}
+                  />
+                ) : (
+                  <polyline points={projected.join(" ")} />
+                )}
+              </g>
+            );
+          })
+        : null}
+
       <g stroke={ink} strokeWidth={2.3}>
         {marks.map((m, i) => {
           const a = project(m.a);
@@ -191,21 +313,41 @@ export function CanvasOverlay({
           );
         })}
       </g>
+
       {last && (
         <g stroke={cyan} strokeWidth={2}>
-          {kind === "area" ? (
+          {kind === "count" ? null : kind === "area" ? (
             <polygon points={points.join(" ")} fill={cyan} fillOpacity={0.16} />
           ) : (
             <polyline points={points.join(" ")} />
           )}
           {points.slice(0, tools.points.length).map(([cx, cy], i) => (
-            <circle
-              key={i}
-              cx={cx}
-              cy={cy}
-              r={4}
-              fill={paper ? "white" : "#0a0e14"}
-            />
+            <g key={i}>
+              <circle
+                cx={cx}
+                cy={cy}
+                r={kind === "count" ? 7 : 4}
+                fill={
+                  kind === "count" ? selectColor : paper ? "white" : "#0a0e14"
+                }
+                stroke={kind === "count" ? "#ffffff" : cyan}
+                strokeWidth={kind === "count" ? 1.2 : 2}
+              />
+              {kind === "count" ? (
+                <text
+                  x={cx}
+                  y={cy + 3.2}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  stroke="none"
+                  fontSize={9}
+                  fontWeight={700}
+                  className="mt-number"
+                >
+                  {i + 1}
+                </text>
+              ) : null}
+            </g>
           ))}
           {reading && (
             <g
@@ -214,22 +356,20 @@ export function CanvasOverlay({
             >
               <rect
                 width={width}
-                height={26}
-                rx={8}
-                fill={paper ? "#1e40af" : "#cffafe"}
+                height={24}
+                rx={7}
+                fill={paper ? "#1e40af" : "#0f172a"}
+                stroke={selectColor}
+                strokeWidth={0.8}
               />
-              <text
-                x={10}
-                y={17}
-                fill={paper ? "white" : "#083344"}
-                className="mt-number"
-              >
+              <text x={10} y={16} fill="#f8fafc" className="mt-number">
                 {caption}
               </text>
             </g>
           )}
         </g>
       )}
+
       {snap && tools.querySnap && (
         <path
           data-testid="miaotu-snap"
@@ -240,6 +380,29 @@ export function CanvasOverlay({
           strokeWidth={2.5}
         />
       )}
+
+      {ping && pingScreen ? (
+        <g
+          key={ping.token}
+          data-testid="miaotu-echo-ping"
+          transform={`translate(${pingScreen[0]} ${pingScreen[1]})`}
+        >
+          <circle
+            cx={0}
+            cy={0}
+            r={5}
+            stroke={ping.color || selectColor}
+            className="mt-echo-ring-outer"
+          />
+          <circle
+            cx={0}
+            cy={0}
+            r={3}
+            stroke={ping.color || selectColor}
+            className="mt-echo-ring-inner"
+          />
+        </g>
+      ) : null}
     </svg>
   );
 }

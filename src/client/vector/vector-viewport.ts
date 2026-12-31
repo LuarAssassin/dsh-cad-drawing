@@ -25,6 +25,7 @@ export interface VectorInput {
   theme: VectorTheme;
   hidden?: readonly string[];
   dimmed?: readonly string[];
+  unlocked?: readonly string[];
 }
 
 export interface VectorCallbacks {
@@ -148,12 +149,22 @@ export class VectorViewport {
 
   update(input: VectorInput) {
     this.input = input;
-    const key = JSON.stringify([input.theme, input.hidden, input.dimmed]);
+    const key = JSON.stringify([
+      input.theme,
+      input.hidden,
+      input.dimmed,
+      input.unlocked,
+    ]);
     if (key !== this.styleKey && !this.lost) {
       this.styleKey = key;
       const start = performance.now();
       this.renderer.setStyle(
-        buildLayerStyles(this.scene.meta.layers, input.hidden, input.dimmed),
+        buildLayerStyles(
+          this.scene.meta.layers,
+          input.hidden,
+          input.dimmed,
+          input.unlocked,
+        ),
         input.theme,
       );
       this.styleMs = performance.now() - start;

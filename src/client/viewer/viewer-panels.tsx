@@ -1,10 +1,16 @@
 import type {
+  AuditIssueStatus,
+  DrawingLedger,
+  LedgerAuditIssue,
+  LedgerTakeoffItem,
   MiaotuRpcApi,
   OpenDrawingSessionInput,
   PreviewArtifact,
   SearchMatch,
+  ViewerMarkup,
 } from "../../shared/types.ts";
 import type { LocaleBundle } from "../shell/i18n.ts";
+import type { LayerLiveChanges } from "./panel-layers.tsx";
 import type { ViewerPanel, ViewerTools } from "./use-viewer-tools.ts";
 import * as React from "react";
 import { PanelExport } from "./panel-export.tsx";
@@ -12,11 +18,16 @@ import { PanelLayers } from "./panel-layers.tsx";
 import { PanelMarkup } from "./panel-markup.tsx";
 import { PanelMeasure } from "./panel-measure.tsx";
 import { PanelSearch } from "./panel-search.tsx";
+import { boundsCenter } from "./use-viewer-tools.ts";
 
 interface Props {
   api: MiaotuRpcApi;
   sessionId?: string;
   artifact: PreviewArtifact;
+  ledger?: DrawingLedger | null;
+  soloLayer?: string | null;
+  activeTakeoffId?: string | null;
+  activeAuditId?: string | null;
   panel: ViewerPanel | null;
   tools: ViewerTools;
   t: LocaleBundle;
@@ -25,10 +36,21 @@ interface Props {
     changes: Partial<OpenDrawingSessionInput>,
     focus?: SearchMatch,
   ) => void;
+  onLiveLayers: (changes: LayerLiveChanges) => void;
+  onSoloLayer: (layer: string | null) => void;
+  onSelectTakeoff: (item: LedgerTakeoffItem | null) => void;
+  onToggleVerifyTakeoff: (item: LedgerTakeoffItem) => void;
+  onSelectAuditIssue: (issue: LedgerAuditIssue | null, index: number) => void;
+  onRuleAuditIssue: (issue: LedgerAuditIssue, status: AuditIssueStatus) => void;
+  onFocusMark: (mark: ViewerMarkup) => void;
 }
 
 export function ViewerPanels({
   artifact,
+  ledger,
+  soloLayer,
+  activeTakeoffId,
+  activeAuditId,
   sessionId,
   api,
   t,
@@ -36,10 +58,18 @@ export function ViewerPanels({
   panel,
   setPanel,
   update,
+  onLiveLayers,
+  onSoloLayer,
+  onSelectTakeoff,
+  onToggleVerifyTakeoff,
+  onSelectAuditIssue,
+  onRuleAuditIssue,
+  onFocusMark,
 }: Props) {
   const path = artifact.sourceDrawing;
   if (!path) return null;
   const common = { t, onClose: () => setPanel(null) };
+
   function jump(hit?: SearchMatch) {
     tools.pendingFocus.current = hit;
     if (!hit) {
@@ -55,11 +85,13 @@ export function ViewerPanels({
     ) {
       tools.setFocus(undefined);
       update({ sheet, bbox: undefined }, hit);
-    } else
+    } else {
       tools.setFocus((prev) => ({
         bounds: hit.bounds,
         token: (prev?.token ?? 0) + 1,
       }));
+      tools.triggerPing(boundsCenter(hit.bounds));
+    }
   }
 
   switch (panel) {
@@ -78,7 +110,9 @@ export function ViewerPanels({
         <PanelLayers
           {...common}
           artifact={artifact}
-          onApply={(hideLayers, dimLayers) => update({ hideLayers, dimLayers })}
+          soloLayer={soloLayer}
+          onLiveChange={onLiveLayers}
+          onSoloLayer={onSoloLayer}
         />
       );
     case "measure":
@@ -90,6 +124,10 @@ export function ViewerPanels({
           units={artifact.units}
           api={api}
           tools={tools}
+          takeoffItems={ledger?.takeoffItems}
+          activeTakeoffId={activeTakeoffId}
+          onSelectTakeoff={onSelectTakeoff}
+          onToggleVerifyTakeoff={onToggleVerifyTakeoff}
         />
       );
     case "markup":
@@ -97,6 +135,12 @@ export function ViewerPanels({
         <PanelMarkup
           {...common}
           tools={tools}
+          auditIssues={ledger?.auditIssues}
+          ledgerAnnotations={ledger?.annotations}
+          activeAuditId={activeAuditId}
+          onSelectAuditIssue={onSelectAuditIssue}
+          onRuleAuditIssue={onRuleAuditIssue}
+          onFocusMark={onFocusMark}
           onReduceMarks={() => {
             if (artifact.marks?.length) update({ marks: undefined });
           }}

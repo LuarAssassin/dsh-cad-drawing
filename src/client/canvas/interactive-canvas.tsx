@@ -16,11 +16,15 @@ import {
   computeSurfaceTransform,
   fitCameraToBounds,
   maxZoomScale,
-  MIN_ZOOM_SCALE,
   panCameraBy,
   zoomCameraAt,
 } from "../../shared/viewport-camera.ts";
 import { CanvasOverlay } from "./canvas-overlay.tsx";
+import {
+  EntityInspectorCard,
+  SelectionSummaryPill,
+} from "./entity-inspector.tsx";
+import { BathymetricScaleBar, CanvasZoomPill } from "./scale-bar.tsx";
 import { useCameraFocus } from "./use-camera-focus.ts";
 import { useCanvasTools } from "./use-canvas-tools.ts";
 import { useViewportRefine } from "./use-viewport-refine.ts";
@@ -32,6 +36,10 @@ export interface InteractiveCanvasProps {
   tools?: CanvasToolsController;
   t: LocaleBundle;
   hibernated?: boolean;
+  soloLayer?: string | null;
+  topOverlay?: React.ReactNode;
+  onSoloLayer?: (layer: string) => void;
+  onHideLayer?: (layer: string) => void;
   onRequestDetail?: (
     plan: DetailRequest,
   ) => Promise<RefineDetailSurfaceInput | null>;
@@ -48,12 +56,26 @@ interface View {
   delay: number;
 }
 
+interface DragTracking {
+  id: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  button: number;
+  moved: boolean;
+}
+
 export function MiaotuInteractiveCanvas({
   artifact,
   rasterUrl,
   tools,
   t,
   hibernated = false,
+  soloLayer,
+  topOverlay,
+  onSoloLayer,
+  onHideLayer,
   onRequestDetail,
   onRefining,
   vector,
@@ -114,9 +136,10 @@ export function MiaotuInteractiveCanvas({
     onRendererChange?.(glScene && glReady ? "webgl2" : "raster");
   }, [glScene, glReady, onRendererChange]);
   const [dragging, setDragging] = React.useState(false);
-  const drag = React.useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = React.useRef<DragTracking | null>(null);
   const { size, camera, delay } = view;
   const home = fitCameraToBounds(base.viewportBounds, size);
+  const activeCam = camera ?? home;
   const cancelFlight = useCameraFocus(
     area,
     base.viewportBounds,
@@ -128,7 +151,7 @@ export function MiaotuInteractiveCanvas({
   const gesture = useCanvasTools(tools, camera, base.viewportBounds, size);
   const currentBbox =
     validBounds && size.width && size.height
-      ? visibleBbox(camera ?? home, size)
+      ? visibleBbox(activeCam, size)
       : null;
   const bboxKey = currentBbox ? currentBbox.join(",") : "";
   React.useLayoutEffect(() => {
@@ -170,6 +193,22 @@ export function MiaotuInteractiveCanvas({
     (factor: number, x = 0, y = 0) => {
       move((cam, initial) =>
         zoomCameraAt(cam, factor, x, y, initial.pxPerWorld, zoomMode),
+      );
+    },
+    [zoomMode, move],
+  );
+
+  const zoomToScale = React.useCallback(
+    (targetScale: number) => {
+      move((cam, initial) =>
+        zoomCameraAt(
+          cam,
+          (initial.pxPerWorld * targetScale) / Math.max(cam.pxPerWorld, 1e-9),
+          0,
+          0,
+          initial.pxPerWorld,
+          zoomMode,
+        ),
       );
     },
     [zoomMode, move],
@@ -243,7 +282,7 @@ export function MiaotuInteractiveCanvas({
           width: image.width,
           height: image.height,
           transformOrigin: "0 0",
-          transform: computeSurfaceTransform(camera ?? home, size, image),
+          transform: computeSurfaceTransform(activeCam, size, image),
         }}
       />
     );
@@ -266,6 +305,17 @@ export function MiaotuInteractiveCanvas({
               : "grab",
         }}
         tabIndex={0}
+        onKeyDown={(event) => {
+          if (
+            (event.key === "f" || event.key === "F") &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey
+          ) {
+            event.preventDefault();
+            reset();
+          }
+        }}
         onDoubleClick={gesture.enabled ? gesture.finish : reset}
         onPointerLeave={gesture.leave}
         onPointerDown={(event) => {
@@ -283,17 +333,30 @@ export function MiaotuInteractiveCanvas({
             id: event.pointerId,
             x: event.clientX,
             y: event.clientY,
+            startX: event.clientX,
+            startY: event.clientY,
+            button: event.button,
+            moved: event.button === 1,
           };
-          setDragging(true);
+          if (event.button === 1) setDragging(true);
         }}
         onPointerMove={(event) => {
-          const start = drag.current;
-          if (!start) return gesture.move(event);
-          if (event.pointerId !== start.id) return;
-          const dx = event.clientX - start.x;
-          const dy = event.clientY - start.y;
-          start.x = event.clientX;
-          start.y = event.clientY;
+          const activeDrag = drag.current;
+          if (!activeDrag) return gesture.move(event);
+          if (event.pointerId !== activeDrag.id) return;
+          if (!activeDrag.moved) {
+            const dist = Math.hypot(
+              event.clientX - activeDrag.startX,
+              event.clientY - activeDrag.startY,
+            );
+            if (dist < 4) return;
+            activeDrag.moved = true;
+            setDragging(true);
+          }
+          const dx = event.clientX - activeDrag.x;
+          const dy = event.clientY - activeDrag.y;
+          activeDrag.x = event.clientX;
+          activeDrag.y = event.clientY;
           move((cam) => panCameraBy(cam, dx, dy));
         }}
         onLostPointerCapture={(event) => {
@@ -301,7 +364,17 @@ export function MiaotuInteractiveCanvas({
           endDrag(event);
         }}
         onPointerUp={(event) => {
+          const activeDrag = drag.current;
           gesture.up(event);
+          if (
+            activeDrag &&
+            activeDrag.id === event.pointerId &&
+            !activeDrag.moved &&
+            activeDrag.button === 0 &&
+            validBounds
+          ) {
+            gesture.clickPick(event);
+          }
           endDrag(event);
         }}
         onPointerCancel={(event) => {
@@ -316,12 +389,13 @@ export function MiaotuInteractiveCanvas({
             scene={glScene}
             visible={gl}
             hibernated={hibernated}
-            camera={camera ?? home}
+            camera={activeCam}
             size={size}
             clip={base.viewportBounds}
             theme={artifact.theme === "light" ? "light" : "dark"}
             hidden={artifact.hiddenLayers}
             dimmed={artifact.dimmedLayers}
+            unlocked={artifact.unlockedLayers}
             onReady={() => setGlReady(true)}
             onFailed={(reason) => {
               setGlReady(false);
@@ -331,11 +405,12 @@ export function MiaotuInteractiveCanvas({
         )}
         {tools && size.width > 0 && (
           <CanvasOverlay
-            camera={camera ?? home}
+            camera={activeCam}
             size={size}
             tools={tools}
             paper={artifact.theme === "light"}
             units={artifact.units}
+            pointsUnitLabel={labels.pointsUnit}
             highlightBounds={artifact.highlightBounds}
             highlightHandle={artifact.highlightHandle}
             highlights={artifact.highlights}
@@ -345,33 +420,42 @@ export function MiaotuInteractiveCanvas({
           />
         )}
       </div>
-      <div className="mt-controls mt-panel">
-        <button
-          type="button"
-          aria-label={labels.zoomOut}
-          title={labels.zoomOut}
-          disabled={scale <= MIN_ZOOM_SCALE}
-          onClick={() => zoom(1 / 1.25)}
-        >
-          −
-        </button>
-        <output data-testid="miaotu-zoom" className="mt-number">
-          {Math.round(scale * 100)}%
-        </output>
-        <button
-          type="button"
-          aria-label={labels.zoomIn}
-          title={labels.zoomIn}
-          disabled={scale >= maxScale}
-          onClick={() => zoom(1.25)}
-        >
-          +
-        </button>
-        <span className="mt-divider" />
-        <button type="button" onClick={reset}>
-          {labels.fitView}
-        </button>
-      </div>
+
+      {topOverlay}
+
+      {tools?.selectedEntities && tools.selectedEntities.length > 0 ? (
+        <SelectionSummaryPill
+          entities={tools.selectedEntities}
+          t={t}
+          onClear={tools.clearSelection}
+        />
+      ) : null}
+
+      <EntityInspectorCard
+        entity={tools?.inspectedEntity}
+        units={artifact.units}
+        soloLayer={soloLayer}
+        t={t}
+        onClose={tools?.dismissInspector}
+        onSoloLayer={onSoloLayer}
+        onHideLayer={onHideLayer}
+      />
+
+      <BathymetricScaleBar
+        pxPerWorld={activeCam.pxPerWorld}
+        units={artifact.units}
+        scaleFactor={tools?.scaleFactor}
+        visible={Boolean(validBounds && size.width > 0)}
+      />
+
+      <CanvasZoomPill
+        scale={scale}
+        maxScale={maxScale}
+        t={t}
+        onZoomFactor={(factor) => zoom(factor)}
+        onZoomToScale={zoomToScale}
+        onFit={reset}
+      />
     </div>
   );
 }

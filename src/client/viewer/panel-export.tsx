@@ -12,6 +12,7 @@ import type { DrawerProps } from "./viewer-drawer.tsx";
 import * as React from "react";
 import { downloadExportedAsset } from "../shell/asset-url.ts";
 import { copyTextToClipboard } from "../shell/styles.ts";
+import { ActionMorphButton, DeepDiveShimmer } from "../shell/ui-kit.tsx";
 import { Drawer, Segments } from "./viewer-drawer.tsx";
 
 export function useViewerExport(api: MiaotuRpcApi, t: LocaleBundle) {
@@ -29,8 +30,10 @@ export function useViewerExport(api: MiaotuRpcApi, t: LocaleBundle) {
     [api],
   );
 
-  async function run(request: () => Promise<ViewerExportResult>) {
-    if (busy) return;
+  async function run(
+    request: () => Promise<ViewerExportResult>,
+  ): Promise<ViewerExportResult | undefined> {
+    if (busy) return undefined;
     setError("");
     setBusy(true);
     setResult(undefined);
@@ -39,8 +42,11 @@ export function useViewerExport(api: MiaotuRpcApi, t: LocaleBundle) {
       const file = await request();
       setResult(file);
       triggerDownload(file);
+      return file;
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -48,7 +54,11 @@ export function useViewerExport(api: MiaotuRpcApi, t: LocaleBundle) {
 
   const status = (
     <>
-      {busy && <span role="status">{l.exporting}</span>}
+      {busy && (
+        <span role="status" style={{ fontSize: "11.5px" }}>
+          <DeepDiveShimmer active>{l.exporting}</DeepDiveShimmer>
+        </span>
+      )}
       {error && <div role="alert">{error}</div>}
       {result && (
         <div className="mt-result" data-testid="miaotu-export-result">
@@ -75,6 +85,7 @@ export function useViewerExport(api: MiaotuRpcApi, t: LocaleBundle) {
           <div className="mt-line">
             <button
               type="button"
+              className="mt-outline-btn"
               onClick={async () => {
                 if (await copyTextToClipboard(result.outPath)) setCopied(true);
                 else setError(l.copyFailed);
@@ -83,7 +94,7 @@ export function useViewerExport(api: MiaotuRpcApi, t: LocaleBundle) {
               {copied ? l.copied : l.copyPath}
             </button>
             <button
-              className="mt-apply"
+              className="mt-outline-btn"
               type="button"
               onClick={() => triggerDownload(result)}
             >
@@ -139,6 +150,7 @@ export function PanelExport({
     <Drawer name="export" title={l.export} t={t} onClose={onClose}>
       <span className="mt-secondary">{l.range}</span>
       <Segments
+        id="miaotu-export-range"
         label={l.range}
         values={["view", "sheets", "all"]}
         current={mode}
@@ -154,6 +166,7 @@ export function PanelExport({
       />
       <span className="mt-secondary">{l.color}</span>
       <Segments
+        id="miaotu-export-color"
         label={l.color}
         values={["paper", "mono", "color"]}
         current={color}
@@ -163,13 +176,14 @@ export function PanelExport({
       {overrides.length > 0 ? (
         <div className="mt-number mt-secondary">{overrides.join(" · ")}</div>
       ) : null}
-      <button
-        type="button"
-        className="mt-primary"
-        data-testid="miaotu-export-pdf-btn"
+      <ActionMorphButton
+        primary
+        testId="miaotu-export-pdf-btn"
+        idleLabel={l.exportPdf}
+        doneLabel={l.saved}
         disabled={busy}
-        onClick={() =>
-          void run(() =>
+        onAction={() =>
+          run(() =>
             api.exportFromViewer({
               kind: "pdf",
               path,
@@ -184,9 +198,7 @@ export function PanelExport({
             }),
           )
         }
-      >
-        {l.exportPdf}
-      </button>
+      />
       {status}
     </Drawer>
   );
