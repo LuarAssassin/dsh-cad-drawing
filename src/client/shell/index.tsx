@@ -9,7 +9,10 @@ import type {
   DshSidebarRightTabsServiceLike,
   SlotViewProps,
 } from "./client-types.ts";
-import { IconShieldOutlineRegular } from "@deepseek-ai/dsh-client-ui-primitives/client";
+import {
+  IconCopyOutlineRegular,
+  IconLinkOutlineRegular,
+} from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import {
   buildDshFileResourceAddress,
@@ -24,12 +27,17 @@ import { MiaotuSettingsPage } from "../settings/settings-page.tsx";
 import { MiaotuSidebarPreview } from "../viewer/sidebar-preview.tsx";
 import { buildSyncPayload } from "../viewer/use-viewer-sync.ts";
 import { FLAT_LOCALE_BUNDLES, getLocaleBundle } from "./i18n.ts";
-import { emitActivePreviewArtifact } from "./preview-bus.ts";
+import {
+  emitActivePreviewArtifact,
+  getActivePreviewArtifact,
+} from "./preview-bus.ts";
 import {
   isRemoteBrowserClient,
   readOptionalClientService,
   resolveRemoteApi,
 } from "./remote-api.ts";
+import { copyTextToClipboard, EchoGuideIcon, EchoMark } from "./styles.ts";
+import { UiMenuItemButton } from "./ui-kit.tsx";
 
 export type { DshClientContext, SlotViewProps } from "./client-types.ts";
 
@@ -227,6 +235,77 @@ export async function apply(
     });
   };
 
+  const SidebarTabTitleSlot = (props: SlotViewProps) => {
+    const tab = props.useTabInfo?.()?.tab ?? props.tab;
+    const activeLocale = useActiveLocale(ctx, props.locale);
+    const bundle = getLocaleBundle(activeLocale);
+    const address =
+      (tab && "navigation" in tab ? tab.navigation?.address : undefined) ??
+      tab?.contentId ??
+      "";
+    const parsedName = parseDshFileResourceAddress(address)
+      ?.path.split("/")
+      .at(-1);
+    const titleText = tab?.title || parsedName || bundle.sidebar.tabTitle;
+    return React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(EchoMark, { size: 14, tone: "mono" }),
+      titleText,
+    );
+  };
+
+  const SidebarTabMenuItemSlot = (props: SlotViewProps) => {
+    const tab = props.tab ?? props.useTabInfo?.()?.tab;
+    const activeLocale = useActiveLocale(ctx, props.locale);
+    const bundle = getLocaleBundle(activeLocale);
+    if (tab?.kind !== PREVIEW_SIDEBAR_TAB_KIND) return null;
+    const parsed = parseDshFileResourceAddress(tab.contentId ?? "");
+    const busActive = getActivePreviewArtifact(
+      props.sessionId ?? parsed?.sessionId,
+    );
+    const targetPath =
+      (parsed && !parsed.isRemoteHost ? parsed.path : undefined) ??
+      busActive?.sourceDrawing ??
+      busActive?.filePath;
+    if (!targetPath) return null;
+    const api = props.api ?? resolveRemoteApi(ctx);
+    return React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(
+        UiMenuItemButton,
+        {
+          separatorBefore: true,
+          icon: React.createElement(IconCopyOutlineRegular, { size: 14 }),
+          onSelect: () => {
+            void copyTextToClipboard(targetPath);
+            props.dismiss?.();
+          },
+        },
+        bundle.sidebar.copyPath,
+      ),
+      api
+        ? React.createElement(
+            UiMenuItemButton,
+            {
+              icon: React.createElement(IconLinkOutlineRegular, { size: 14 }),
+              onSelect: () => {
+                void api
+                  .openDesktopCompanion({
+                    path: targetPath,
+                    isRemoteClient: isRemoteBrowserClient(),
+                  })
+                  .catch(() => {});
+                props.dismiss?.();
+              },
+            },
+            bundle.sidebar.openDesktop,
+          )
+        : null,
+    );
+  };
+
   const ToolViewSlot = (props: SlotViewProps) => {
     const activeLocale = useActiveLocale(ctx, props.locale);
     const api = props.api ?? resolveRemoteApi(ctx);
@@ -308,7 +387,7 @@ export async function apply(
             getLocaleBundle(readActiveLocale(ctx)).sidebar.guideTitle,
           description: () =>
             getLocaleBundle(readActiveLocale(ctx)).sidebar.guideDescription,
-          icon: IconShieldOutlineRegular,
+          icon: EchoGuideIcon,
         },
       ],
     });
@@ -352,6 +431,29 @@ export async function apply(
       ),
     );
     if (typeof offSidebar === "function") disposers.push(offSidebar);
+
+    const offTabTitle = slots.inject("sidebar.right.pane.tab.title", () =>
+      slots.register(
+        {
+          name: "sidebar.right.pane.tab.title",
+          key: PREVIEW_TAB_DEFINITION_ID,
+        },
+        SidebarTabTitleSlot,
+      ),
+    );
+    if (typeof offTabTitle === "function") disposers.push(offTabTitle);
+
+    const offTabMenu = slots.inject("sidebar.right.tab.menu.item", () =>
+      slots.register(
+        {
+          name: "sidebar.right.tab.menu.item",
+          id: `${PLUGIN_ID}#tab-menu`,
+          order: 100,
+        },
+        SidebarTabMenuItemSlot,
+      ),
+    );
+    if (typeof offTabMenu === "function") disposers.push(offTabMenu);
 
     for (const toolName of ALL_SUPPORTED_TOOLVIEW_NAMES) {
       const offTool = slots.inject("tool.call.toolview", () =>

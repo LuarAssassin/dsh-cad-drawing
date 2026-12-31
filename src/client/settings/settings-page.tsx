@@ -5,21 +5,23 @@ import type {
   RenderThemeMode,
 } from "../../shared/types.ts";
 import {
-  Button,
   IconCheckOutlineRegular,
   IconCopyOutlineRegular,
-  Input,
-  SegmentedControl,
-  StateDot,
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import { getLocaleBundle } from "../shell/i18n.ts";
 import { InfoPopover } from "../shell/info-popover.tsx";
 import {
   copyTextToClipboard,
-  MiaotuMark,
+  EchoMark,
   sharedStyles,
 } from "../shell/styles.ts";
+import {
+  UiButton,
+  UiInput,
+  UiSegmentedControl,
+  UiStateDot,
+} from "../shell/ui-kit.tsx";
 import { SettingsEngineSection } from "./settings-engine-section.tsx";
 
 export interface MiaotuSettingsPageProps {
@@ -129,7 +131,7 @@ export function MiaotuSettingsPage({
 
       <div style={{ ...sharedStyles.section, paddingTop: "4px" }}>
         <div style={{ ...sharedStyles.rowInline, marginBottom: "4px" }}>
-          <MiaotuMark size={20} />
+          <EchoMark size={20} tone="mono" />
           <span style={{ fontWeight: 600, fontSize: "14px" }}>
             {t.settings.title}
           </span>
@@ -141,7 +143,7 @@ export function MiaotuSettingsPage({
 
         <div style={sharedStyles.rowBetween}>
           <span>{t.settings.renderThemeLabel}</span>
-          <SegmentedControl<RenderThemeMode>
+          <UiSegmentedControl<RenderThemeMode>
             id="miaotu-render-theme"
             label={t.settings.renderThemeLabel}
             value={settings?.defaultRenderTheme ?? "dark"}
@@ -159,7 +161,7 @@ export function MiaotuSettingsPage({
 
         <div style={sharedStyles.rowBetween}>
           <span>{t.settings.pdfColorLabel}</span>
-          <SegmentedControl<PdfColorMode>
+          <UiSegmentedControl<PdfColorMode>
             id="miaotu-pdf-color"
             label={t.settings.pdfColorLabel}
             value={settings?.defaultPdfColor ?? "paper"}
@@ -183,7 +185,7 @@ export function MiaotuSettingsPage({
 
         <div style={sharedStyles.rowInline}>
           <div style={sharedStyles.inputColumn}>
-            <Input
+            <UiInput
               value={fontInput}
               onChange={(event) => setFontInput(event.target.value)}
               placeholder={t.settings.fontInputPlaceholder}
@@ -192,7 +194,7 @@ export function MiaotuSettingsPage({
               style={{ width: "100%", boxSizing: "border-box" }}
             />
           </div>
-          <Button
+          <UiButton
             variant="outline"
             size="sm"
             disabled={busyAction !== null || fontInput.trim().length === 0}
@@ -200,7 +202,7 @@ export function MiaotuSettingsPage({
             data-testid="miaotu-add-font-btn"
           >
             {t.settings.addFontButton}
-          </Button>
+          </UiButton>
         </div>
 
         {settings && settings.fontDirs.length > 0 ? (
@@ -211,7 +213,7 @@ export function MiaotuSettingsPage({
             {settings.fontDirs.map((dir) => (
               <div key={dir} style={sharedStyles.rowBetween}>
                 <code style={sharedStyles.codePill}>{dir}</code>
-                <Button
+                <UiButton
                   variant="ghost"
                   size="sm"
                   disabled={busyAction !== null}
@@ -223,7 +225,7 @@ export function MiaotuSettingsPage({
                   data-testid={`miaotu-remove-font-${dir}`}
                 >
                   {t.settings.removeFontButton}
-                </Button>
+                </UiButton>
               </div>
             ))}
           </div>
@@ -259,7 +261,10 @@ export function MiaotuSettingsPage({
 
         <div style={sharedStyles.rowBetween} data-testid="miaotu-desktop-row">
           <div style={{ ...sharedStyles.rowInline, gap: "6px" }}>
-            <StateDot state={desktop?.installed ? "done" : "idle"} size={10} />
+            <UiStateDot
+              state={desktop?.installed ? "done" : "idle"}
+              size={10}
+            />
             <span>{t.settings.desktopAppLabel}</span>
             <span style={sharedStyles.muted}>
               {desktop?.installed
@@ -278,7 +283,7 @@ export function MiaotuSettingsPage({
             ) : null}
           </div>
           {desktop && !desktop.installed ? (
-            <Button
+            <UiButton
               variant="outline"
               size="sm"
               icon={
@@ -293,7 +298,7 @@ export function MiaotuSettingsPage({
               data-testid="miaotu-copy-install-btn"
             >
               {copiedInstall ? t.settings.copied : t.settings.copyInstallButton}
-            </Button>
+            </UiButton>
           ) : null}
         </div>
       </div>

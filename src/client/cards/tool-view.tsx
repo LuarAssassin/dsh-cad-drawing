@@ -3,10 +3,12 @@ import type {
   ToolPresentationMeta,
 } from "../../shared/types.ts";
 import type { ToolCallBlockLike } from "../shell/client-types.ts";
-import { StateDot, Tag } from "@deepseek-ai/dsh-client-ui-primitives/client";
+import type { LocaleBundle } from "../shell/i18n.ts";
 import * as React from "react";
 import { PreviewArtifactSchema } from "../../typert/contract.ts";
-import { MiaotuMark, sharedStyles } from "../shell/styles.ts";
+import { getLocaleBundle } from "../shell/i18n.ts";
+import { EchoMark, sharedStyles } from "../shell/styles.ts";
+import { DeepDiveShimmer, UiTag } from "../shell/ui-kit.tsx";
 import { MiaotuResultCard } from "./result-card.tsx";
 
 export interface MiaotuToolViewProps {
@@ -37,6 +39,40 @@ export function resetAutoFocusedToolViews(): void {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function resolveRunningVerb(
+  toolName: string | undefined,
+  t: LocaleBundle,
+): string {
+  const key = (toolName ?? "").toLowerCase();
+  if (
+    key.includes("viewer") ||
+    key.endsWith("_open") ||
+    key.includes("desktop")
+  ) {
+    return t.card.verbViewer;
+  }
+  if (key.includes("inspect")) return t.card.verbInspect;
+  if (
+    key.includes("query") ||
+    key.includes("layer") ||
+    key.includes("sheet") ||
+    key.includes("block") ||
+    key.includes("search")
+  ) {
+    return t.card.verbQuery;
+  }
+  if (key.includes("audit") || key.includes("diff")) return t.card.verbAudit;
+  if (key.includes("annotate")) return t.card.verbAnnotate;
+  if (
+    key.includes("export") ||
+    key.includes("render") ||
+    key.includes("batch")
+  ) {
+    return t.card.verbExport;
+  }
+  return t.card.verbDefault;
 }
 
 function parsePresentationMeta(raw: unknown): ToolPresentationMeta | null {
@@ -126,6 +162,7 @@ export function MiaotuToolView({
   onPreview,
   onOpenDesktop,
 }: MiaotuToolViewProps): React.ReactElement | null {
+  const t = React.useMemo(() => getLocaleBundle(locale), [locale]);
   const effectivePhase = phase ?? block?.phase;
   const sawLivePendingRef = React.useRef(false);
   if (effectivePhase === "preparing" || effectivePhase === "start") {
@@ -161,23 +198,29 @@ export function MiaotuToolView({
   const label = toolName ?? "cad";
 
   if (effectivePhase === "preparing" || effectivePhase === "start") {
+    const verb = resolveRunningVerb(toolName, t);
     return (
       <div
         data-testid={`miaotu-tool-running-${label}`}
         style={{
           ...sharedStyles.root,
-          padding: "8px 12px",
-          borderRadius: "10px",
-          border:
-            "1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.28))",
+          ...sharedStyles.tonalCard,
+          padding: "6px 10px",
+          borderRadius: "8px",
         }}
       >
-        <div style={sharedStyles.rowInline}>
-          <MiaotuMark size={15} />
-          <span style={{ ...sharedStyles.monoValue, fontWeight: 600 }}>
-            {label}
-          </span>
-          <StateDot state="ongoing" />
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "7px",
+            minWidth: 0,
+            color: "var(--dsw-alias-label-deep-diving, rgb(86, 134, 254))",
+            fontSize: "12px",
+          }}
+        >
+          <EchoMark size={14} tone="mono" />
+          <DeepDiveShimmer active>{verb}</DeepDiveShimmer>
         </div>
       </div>
     );
@@ -193,18 +236,17 @@ export function MiaotuToolView({
       data-testid={`miaotu-tool-fallback-${label}`}
       style={{
         ...sharedStyles.root,
-        padding: "8px 12px",
-        borderRadius: "10px",
-        border:
-          "1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.28))",
+        ...sharedStyles.tonalCard,
+        padding: "8px 11px",
+        gap: "4px",
       }}
     >
       <div style={sharedStyles.rowInline}>
-        <MiaotuMark size={15} />
+        <EchoMark size={14} tone="mono" />
         <span style={{ ...sharedStyles.monoValue, fontWeight: 600 }}>
           {label}
         </span>
-        {block?.isError ? <Tag tone="danger">Error</Tag> : null}
+        {block?.isError ? <UiTag tone="danger">Error</UiTag> : null}
       </div>
       {fallbackText ? (
         <div style={sharedStyles.muted}>{fallbackText}</div>

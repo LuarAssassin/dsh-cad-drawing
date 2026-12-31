@@ -2,15 +2,11 @@ import type { StateDotState } from "@deepseek-ai/dsh-client-ui-primitives/client
 import type { BinaryStatus } from "../../shared/types.ts";
 import type { LocaleBundle } from "../shell/i18n.ts";
 import type { InfoRow } from "../shell/info-popover.tsx";
-import {
-  Button,
-  Input,
-  StateDot,
-} from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import { DEFAULT_CLI_VERSION } from "../../shared/types.ts";
 import { InfoPopover } from "../shell/info-popover.tsx";
 import { sharedStyles } from "../shell/styles.ts";
+import { UiButton, UiInput, UiStateDot } from "../shell/ui-kit.tsx";
 
 export interface EngineSectionProps {
   t: LocaleBundle;
@@ -110,7 +106,7 @@ export function SettingsEngineSection({
     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
       <div style={sharedStyles.rowBetween}>
         <div style={{ ...sharedStyles.rowInline, gap: "6px" }}>
-          <StateDot
+          <UiStateDot
             state={binary ? mapBinaryStateToDot(binary.state) : "idle"}
             size={10}
           />
@@ -131,7 +127,7 @@ export function SettingsEngineSection({
         </div>
         <div style={sharedStyles.rowInline}>
           {binary?.state !== "ready" ? (
-            <Button
+            <UiButton
               variant="primary"
               size="sm"
               disabled={busy}
@@ -139,9 +135,9 @@ export function SettingsEngineSection({
               data-testid="miaotu-download-btn"
             >
               {t.settings.downloadButton}
-            </Button>
+            </UiButton>
           ) : null}
-          <Button
+          <UiButton
             variant="ghost"
             size="sm"
             aria-expanded={showAdvanced}
@@ -149,7 +145,7 @@ export function SettingsEngineSection({
             data-testid="miaotu-engine-advanced-btn"
           >
             {t.settings.advancedButton}
-          </Button>
+          </UiButton>
         </div>
       </div>
 
@@ -187,7 +183,7 @@ export function SettingsEngineSection({
         >
           <div style={sharedStyles.rowInline}>
             <div style={sharedStyles.inputColumn}>
-              <Input
+              <UiInput
                 value={customPath}
                 onChange={(event) => onCustomPathChange(event.target.value)}
                 placeholder={t.settings.customPathPlaceholder}
@@ -196,7 +192,7 @@ export function SettingsEngineSection({
                 style={{ width: "100%", boxSizing: "border-box" }}
               />
             </div>
-            <Button
+            <UiButton
               variant="outline"
               size="sm"
               disabled={busy}
@@ -204,8 +200,8 @@ export function SettingsEngineSection({
               data-testid="miaotu-save-path-btn"
             >
               {t.settings.saveCustomPath}
-            </Button>
-            <Button
+            </UiButton>
+            <UiButton
               variant="ghost"
               size="sm"
               disabled={busy}
@@ -213,7 +209,7 @@ export function SettingsEngineSection({
               data-testid="miaotu-recheck-btn"
             >
               {t.settings.recheckButton}
-            </Button>
+            </UiButton>
           </div>
         </div>
       ) : null}

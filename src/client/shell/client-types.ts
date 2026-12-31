@@ -124,14 +124,26 @@ export interface SlotViewProps {
   useTabInfo?: () =>
     | {
         tab?: {
+          id?: string;
           kind?: string;
+          title?: string;
+          contentId?: string;
           visible?: boolean;
           signal?: AbortSignal;
           navigation?: { address?: string };
         };
       }
     | undefined;
-  tab?: { kind?: string; visible?: boolean; signal?: AbortSignal };
+  tab?: {
+    id?: string;
+    kind?: string;
+    title?: string;
+    contentId?: string;
+    visible?: boolean;
+    signal?: AbortSignal;
+    navigation?: { address?: string };
+  };
+  dismiss?: () => void;
   kind?: string;
   toolName?: string;
   phase?: "preparing" | "start" | "result";

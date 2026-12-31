@@ -2,13 +2,11 @@ import type {
   PreviewArtifact,
   ToolPresentationMeta,
 } from "../../shared/types.ts";
-import {
-  Button,
-  IconLinkOutlineRegular,
-} from "@deepseek-ai/dsh-client-ui-primitives/client";
+import { IconLinkOutlineRegular } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import * as React from "react";
 import { getLocaleBundle } from "../shell/i18n.ts";
-import { MiaotuMark, sharedStyles } from "../shell/styles.ts";
+import { EchoMark, sharedStyles } from "../shell/styles.ts";
+import { UiButton } from "../shell/ui-kit.tsx";
 
 export interface MiaotuResultCardProps {
   meta: ToolPresentationMeta;
@@ -53,13 +51,10 @@ export function MiaotuResultCard({
       data-testid={`miaotu-result-card-${meta.tool}`}
       style={{
         ...sharedStyles.root,
-        padding: "10px 12px",
-        borderRadius: "10px",
-        border:
-          "1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.28))",
-        background:
-          "var(--dsw-alias-bg-surface, var(--dsw-alias-bg-module-platform, transparent))",
-        gap: "8px",
+        ...sharedStyles.tonalCard,
+        padding: "9px 11px",
+        gap: "7px",
+        transition: "background 140ms ease",
       }}
     >
       <div
@@ -79,13 +74,15 @@ export function MiaotuResultCard({
             gap: "6px",
             minWidth: 0,
             flex: 1,
+            color: "var(--dsw-alias-label-secondary, currentColor)",
           }}
         >
-          <MiaotuMark size={16} />
+          <EchoMark size={15} tone="mono" />
           <span
             style={{
               fontWeight: 600,
-              fontSize: "13px",
+              fontSize: "12.5px",
+              color: "var(--dsw-alias-label-primary, currentColor)",
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
@@ -96,7 +93,7 @@ export function MiaotuResultCard({
           </span>
         </div>
         {meta.details.length > 0 ? (
-          <Button
+          <UiButton
             variant="ghost"
             size="sm"
             onClick={() => setExpanded((prev) => !prev)}
@@ -104,15 +101,15 @@ export function MiaotuResultCard({
             style={{ flexShrink: 0 }}
           >
             {expanded ? t.card.hideDetails : t.card.showDetails}
-          </Button>
+          </UiButton>
         ) : null}
       </div>
 
       <div
         style={{
           ...sharedStyles.monoValue,
-          fontSize: "12.5px",
-          fontWeight: 500,
+          fontSize: "11.5px",
+          color: "var(--dsw-alias-label-secondary, rgb(97, 102, 107))",
         }}
         data-testid="miaotu-card-kpi"
       >
@@ -140,7 +137,7 @@ export function MiaotuResultCard({
             gap: "4px",
             paddingTop: "6px",
             borderTop:
-              "0.5px solid var(--dsw-alias-border-l3, rgba(148, 163, 184, 0.22))",
+              "0.5px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.2))",
           }}
         >
           {meta.details.map((row) => (
@@ -158,8 +155,8 @@ export function MiaotuResultCard({
       {canPreview || canOpenDesktop ? (
         <div style={sharedStyles.rowInline} data-testid="miaotu-card-actions">
           {canPreview && meta.previewArtifact ? (
-            <Button
-              variant="primary"
+            <UiButton
+              variant="outline"
               size="sm"
               onClick={() =>
                 onPreview?.(meta.previewArtifact as PreviewArtifact)
@@ -167,18 +164,18 @@ export function MiaotuResultCard({
               data-testid="miaotu-card-preview-btn"
             >
               {t.card.previewAction}
-            </Button>
+            </UiButton>
           ) : null}
           {canOpenDesktop ? (
-            <Button
-              variant="outline"
+            <UiButton
+              variant="ghost"
               size="sm"
               icon={<IconLinkOutlineRegular size={13} />}
               onClick={() => onOpenDesktop?.(meta)}
               data-testid="miaotu-card-open-btn"
             >
               {t.card.openDesktopAction}
-            </Button>
+            </UiButton>
           ) : null}
         </div>
       ) : null}

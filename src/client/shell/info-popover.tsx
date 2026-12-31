@@ -1,5 +1,5 @@
 import * as React from "react";
-import { sharedStyles } from "./styles.ts";
+import { BUSINESS_ACCENT, ELEVATION_PANEL, sharedStyles } from "./styles.ts";
 
 export interface InfoRow {
   label: string;
@@ -12,17 +12,18 @@ export interface InfoPopoverProps {
   rows: readonly InfoRow[];
   placement?: "top" | "bottom";
   align?: "start" | "center" | "end";
+  compact?: boolean;
   buttonTestId?: string;
   panelTestId?: string;
   footer?: React.ReactNode;
 }
 
-function InfoCircleIcon(): React.ReactElement {
+function InfoCircleIcon({ size = 14 }: { size?: number }): React.ReactElement {
   return (
     <svg
       aria-hidden="true"
-      width="15"
-      height="15"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -42,6 +43,7 @@ export function InfoPopover({
   rows,
   placement = "bottom",
   align = "start",
+  compact = false,
   buttonTestId,
   panelTestId,
   footer,
@@ -79,6 +81,7 @@ export function InfoPopover({
       : align === "center"
         ? { left: "50%", transform: "translateX(-50%)" }
         : { left: 0 };
+  const btnPx = compact ? "24px" : "30px";
 
   return (
     <span
@@ -103,30 +106,29 @@ export function InfoPopover({
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
-          width: "36px",
-          height: "36px",
-          minWidth: "36px",
-          minHeight: "36px",
-          marginInline: "-6px",
+          width: btnPx,
+          height: btnPx,
+          minWidth: btnPx,
+          minHeight: btnPx,
           padding: 0,
           border: 0,
-          borderRadius: "8px",
+          borderRadius: "6px",
           cursor: "pointer",
           background: open
-            ? "var(--dsw-alias-bg-module-platform, rgba(148, 163, 184, 0.18))"
+            ? "var(--dsw-alias-button-ghost-active-fill, rgba(148, 163, 184, 0.16))"
             : "transparent",
           color: open
-            ? "var(--miaotu-cobalt, #2563EB)"
-            : "var(--dsw-alias-label-secondary, #64748B)",
+            ? BUSINESS_ACCENT
+            : "var(--dsw-alias-label-secondary, rgb(97, 102, 107))",
         }}
       >
-        <InfoCircleIcon />
+        <InfoCircleIcon size={compact ? 13 : 14} />
       </button>
       {open ? (
         <div
           style={{
             position: "absolute",
-            zIndex: 30,
+            zIndex: 40,
             width: "max-content",
             maxWidth: "min(276px, calc(100vw - 32px))",
             ...panelPos,
@@ -140,16 +142,14 @@ export function InfoPopover({
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: "6px",
-              padding: "10px 12px",
+              gap: "5px",
+              padding: "9px 11px",
               borderRadius: "10px",
               background:
-                "var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-surface, #FFFFFF))",
-              border:
-                "1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.32))",
-              boxShadow:
-                "0 8px 24px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08)",
-              color: "var(--dsw-alias-label-primary, #111827)",
+                "var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base, #FFFFFF))",
+              border: 0,
+              boxShadow: ELEVATION_PANEL,
+              color: "var(--dsw-alias-label-primary, rgb(15, 17, 21))",
               textAlign: "left",
             }}
           >
@@ -170,7 +170,7 @@ export function InfoPopover({
                 <span
                   style={{
                     ...(row.mono ? sharedStyles.monoValue : {}),
-                    fontSize: "12px",
+                    fontSize: "11.5px",
                     textAlign: "right",
                     overflowWrap: "anywhere",
                   }}
@@ -182,10 +182,10 @@ export function InfoPopover({
             {footer ? (
               <div
                 style={{
-                  paddingTop: rows.length > 0 ? "6px" : 0,
+                  paddingTop: rows.length > 0 ? "5px" : 0,
                   borderTop:
                     rows.length > 0
-                      ? "0.5px solid var(--dsw-alias-border-l3, rgba(148, 163, 184, 0.22))"
+                      ? "0.5px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.2))"
                       : undefined,
                 }}
               >
