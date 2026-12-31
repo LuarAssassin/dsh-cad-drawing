@@ -4,7 +4,7 @@ import type {
 } from "../../shared/cli-types.ts";
 import type { MiaotuErrorCode } from "../../shared/types.ts";
 import { spawn } from "node:child_process";
-import { MiaotuPluginError } from "../../shared/types.ts";
+import { createAbortError, MiaotuPluginError } from "../../shared/types.ts";
 
 export const DEFAULT_MAX_STDOUT_BYTES = 18 * 1024 * 1024;
 export const DEFAULT_KILL_GRACE_MS = 300;
@@ -24,19 +24,6 @@ export interface CliExecOptions {
   includeFontDirs?: boolean;
   cwd?: string;
   binaryPath?: string;
-}
-
-export function createAbortError(reason?: unknown): Error {
-  if (reason instanceof Error && reason.name === "AbortError") {
-    return reason;
-  }
-  const message =
-    typeof reason === "string" && reason.length > 0
-      ? reason
-      : "Operation aborted";
-  const err = new Error(message);
-  err.name = "AbortError";
-  return err;
 }
 
 export function mapExitCodeToErrorCode(

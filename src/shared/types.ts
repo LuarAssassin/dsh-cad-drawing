@@ -227,3 +227,20 @@ export function hasDiagnosticsWarning(
     diagnostics.triangle_budget_hit
   );
 }
+
+export function createAbortError(reason?: unknown): Error {
+  if (reason instanceof Error && reason.name === "AbortError") {
+    return reason;
+  }
+  const message =
+    typeof reason === "string" && reason.length > 0
+      ? reason
+      : "Operation aborted";
+  const err = new Error(message);
+  err.name = "AbortError";
+  return err;
+}
+
+export function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw createAbortError(signal.reason);
+}

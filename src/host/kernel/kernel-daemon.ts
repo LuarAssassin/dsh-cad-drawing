@@ -3,8 +3,12 @@ import type { CliBaseEnvelope } from "../../shared/cli-types.ts";
 import type { CliRunner } from "./cli-runner.ts";
 import type { SessionReply } from "./frame-protocol.ts";
 import { spawn } from "node:child_process";
-import { MiaotuPluginError } from "../../shared/types.ts";
-import { createAbortError, parseCliOutput } from "./cli-runner.ts";
+import {
+  createAbortError,
+  MiaotuPluginError,
+  throwIfAborted,
+} from "../../shared/types.ts";
+import { parseCliOutput } from "./cli-runner.ts";
 import { FrameReader } from "./frame-protocol.ts";
 
 export const MAX_BINARY_FRAME_BYTES = 256 * 1024 * 1024;
@@ -97,7 +101,7 @@ export class KernelDaemon {
     priority: KernelPriority,
   ): Promise<SessionReply> {
     if (this.disposed) throw createAbortError("Plugin disposed");
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     return new Promise<SessionReply>((resolve, reject) => {
       this.nextReqId += 1;
       this.nextSeq += 1;

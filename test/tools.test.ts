@@ -428,6 +428,14 @@ describe("dsh-cad-drawing v2 6 vertical cad_* tools & whitelist JSON Schema", ()
       }),
     ).rejects.toMatchObject({ code: "UNSAFE_DEEP_LINK" });
 
+    const preAborted = new AbortController();
+    preAborted.abort("user-cancel");
+    await expect(
+      byName
+        .get("cad_inspect")!
+        .execute({ file: "/tmp/hang.dwg" }, { signal: preAborted.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+
     const ac = new AbortController();
     setTimeout(() => ac.abort("user-cancel"), 60);
     const start = Date.now();

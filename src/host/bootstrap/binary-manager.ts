@@ -3,10 +3,12 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+  createAbortError,
   DEFAULT_CLI_VERSION,
   FALLBACK_RELEASE_BASE_URL,
   MiaotuPluginError,
   PRIMARY_RELEASE_BASE_URL,
+  throwIfAborted,
 } from "../../shared/types.ts";
 import {
   computeFileSha256,
@@ -194,7 +196,7 @@ export class BinaryManager {
   async ensureBinary(signal?: AbortSignal): Promise<string> {
     if (this.inflight?.controller.signal.aborted)
       await this.inflight.promise.catch(() => undefined);
-    signal?.throwIfAborted();
+    throwIfAborted(signal);
     if (!this.inflight || this.customBinaryPath) {
       const existing = this.syncExistingBinary();
       if (existing) return existing;
@@ -221,7 +223,7 @@ export class BinaryManager {
       const abort = () => {
         download.waiters -= 1;
         if (!download.waiters) download.controller.abort();
-        else reject(signal.reason);
+        else reject(createAbortError(signal.reason));
       };
       signal.addEventListener("abort", abort, { once: true });
       download.promise

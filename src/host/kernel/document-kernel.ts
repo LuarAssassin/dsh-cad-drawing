@@ -25,6 +25,7 @@ import type { RawVectorOpenEnvelope } from "./document-kernel-ops.ts";
 import type { KernelCapabilities, KernelPriority } from "./kernel-daemon.ts";
 import * as path from "node:path";
 import { validateSafeDrawingPath } from "../../shared/deep-link.ts";
+import { throwIfAborted } from "../../shared/types.ts";
 import {
   runKernelBatch,
   runKernelDiff,
@@ -81,10 +82,10 @@ export class CadDocumentKernel {
 
   async acquire(signal?: AbortSignal): Promise<KernelDaemon | undefined> {
     const eff = this.defaultSignal(signal);
-    eff.throwIfAborted();
+    throwIfAborted(eff);
     if (this.cli.env.MIAOTU_CLI_DISABLE_SERVE === "1") return undefined;
     const binaryPath = await this.cli.resolveBinary(eff);
-    eff.throwIfAborted();
+    throwIfAborted(eff);
     let probe = this.probes.get(binaryPath);
     if (!probe) {
       probe = this.cli
@@ -124,7 +125,7 @@ export class CadDocumentKernel {
       this.probes.set(binaryPath, probe);
     }
     const capabilities = await probe;
-    eff.throwIfAborted();
+    throwIfAborted(eff);
     if (!capabilities.serve) return undefined;
     let daemon = this.daemons.get(binaryPath);
     if (!daemon) {
